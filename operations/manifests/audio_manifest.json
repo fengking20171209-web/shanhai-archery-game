@@ -1,0 +1,24 @@
+{
+  "schemaVersion": "1.0.0",
+  "localSfxBudgetBytes": 256000,
+  "mainPackageAudioLimitBytes": 1228800,
+  "localCoreSfx": [
+    { "id": "bow_draw", "path": "/assets_main/sfx/bow_draw.wav", "desc": "木弓紧弦" },
+    { "id": "arrow_shot", "path": "/assets_main/sfx/arrow_shot.wav", "desc": "羽箭破风" },
+    { "id": "hit_meat", "path": "/assets_main/sfx/hit_meat.wav", "desc": "沉稳命中" },
+    { "id": "hit_crit", "path": "/assets_main/sfx/hit_crit.wav", "desc": "金石破绽暴击" },
+    { "id": "boss_roar", "path": "/assets_main/sfx/boss_roar.wav", "desc": "低频号角震慑预警" },
+    { "id": "sky_beam", "path": "/assets_main/sfx/sky_beam.wav", "desc": "暗黑3大三和弦圣钟重锣共鸣" }
+  ],
+  "cdnOstTracks36": {
+    "enabledWhen": "ReleaseConfig.ENABLE_CLOUD_CDN === true",
+    "singleTrackMaxBytes": 389120,
+    "stemsBossDrumKey": "ost/stems/war_drum_loop.mp3",
+    "tracks": [
+      { "id": "camp_pine_breeze_01", "scene": "camp", "cdnKey": "ost/camp_01.mp3", "sha256": "", "bytes": 0 },
+      { "id": "act1_forest_mist_01", "scene": "forest_mist", "cdnKey": "ost/forest_01.mp3", "sha256": "", "bytes": 0 },
+      { "id": "act2_snow_peak_01", "scene": "snow_peak", "cdnKey": "ost/snow_01.mp3", "sha256": "", "bytes": 0 },
+      { "id": "act3_shennong_gorge_01", "scene": "shennong_gorge", "cdnKey": "ost/gorge_01.mp3", "sha256": "", "bytes": 0 }
+    ]
+  }
+}

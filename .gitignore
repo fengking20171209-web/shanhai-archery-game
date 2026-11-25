@@ -1,0 +1,14 @@
+node_modules/
+dist/
+raw_art/
+raw_staged/
+_work_tmp/
+__pycache__/
+*.pyc
+.DS_Store
+audit_trail.log
+*.wav
+!assets_main/sfx/*.wav
+*.flac
+*.psd
+project.private.config.json

@@ -1,0 +1,12 @@
+{
+  "schemaVersion": "1.0.0",
+  "mode": "procedural_layered_canvas_with_hot_swap",
+  "note": "默认由内置高精度分层光影与毛羽剪影画布实时渲染；当 ReleaseConfig.ENABLE_CLOUD_CDN 开启且填入真实贴图 SHA-256 与 CDN 地址后自动热替换。",
+  "sprites": {
+    "iron_bear_king": { "cdnKey": "sprites/boss/iron_bear_king.webp", "sha256": "", "bytes": 0 },
+    "sky_eagle_king": { "cdnKey": "sprites/boss/sky_eagle_king.webp", "sha256": "", "bytes": 0 },
+    "flame_yeti_king": { "cdnKey": "sprites/boss/flame_yeti_king.webp", "sha256": "", "bytes": 0 },
+    "heroine_archer": { "cdnKey": "sprites/portraits/heroine_archer.webp", "sha256": "", "bytes": 0 },
+    "hero_hunter": { "cdnKey": "sprites/portraits/hero_hunter.webp", "sha256": "", "bytes": 0 }
+  }
+}

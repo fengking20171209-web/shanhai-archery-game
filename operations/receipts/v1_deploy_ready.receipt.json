@@ -1,0 +1,125 @@
+{
+  "project": "shanhai-archery-miniapp",
+  "version": "1.0.0",
+  "all_core_modules_implemented": true,
+  "data_and_sfx_complete": true,
+  "zero_ugc_and_compliant_copy": true,
+  "main_package_under_2_5mb": true,
+  "save_contract_verified": true,
+  "redlines_clean": true,
+  "summary_metrics": {
+    "packagedKB": 638.41,
+    "packagedFileCount": 34,
+    "totalSfxBytes": 151086,
+    "unitTest": {
+      "normalUniques": 0,
+      "hellZeroMfUniques": 104,
+      "hellHighMfUniques": 232,
+      "restoredHellMF": 27,
+      "matrixRowVerified": {
+        "itemId": "meat_boss_paw",
+        "name": "熊掌",
+        "qty": 3,
+        "rarity": "rare",
+        "sourceGame": "shanhai_archery",
+        "updatedAt": "2026-11-25T08:49:51+08:00"
+      },
+      "taotieStageVerified": 3,
+      "riverBaitVerified": {
+        "itemId": "bait_jade_gall",
+        "name": "碧鳞灵胆钓饵",
+        "qty": 2,
+        "rarity": "rare",
+        "sourceGame": "shanhai_archery",
+        "updatedAt": "2026-11-25T08:49:51+08:00"
+      },
+      "assetSlotCount": 32,
+      "bondRosterVerified": true,
+      "campMinigamesVerified": true
+    }
+  },
+  "diagnostics": {
+    "core_modules": {
+      "lineCounts": {
+        "app.js": 23,
+        "app.json": 16,
+        "app.wxss": 25,
+        "core/ReleaseConfig.js": 21,
+        "core/DataRegistry.js": 71,
+        "core/PlatformAdapter.js": 206,
+        "core/ObjectPool.js": 158,
+        "core/Ballistics.js": 294,
+        "core/BossAI.js": 592,
+        "core/LootEngine.js": 363,
+        "core/SaveContract.js": 721,
+        "core/AudioManager.js": 179,
+        "core/AdGuard.js": 108,
+        "core/AssetManifest.js": 451,
+        "core/StoryEngine.js": 343,
+        "core/CampMinigames.js": 579,
+        "core/HuntingRenderer.js": 872,
+        "pages/index/index.js": 2002,
+        "pages/index/index.wxml": 910,
+        "pages/index/index.wxss": 932,
+        "pages/index/index.json": 5,
+        "tools/build_art_assets.py": 416
+      },
+      "errors": []
+    },
+    "data_and_sfx": {
+      "stats": {
+        "actsCount": 3,
+        "monstersCount": 13,
+        "bossesCount": 4,
+        "uniquesCount": 9,
+        "affixesCount": 7,
+        "charactersCount": 10,
+        "herbariumEntries": 8,
+        "totalSfxBytes": 151086
+      },
+      "errors": []
+    },
+    "ugc_and_copy": {
+      "violations": []
+    },
+    "package_budget": {
+      "packagedBytes": 653736,
+      "packagedKB": 638.41,
+      "packagedFileCount": 34,
+      "errors": []
+    },
+    "save_contract": {
+      "simulation": {
+        "normalUniques": 0,
+        "hellZeroMfUniques": 104,
+        "hellHighMfUniques": 232,
+        "restoredHellMF": 27,
+        "matrixRowVerified": {
+          "itemId": "meat_boss_paw",
+          "name": "熊掌",
+          "qty": 3,
+          "rarity": "rare",
+          "sourceGame": "shanhai_archery",
+          "updatedAt": "2026-11-25T08:49:51+08:00"
+        },
+        "taotieStageVerified": 3,
+        "riverBaitVerified": {
+          "itemId": "bait_jade_gall",
+          "name": "碧鳞灵胆钓饵",
+          "qty": 2,
+          "rarity": "rare",
+          "sourceGame": "shanhai_archery",
+          "updatedAt": "2026-11-25T08:49:51+08:00"
+        },
+        "assetSlotCount": 32,
+        "bondRosterVerified": true,
+        "campMinigamesVerified": true
+      }
+    },
+    "redlines": {
+      "appid": "touristappid",
+      "errors": []
+    }
+  },
+  "timestamp": "2026-11-25T08:49:51.318219+08:00"
+}

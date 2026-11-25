@@ -1,0 +1,285 @@
+{
+  "schemaVersion": "1.0.0",
+  "lootPrices": {
+    "meat_hare": { "id": "meat_hare", "name": "兔肉", "category": "meat", "sellPrice": 2, "rarity": "common", "desc": "鲜嫩林兔肉，郑庖丁常年敞开收购。" },
+    "meat_boar": { "id": "meat_boar", "name": "山猪肉", "category": "meat", "sellPrice": 3, "rarity": "common", "desc": "厚实紧致的野山猪肉，耐饥壮力。" },
+    "meat_goose": { "id": "meat_goose", "name": "雁肉", "category": "meat", "sellPrice": 4, "rarity": "common", "desc": "高空云雁胸肉，御膳冰窖上佳食材。" },
+    "meat_deer": { "id": "meat_deer", "name": "极品鹿肉", "category": "meat", "sellPrice": 8, "rarity": "magic", "desc": "灵鹿精肉，纹理如霜，山珍上品。" },
+    "herb_snake_gall": { "id": "herb_snake_gall", "name": "蛇胆", "category": "herb", "sellPrice": 12, "qiCapBonus": 8, "rarity": "magic", "desc": "翠翼鸣蛇苦胆，可在白鹤药篓服食永久提升丹田内力上限+8，或售得12猎金。" },
+    "meat_boss_paw": { "id": "meat_boss_paw", "name": "熊掌", "category": "meat", "sellPrice": 20, "rarity": "rare", "desc": "迷雾镇关首领珍材，苏月娘御膳冰窖头等山珍。" },
+    "meat_boss_wing": { "id": "meat_boss_wing", "name": "雕翅", "category": "meat", "sellPrice": 20, "rarity": "rare", "desc": "雪巅金雕劲翎翅肉，珍稀首领猎获。" },
+    "meat_boss_prime": { "id": "meat_boss_prime", "name": "首领异兽肉", "category": "meat", "sellPrice": 20, "rarity": "rare", "desc": "幽谷镇关异兽精肉，蕴含充沛山林灵气。" },
+    "herb_bear_gall": { "id": "herb_bear_gall", "name": "熊胆", "category": "herb", "sellPrice": 30, "qiCapBonus": 18, "rarity": "rare", "desc": "镇关首领灵胆，可在白鹤药篓服食永久提升丹田内力上限+18，或售得30猎金。" },
+    "bait_musk_liver": { "id": "bait_musk_liver", "name": "山海麝香肝饵", "category": "bait", "sellPrice": 6, "rarity": "magic", "desc": "江畔渔翁秘制腥香窝料，封存古渡鱼篓后直通《黄河古渡垂钓》诱钓大鱼。" },
+    "bait_jade_gall": { "id": "bait_jade_gall", "name": "碧鳞灵胆钓饵", "category": "bait", "sellPrice": 15, "rarity": "rare", "desc": "融翠翼蛇胆揉制的清冽灵饵，封存后供《黄河古渡垂钓》诱引寒潭珍鳞。" },
+    "bait_beast_king": { "id": "bait_beast_king", "name": "荒古兽王浓腥饵", "category": "bait", "sellPrice": 28, "rarity": "unique", "desc": "取终极首领异兽精髓秘炼的传奇大饵，封存后可引黄河古渡镇河巨鳞咬钩。" }
+  },
+  "shopSupplies": [
+    {
+      "id": "supply_arrows_20",
+      "name": "精制羽箭 ×20",
+      "type": "consumable_arrows",
+      "arrowsAdd": 20,
+      "price": 30,
+      "vendor": "孙掌柜平价补给",
+      "desc": "补充20支锋利雕翎羽箭，出猎必备。"
+    },
+    {
+      "id": "w_wood_bow",
+      "name": "白木弓",
+      "type": "equipment",
+      "slot": "mainHand",
+      "subType": "two_hand_bow",
+      "rarity": "white",
+      "price": 40,
+      "vendor": "孙掌柜平价补给",
+      "stats": { "atk": 15 },
+      "desc": "老桑木削制的踏实猎弓，凡尘境与开荒皆宜。"
+    },
+    {
+      "id": "w_willow_quiver",
+      "name": "白柳叶箭囊",
+      "type": "equipment",
+      "slot": "offHand",
+      "subType": "quiver",
+      "rarity": "white",
+      "price": 25,
+      "vendor": "孙掌柜平价补给",
+      "stats": { "atk": 6, "extraArrows": 4 },
+      "desc": "轻便柳编箭囊，主手拿双手弓或轻弩皆可挂载。"
+    }
+  ],
+  "armoryShop": [
+    {
+      "id": "armory_blue_crossbow",
+      "name": "军械·寒铁轻弩",
+      "slot": "mainHand",
+      "subType": "hand_crossbow",
+      "rarity": "magic",
+      "price": 120,
+      "stats": { "atk": 22, "armorPen": 5, "extraArrows": 4 },
+      "desc": "陆轻舟特供单手轻弩，支持主副手双持轻弩配装。"
+    },
+    {
+      "id": "armory_blue_quiver",
+      "name": "军械·寻宝犀皮囊",
+      "slot": "offHand",
+      "subType": "quiver",
+      "rarity": "magic",
+      "price": 135,
+      "stats": { "atk": 10, "extraArrows": 6, "mf": 14 },
+      "desc": "镶铜犀皮箭囊，兼顾备箭量与寻宝灵运。"
+    },
+    {
+      "id": "armory_rare_bow",
+      "name": "镇店·百锻惊雷重弩",
+      "slot": "mainHand",
+      "subType": "heavy_crossbow",
+      "rarity": "rare",
+      "price": 280,
+      "stats": { "atk": 36, "armorPen": 10, "weakspotScale": 0.14, "mf": 16 },
+      "desc": "陆轻舟军械柜镇店黄装重弩（注：军械柜严守行规，绝不出售暗金神兵）。"
+    },
+    {
+      "id": "armory_rare_ring",
+      "name": "镇店·金丝贪狼扳指",
+      "slot": "ring",
+      "subType": "ring",
+      "rarity": "rare",
+      "price": 240,
+      "stats": { "atk": 8, "armorPen": 6, "mf": 22, "stayExtend": 0.15 },
+      "desc": "名匠精雕扳指，显著提升凶兽境与荒神境寻宝效率。"
+    }
+  ],
+  "whiteBases": [
+    { "baseId": "base_pine_bow", "name": "青松长弓", "slot": "mainHand", "subType": "two_hand_bow", "baseStats": { "atk": 16 } },
+    { "baseId": "base_iron_xbow", "name": "玄铁重弩", "slot": "mainHand", "subType": "heavy_crossbow", "baseStats": { "atk": 20, "armorPen": 3 } },
+    { "baseId": "base_swift_hxbow", "name": "飞燕手弩", "slot": "mainHand", "subType": "hand_crossbow", "baseStats": { "atk": 12, "extraArrows": 3 } },
+    { "baseId": "base_leather_quiver", "name": "牛皮箭囊", "slot": "offHand", "subType": "quiver", "baseStats": { "atk": 7, "extraArrows": 5 } },
+    { "baseId": "base_hunt_coat", "name": "山林猎衣", "slot": "armor", "subType": "armor", "baseStats": { "atk": 5, "bossTimeSave": 0.4 } },
+    { "baseId": "base_hawk_hood", "name": "苍鹰束冠", "slot": "helm", "subType": "helm", "baseStats": { "atk": 4, "weakspotScale": 0.06 } },
+    { "baseId": "base_bone_ring", "name": "兽骨扳指", "slot": "ring", "subType": "ring", "baseStats": { "atk": 5 } }
+  ],
+  "affixPool": [
+    { "key": "atk", "label": "基础伤害", "min": 5, "max": 22, "isFloat": false, "prefix": "破军之", "suffix": "·劲力" },
+    { "key": "armorPen", "label": "破甲穿透", "min": 3, "max": 14, "isFloat": false, "prefix": "穿甲之", "suffix": "·破坚" },
+    { "key": "extraArrows", "label": "额外羽箭", "min": 3, "max": 9, "isFloat": false, "prefix": "丰羽之", "suffix": "·连珠" },
+    { "key": "weakspotScale", "label": "要害圈放大", "min": 0.08, "max": 0.28, "isFloat": true, "prefix": "鹰眼之", "suffix": "·洞微" },
+    { "key": "mf", "label": "寻宝率", "min": 8, "max": 26, "isFloat": false, "prefix": "吉星之", "suffix": "·寻珍" },
+    { "key": "bossTimeSave", "label": "减首领反击扣时", "min": 0.5, "max": 1.8, "isFloat": true, "prefix": "镇岳之", "suffix": "·稳守" },
+    { "key": "stayExtend", "label": "猎物停留延长", "min": 0.10, "max": 0.30, "isFloat": true, "prefix": "定风之", "suffix": "·留踪" }
+  ],
+  "charmsConfig": {
+    "smallCharm": {
+      "type": "small_charm",
+      "name": "山海小护身符",
+      "bagCap": 8,
+      "mfRangeNormalRoll": [2, 7],
+      "mfRangeHellUpper": [5, 7],
+      "subBonusAtkRange": [1, 3]
+    },
+    "largeCharm": {
+      "type": "large_charm",
+      "name": "太古大护身符",
+      "bagCap": 2,
+      "mfRangeNormalRoll": [2, 6],
+      "mfRangeHellUpper": [4, 6],
+      "subBonusArmorPenRange": [2, 5]
+    },
+    "maxTotalCharmMF": 68
+  },
+  "uniques": [
+    {
+      "uniqueId": "u_chuanyun_bow",
+      "name": "穿云弓",
+      "slot": "mainHand",
+      "subType": "two_hand_bow",
+      "rarity": "unique",
+      "exclusiveHint": "玄铁黑熊王高权重招牌暗金",
+      "stats": { "atk": 46, "armorPen": 14, "weakspotScale": 0.26, "mf": 20 },
+      "lore": "取迷雾千年古桑配玄铁熊筋绷弦，满弦一箭可贯层云破重甲。"
+    },
+    {
+      "uniqueId": "u_luori_crossbow",
+      "name": "落日神机重弩",
+      "slot": "mainHand",
+      "subType": "heavy_crossbow",
+      "rarity": "unique",
+      "exclusiveHint": "苍穹金雕王招牌暗金",
+      "stats": { "atk": 56, "armorPen": 18, "bossTimeSave": 1.2, "mf": 18 },
+      "lore": "上古匠师仿大羿射日机括所铸，重矢出膛如惊雷裂石。"
+    },
+    {
+      "uniqueId": "u_liuxing_handbow",
+      "name": "流星追月手弩",
+      "slot": "mainHand",
+      "subType": "hand_crossbow",
+      "rarity": "unique",
+      "exclusiveHint": "支持主副手双持暗金轻弩",
+      "stats": { "atk": 34, "armorPen": 9, "extraArrows": 8, "mf": 22 },
+      "lore": "小巧如燕颔，连珠疾发似流星赶月，双持披挂箭如骤雨。"
+    },
+    {
+      "uniqueId": "u_jingwei_handbow",
+      "name": "精卫衔微轻弩",
+      "slot": "mainHand",
+      "subType": "hand_crossbow",
+      "rarity": "unique",
+      "exclusiveHint": "支持主副手双持暗金轻弩",
+      "stats": { "atk": 32, "armorPen": 13, "stayExtend": 0.28, "mf": 20 },
+      "lore": "东海灵木镶嵌赤玉机牙，所指猎物皆为灵气所慑而驻足。"
+    },
+    {
+      "uniqueId": "u_qiongqi_quiver",
+      "name": "穷奇羽箭囊",
+      "slot": "offHand",
+      "subType": "quiver",
+      "rarity": "unique",
+      "exclusiveHint": "赤焰巨野人高权重招牌暗金箭囊",
+      "stats": { "atk": 24, "extraArrows": 12, "weakspotScale": 0.24, "mf": 26 },
+      "lore": "凶兽劲羽织就的传世箭囊，搭双手弓或单手弩皆可锋芒毕露。"
+    },
+    {
+      "uniqueId": "u_kuafu_armor",
+      "name": "夸父逐日猎装",
+      "slot": "armor",
+      "subType": "armor",
+      "rarity": "unique",
+      "exclusiveHint": "全境首领暗金重装",
+      "stats": { "atk": 18, "armorPen": 8, "bossTimeSave": 2.0, "mf": 24 },
+      "lore": "浸染大荒晨曦金辉的劲装，即便直面首领狂暴扑击亦稳如泰山。"
+    },
+    {
+      "uniqueId": "u_yingzhao_helm",
+      "name": "英招巡天束冠",
+      "slot": "helm",
+      "subType": "helm",
+      "rarity": "unique",
+      "exclusiveHint": "全境首领暗金头冠",
+      "stats": { "atk": 15, "weakspotScale": 0.30, "stayExtend": 0.24, "mf": 22 },
+      "lore": "冠缀天马金翎，目视百步之外走兽破绽纤毫毕现。"
+    },
+    {
+      "uniqueId": "u_qingqiu_ring",
+      "name": "青丘九尾灵戒",
+      "slot": "ring",
+      "subType": "ring",
+      "rarity": "unique",
+      "exclusiveHint": "顶格寻宝率传奇灵戒",
+      "stats": { "atk": 14, "extraArrows": 6, "mf": 35 },
+      "lore": "青丘仙泽凝结而成的温润玉韘，佩戴者入山每获奇珍异宝。"
+    },
+    {
+      "uniqueId": "u_shennong_ring",
+      "name": "神农百草玉韘",
+      "slot": "ring",
+      "subType": "ring",
+      "rarity": "unique",
+      "exclusiveHint": "攻守兼备传奇扳指",
+      "stats": { "atk": 16, "armorPen": 15, "bossTimeSave": 1.6, "mf": 22 },
+      "lore": "幽谷古玉雕琢的拉弓玉韘，扣弦轻灵而破甲摧坚。"
+    }
+  ],
+  "blueprints": [
+    {
+      "blueprintId": "bp_hundred_pierce_bow",
+      "name": "《百炼穿云长弓图谱》",
+      "targetSlot": "mainHand",
+      "subType": "two_hand_bow",
+      "essenceCost": 4,
+      "goldCost": 90,
+      "craftedItem": {
+        "name": "百炼·破霭穿甲弓",
+        "slot": "mainHand",
+        "subType": "two_hand_bow",
+        "rarity": "rare",
+        "stats": { "atk": 38, "armorPen": 12, "weakspotScale": 0.18, "mf": 16 }
+      }
+    },
+    {
+      "blueprintId": "bp_twin_star_hxbow",
+      "name": "《双星连珠轻弩图谱》",
+      "targetSlot": "mainHand",
+      "subType": "hand_crossbow",
+      "essenceCost": 4,
+      "goldCost": 85,
+      "craftedItem": {
+        "name": "百炼·双星追风弩",
+        "slot": "mainHand",
+        "subType": "hand_crossbow",
+        "rarity": "rare",
+        "stats": { "atk": 28, "armorPen": 9, "extraArrows": 7, "mf": 18 }
+      }
+    },
+    {
+      "blueprintId": "bp_gold_wolf_quiver",
+      "name": "《金丝贪狼箭囊图谱》",
+      "targetSlot": "offHand",
+      "subType": "quiver",
+      "essenceCost": 3,
+      "goldCost": 75,
+      "craftedItem": {
+        "name": "百炼·贪狼寻珍囊",
+        "slot": "offHand",
+        "subType": "quiver",
+        "rarity": "rare",
+        "stats": { "atk": 16, "extraArrows": 9, "mf": 24 }
+      }
+    },
+    {
+      "blueprintId": "bp_xuanwu_coat",
+      "name": "《玄武护心猎甲图谱》",
+      "targetSlot": "armor",
+      "subType": "armor",
+      "essenceCost": 3,
+      "goldCost": 70,
+      "craftedItem": {
+        "name": "百炼·玄武镇岳甲",
+        "slot": "armor",
+        "subType": "armor",
+        "rarity": "rare",
+        "stats": { "atk": 14, "armorPen": 7, "bossTimeSave": 1.6, "mf": 18 }
+      }
+    }
+  ]
+}

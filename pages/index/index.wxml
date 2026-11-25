@@ -1,0 +1,975 @@
+<view class="root-screen">
+  <!-- ==================== 态一：青松村全功能营地 ==================== -->
+  <view class="camp-screen" wx:if="{{viewMode === 'camp'}}" style="padding-top: {{safeTop}}px;">
+    <!-- 顶部资源与快捷工具条（自动避让右上角胶囊） -->
+    <view class="camp-topbar">
+      <view class="brand-box">
+        <text class="brand-title">《山海猎魂录》</text>
+        <text class="brand-sub">青松村营地 · 大荒射猎</text>
+      </view>
+      <view class="top-tools">
+        <view class="pill-btn" bindtap="onToggleMute">{{muted ? '静音中' : '音效开'}}</view>
+        <view class="pill-btn" bindtap="onOpenOnboarding">指南</view>
+      </view>
+    </view>
+
+    <!-- 货币与物资横栏 -->
+    <view class="resource-strip">
+      <view class="res-chip">
+        <text class="res-label">猎金</text>
+        <text class="res-val gold-text">{{save.gold}}</text>
+      </view>
+      <view class="res-chip">
+        <text class="res-label">羽箭</text>
+        <text class="res-val">{{save.arrows}}<text class="jade-text" wx:if="{{stats.extraArrows > 0}}">+{{stats.extraArrows}}</text></text>
+      </view>
+      <view class="res-chip">
+        <text class="res-label">丹田内力</text>
+        <text class="res-val jade-text">{{stats.qiCap}}</text>
+      </view>
+      <view class="res-chip" wx:if="{{save.difficulty !== 'normal'}}">
+        <text class="res-label">玄铁精粹</text>
+        <text class="res-val amber-text">{{save.essence}}</text>
+      </view>
+    </view>
+
+    <!-- 主角战力总览与主角切换卡 -->
+    <view class="hero-card">
+      <view class="hero-header">
+        <view class="hero-portrait-row">
+          <view class="camp-seal-avatar" style="border-color: {{activeHero.artMeta.sealColor}};">
+            <image
+              wx:if="{{activeHero.artMeta.hasArt}}"
+              class="camp-seal-img"
+              src="{{activeHero.artMeta.artPath}}"
+              mode="aspectFill"
+              binderror="onArtLoadError"
+              data-artkey="{{activeHero.artMeta.artKey}}"
+            ></image>
+            <view wx:else class="camp-seal-fallback">
+              <text class="camp-seal-kanji">{{activeHero.artMeta.sealText}}</text>
+            </view>
+          </view>
+          <view class="hero-text-col">
+            <view class="hero-name-row">
+              <text class="hero-name">{{activeHero.name}}</text>
+              <text class="hero-badge">{{activeHero.title}}</text>
+            </view>
+            <text class="hero-bio">{{activeHero.bio}}</text>
+          </view>
+        </view>
+        <view class="switch-hero-btn" bindtap="onToggleHero">切换主角</view>
+      </view>
+
+      <view class="stat-grid">
+        <view class="stat-box">
+          <text class="stat-k">总伤害</text>
+          <text class="stat-v">{{stats.atk}}</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-k">破甲穿透</text>
+          <text class="stat-v">{{stats.armorPen}}</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-k">要害放大</text>
+          <text class="stat-v">+{{stats.weakspotPct}}%</text>
+        </view>
+        <view class="stat-box">
+          <text class="stat-k">寻宝率</text>
+          <text class="stat-v {{save.difficulty === 'normal' ? 'muted-text' : 'amber-text'}}">{{save.difficulty === 'normal' ? '封印(0%)' : stats.mf + '%'}}</text>
+        </view>
+      </view>
+
+      <view class="buff-banner" wx:if="{{save.nextRoundBuff && save.nextRoundBuff.teaName}}">
+        <text class="jade-text">下局茶韵增益：{{save.nextRoundBuff.teaName}}{{save.nextRoundBuff.remainingRounds > 1 ? '（余' + save.nextRoundBuff.remainingRounds + '局）' : ''}}</text>
+      </view>
+      <view class="seal-notice" wx:if="{{save.difficulty === 'normal' && hasSealedGear}}">
+        <text>凡尘境纯粹模式：已穿戴的蓝/黄/暗金词缀与护身符已暂时封印（不丢失），切回凶兽境或荒神境立即恢复生效。</text>
+      </view>
+    </view>
+
+    <!-- 三档境界门禁切换器 -->
+    <view class="diff-bar">
+      <view class="diff-tab {{save.difficulty === 'normal' ? 'diff-active-normal' : ''}}" data-diff="normal" bindtap="onSelectDifficulty">
+        <text class="diff-name">凡尘境 · 休闲</text>
+        <text class="diff-desc">纯白装·练箭攒内力</text>
+      </view>
+      <view class="diff-tab {{save.difficulty === 'nightmare' ? 'diff-active-nm' : ''}}" data-diff="nightmare" bindtap="onSelectDifficulty">
+        <text class="diff-name">凶兽境 · 寻宝</text>
+        <text class="diff-desc">开铁匠/符袋/饕餮</text>
+      </view>
+      <view class="diff-tab {{save.difficulty === 'hell' ? 'diff-active-hell' : ''}}" data-diff="hell" bindtap="onSelectDifficulty">
+        <text class="diff-name">荒神境 · 问鼎</text>
+        <text class="diff-desc">高爆暗金·高值灵符</text>
+      </view>
+    </view>
+
+    <!-- 营地建筑主导航网格（严格执行凡尘境与凶兽境/荒神境门禁） -->
+    <scroll-view class="camp-scroll" scroll-y="true">
+      <view class="primary-hunt-cta" bindtap="onOpenModal" data-modal="acts">
+        <view>
+          <text class="cta-title">进山出猎 · 三境猎场</text>
+          <text class="cta-sub">60秒写实射猎 · 150分镇关首领降临 · 330分野味双倍</text>
+        </view>
+        <text class="cta-arrow">出猎 ▸</text>
+      </view>
+
+      <view class="building-grid">
+        <view class="b-card" bindtap="onOpenModal" data-modal="shop">
+          <text class="b-title">山脚杂货铺</text>
+          <text class="b-desc">郑庖丁卖肉 · 白鹤服胆 · 冰窖跨游{{save.difficulty !== 'normal' ? ' · 军械柜' : ''}}</text>
+        </view>
+
+        <view class="b-card" bindtap="onOpenModal" data-modal="bag">
+          <text class="b-title">随身行囊</text>
+          <text class="b-desc">双持轻弩/弓挂箭囊 · 行囊存装({{save.bagEquipment.length}})</text>
+        </view>
+
+        <!-- 凶兽境/荒神境专属解锁建筑：铁手老胡铁匠铺 & 护身符专袋 -->
+        <view class="b-card b-card-elite" wx:if="{{save.difficulty !== 'normal'}}" bindtap="onOpenModal" data-modal="smith">
+          <text class="b-title amber-text">老胡铁匠铺</text>
+          <text class="b-desc">熔炼蓝黄装得精粹 · 高级图谱锻造神兵</text>
+        </view>
+
+        <view class="b-card b-card-elite" wx:if="{{save.difficulty !== 'normal'}}" bindtap="onOpenModal" data-modal="charms">
+          <text class="b-title amber-text">护身符专袋</text>
+          <text class="b-desc">小符{{save.charms.smallEquipped.length}}/8 · 大符{{save.charms.largeEquipped.length}}/2 (寻宝率{{stats.charmMF}}/68%)</text>
+        </view>
+
+        <!-- 五美五杰村中风物纯点选建筑 -->
+        <view class="b-card" bindtap="onOpenModal" data-modal="teahouse">
+          <text class="b-title">沈清茗·清风茶馆</text>
+          <text class="b-desc">战前点茶茶韵增益 · 15秒《茶经》斗茶赢名茶</text>
+        </view>
+
+        <view class="b-card" bindtap="onOpenModal" data-modal="herbarium">
+          <text class="b-title">白芷·山林药圃</text>
+          <text class="b-desc">离线晨露采集 · 八卷《山海本草》图鉴</text>
+        </view>
+
+        <view class="b-card" bindtap="onOpenModal" data-modal="fishery">
+          <text class="b-title">江畔渔翁·古渡鱼篓</text>
+          <text class="b-desc">狩猎副产换鱼干增益 · 特产灵饵直通古渡垂钓</text>
+        </view>
+
+        <view class="b-card" bindtap="onOpenModal" data-modal="roster">
+          <text class="b-title">五美五杰名士录</text>
+          <text class="b-desc">三阶羁绊传记 · 知己同心被动绝学</text>
+        </view>
+
+        <view class="b-card b-card-elite" bindtap="onOpenModal" data-modal="bestiary">
+          <text class="b-title jade-text">大荒·山海兽谱</text>
+          <text class="b-desc">已看破{{bestiaryUnlockedCount}}/{{bestiaryViewList.length}}种 · 残卷归位永久增伤</text>
+        </view>
+
+        <view class="b-card b-card-elite" wx:if="{{save.difficulty !== 'normal'}}" bindtap="onOpenModal" data-modal="encounterInfo">
+          <text class="b-title jade-text">秘林名士奇遇</text>
+          <text class="b-desc">首领战后18%机缘偶遇灵狐/萧寒衣 (已遇{{save.statsRecord.encountersMet}}次)</text>
+        </view>
+      </view>
+    </scroll-view>
+  </view>
+
+  <!-- ==================== 态二：60 FPS 写实三境狩猎画布 ==================== -->
+  <view class="hunt-screen {{hudShake ? 'screen-shake' : ''}}" wx:if="{{viewMode === 'hunt'}}">
+    <canvas
+      type="2d"
+      id="huntCanvas"
+      class="hunt-canvas"
+      bindtouchstart="onCanvasTouchStart"
+      bindtouchmove="onCanvasTouchMove"
+      bindtouchend="onCanvasTouchEnd"
+      bindtouchcancel="onCanvasTouchEnd"
+    ></canvas>
+
+    <!-- 顶部狩猎 HUD（自动避让右上角胶囊） -->
+    <view class="hunt-hud-top" style="padding-top: {{safeTop}}px;">
+      <view class="hud-row">
+        <view class="hud-back-btn" bindtap="onAbortHuntToCamp">收队回村</view>
+        <view class="hud-stat-pill">
+          <text class="gold-text">{{hudActName}}</text>
+          <text class="hud-sep">|</text>
+          <text>剩余 {{hudTimeLeft}}秒</text>
+        </view>
+        <view class="hud-stat-pill">
+          <text>积分 {{hudScore}}</text>
+          <text class="jade-text" wx:if="{{hudScore >= 330}}"> (野味×2)</text>
+        </view>
+      </view>
+
+      <!-- 镇关首领气血条与破招横幅 -->
+      <view class="boss-hud-bar" wx:if="{{hudBoss.active}}">
+        <view class="boss-hud-title">
+          <text class="amber-text">【{{hudBoss.rankLabel}}】{{hudBoss.name}}</text>
+          <text class="boss-hp-num">气血 {{hudBoss.hp}} / {{hudBoss.maxHp}}</text>
+        </view>
+        <view class="boss-hp-track">
+          <view class="boss-hp-fill" style="width: {{hudBoss.hpPct}}%;"></view>
+        </view>
+      </view>
+
+      <view class="combat-banner" wx:if="{{hudBanner}}">
+        <text>{{hudBanner}}</text>
+      </view>
+    </view>
+
+    <!-- 底部羽箭计数与右下角独立【凝神屏息】触控键 -->
+    <view class="hunt-hud-bottom">
+      <view class="arrow-counter-box">
+        <text class="arrow-num">羽箭 {{hudArrowsLeft}}</text>
+        <view class="qi-mini-bar">
+          <view class="qi-mini-fill" style="width: {{hudQiPct}}%;"></view>
+        </view>
+        <text class="qi-label">丹田内力 {{hudQi}} / {{stats.qiCap}}</text>
+      </view>
+
+      <view
+        class="focus-touch-btn {{hudFocusActive ? 'focus-btn-on' : ''}}"
+        catchtouchstart="onFocusTouchStart"
+        catchtouchend="onFocusTouchEnd"
+        catchtouchcancel="onFocusTouchEnd"
+      >
+        <text class="focus-btn-main">{{hudFocusActive ? '屏息中' : '凝神屏息'}}</text>
+        <text class="focus-btn-sub">稳弓·慢镜</text>
+      </view>
+    </view>
+
+    <!-- 顶部偏左滑入式「侠客援手横幅」（强制 pointer-events: none 绝不遮挡拉弓瞄准） -->
+    <view
+      class="hero-assist-banner {{heroAssistBanner.visible ? 'assist-banner-in' : 'assist-banner-out'}}"
+      style="top: {{safeTop + 74}}px;"
+    >
+      <view class="assist-avatar-col">
+        <view class="assist-avatar-seal" style="border-color: {{heroAssistBanner.sealColor}};">
+          <image
+            wx:if="{{heroAssistBanner.hasArt}}"
+            class="assist-avatar-img"
+            src="{{heroAssistBanner.artPath}}"
+            mode="aspectFill"
+            binderror="onArtLoadError"
+            data-artkey="{{heroAssistBanner.artKey}}"
+          ></image>
+          <view wx:else class="assist-seal-emblem">
+            <text class="assist-seal-text">{{heroAssistBanner.sealText}}</text>
+          </view>
+        </view>
+        <text class="assist-hero-tag">{{heroAssistBanner.heroName}}</text>
+      </view>
+      <view class="assist-copy-col">
+        <text class="assist-quote-line">{{heroAssistBanner.quoteText}}</text>
+        <text class="assist-quota-line">{{heroAssistBanner.quotaText}}</text>
+      </view>
+    </view>
+
+    <!-- 仅在接入外部激励视频需手动确认时，于左下角显示轻量补箭条（不遮挡中央瞄准） -->
+    <view class="hunt-refill-dock" wx:if="{{outOfArrowsPrompt}}">
+      <view class="small-btn gold-border" bindtap="onAssistRefillInHunt">
+        {{freeAssistMode ? '侠客补箭+18（余' + freeAssistLeft + '/' + freeAssistMax + '次）' : '观看激励视频补箭 +18'}}
+      </view>
+      <view class="small-btn" bindtap="onFinishHuntNow">收队结算</view>
+    </view>
+  </view>
+
+  <!-- ==================== 居中滚动二级面板体系（底部固定返回营地） ==================== -->
+  <view class="modal-mask" wx:if="{{modalType !== ''}}">
+    <view class="modal-card">
+      <!-- 1. 新手三步引导卡 -->
+      <block wx:if="{{modalType === 'onboarding'}}">
+        <text class="modal-title">《山海猎魂录》· 三步上手要诀</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="guide-step-card" wx:for="{{dialogues.onboardingSteps}}" wx:key="step">
+            <text class="guide-step-title gold-text">{{item.title}}</text>
+            <text class="guide-step-desc">{{item.summary}}</text>
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseOnboarding">知晓要诀 · 返回营地</view>
+        </view>
+      </block>
+
+      <!-- 2. 三境猎场选关面板 -->
+      <block wx:if="{{modalType === 'acts'}}">
+        <text class="modal-title">选择出猎秘境（{{difficultyLabel}}）</text>
+        <text class="modal-sub">备战羽箭：{{save.arrows}}（装备额外+{{stats.extraArrows}}） | 当前寻宝率：{{stats.mf}}%</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="act-select-card" wx:for="{{scenes.acts}}" wx:key="id">
+            <view class="act-card-head">
+              <text class="act-name gold-text">{{item.name}}</text>
+              <text class="act-tag">推荐伤害 {{item.recommendedAtk}}+</text>
+            </view>
+            <text class="act-subtitle">{{item.subtitle}}</text>
+            <text class="act-desc">{{item.desc}}</text>
+            <view class="action-btn primary-btn" data-act="{{item.id}}" bindtap="onStartHuntAct">进入【{{item.name}}】狩猎</view>
+          </view>
+
+          <view class="quick-supply-box">
+            <text class="muted-text">出猎前羽箭不足？</text>
+            <view class="inline-btns">
+              <view class="small-btn" bindtap="onQuickBuyArrows">30猎金购20支箭</view>
+              <view class="small-btn jade-border" bindtap="onCampHeroAssistArrows">
+                {{freeAssistMode ? '免费侠客补箭+16(余' + freeAssistLeft + '/' + freeAssistMax + '次)' : '侠客援助补箭+16'}}
+              </view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 3. 山脚杂货铺（郑庖丁 / 白鹤药篓 / 孙掌柜与陆轻舟军械柜 / 苏月娘冰窖） -->
+      <block wx:if="{{modalType === 'shop'}}">
+        <text class="modal-title">山脚杂货铺 · 猎金 {{save.gold}}</text>
+        <view class="sub-tabs">
+          <view class="sub-tab {{shopTab === 'meats' ? 'sub-tab-on' : ''}}" data-tab="meats" bindtap="onSwitchShopTab">郑庖丁卖肉</view>
+          <view class="sub-tab {{shopTab === 'herbs' ? 'sub-tab-on' : ''}}" data-tab="herbs" bindtap="onSwitchShopTab">白鹤药篓</view>
+          <view class="sub-tab {{shopTab === 'supplies' ? 'sub-tab-on' : ''}}" data-tab="supplies" bindtap="onSwitchShopTab">补给{{save.difficulty !== 'normal' ? '/军械' : ''}}</view>
+          <view class="sub-tab {{shopTab === 'cellar' ? 'sub-tab-on' : ''}}" data-tab="cellar" bindtap="onSwitchShopTab">御膳冰窖</view>
+        </view>
+
+        <scroll-view class="modal-body" scroll-y="true">
+          <!-- 郑庖丁卖野味 -->
+          <view wx:if="{{shopTab === 'meats'}}">
+            <view class="vendor-seal-strip">
+              <view class="camp-seal-avatar" style="border-color: {{vendorPortraits.zheng_paoding.sealColor}};">
+                <image
+                  wx:if="{{vendorPortraits.zheng_paoding.hasArt}}"
+                  class="camp-seal-img"
+                  src="{{vendorPortraits.zheng_paoding.artPath}}"
+                  mode="aspectFill"
+                  binderror="onArtLoadError"
+                  data-artkey="zheng_paoding"
+                ></image>
+                <view wx:else class="camp-seal-fallback">
+                  <text class="camp-seal-kanji">{{vendorPortraits.zheng_paoding.sealText}}</text>
+                </view>
+              </view>
+              <view class="item-main">
+                <text class="item-title gold-text">郑庖丁 · 山野鲜肉案</text>
+                <text class="item-sub">兔肉2 · 山猪肉3 · 雁肉4 · 极品鹿肉8 · 熊掌/雕翅/首领肉20</text>
+              </view>
+            </view>
+            <view class="action-btn gold-btn" bindtap="onSellAllMeats">郑庖丁一键收购全部野味</view>
+
+            <!-- 郑庖丁「庖丁解兽」五秒四气门小游戏 -->
+            <view class="minigame-card" wx:if="{{dissectMinigame.active}}">
+              <view class="quiz-timer-row">
+                <text class="amber-text">庖丁解兽 · 【{{dissectMinigame.meatName}}】</text>
+                <text class="gold-text">剩余 {{dissectMinigame.timeLeft}}秒</text>
+              </view>
+              <text class="item-sub">按壹至肆顺序点破四处筋骨气门（已连中 {{dissectMinigame.hitCount}} / 4），满连击达成【游刃有余】必拆珍稀药胆！</text>
+              <view class="dissect-arena">
+                <view
+                  wx:for="{{dissectMinigame.nodes}}"
+                  wx:key="order"
+                  class="dissect-node {{item.hit ? 'dissect-node-hit' : (item.order === dissectMinigame.nextOrder ? 'dissect-node-next' : '')}}"
+                  style="left: {{item.leftPct}}%; top: {{item.topPct}}%;"
+                  data-order="{{item.order}}"
+                  bindtap="onTapDissectNode"
+                >
+                  <text>{{item.title}}</text>
+                </view>
+              </view>
+              <view class="small-btn" bindtap="onSkipDissectMinigame">一键快解（拿保底猎金与羽箭）</view>
+            </view>
+
+            <view class="quick-supply-box" wx:if="{{!dissectMinigame.active && dissectableList.length > 0}}">
+              <text class="gold-text">庖丁解兽 · 亲自操刀拆解大型猎物</text>
+              <text class="item-sub">五秒内按序点破四处筋骨气门达成【游刃有余】，可额外拆出熊胆、蛇胆或玄铁精粹：</text>
+              <view class="list-item" wx:for="{{dissectableList}}" wx:key="id">
+                <text class="item-title amber-text">{{item.name}} ×{{item.qty}}</text>
+                <view class="small-btn jade-border" data-id="{{item.id}}" bindtap="onStartDissectMinigame">操刀解兽</view>
+              </view>
+            </view>
+            <view class="list-item" wx:for="{{meatInventoryList}}" wx:key="id">
+              <view>
+                <text class="item-title">{{item.name}} ×{{item.qty}}</text>
+                <text class="item-sub">单价 {{item.sellPrice}} 猎金 · 小计 {{item.totalPrice}} 猎金</text>
+              </view>
+            </view>
+            <view class="empty-tip" wx:if="{{meatInventoryList.length === 0}}">行囊中暂无待售野味，快进山射猎吧！</view>
+          </view>
+
+          <!-- 白鹤药篓：蛇胆/熊胆服食涨内力 vs 卖钱二选一 -->
+          <view wx:if="{{shopTab === 'herbs'}}">
+            <view class="section-note">当前丹田内力上限：{{stats.qiCap}}。蛇胆（+8内力或售12金）、熊胆（+18内力或售30金）请自主抉择：</view>
+            <view class="list-item" wx:for="{{herbInventoryList}}" wx:key="id">
+              <view class="item-main">
+                <text class="item-title jade-text">{{item.name}} ×{{item.qty}}</text>
+                <text class="item-sub">{{item.desc}}</text>
+              </view>
+              <view class="inline-btns">
+                <view class="small-btn jade-border" data-id="{{item.id}}" data-mode="consume_qi" bindtap="onHerbDecision">服食+{{item.qiCapBonus}}内力</view>
+                <view class="small-btn" data-id="{{item.id}}" data-mode="sell_gold" bindtap="onHerbDecision">卖{{item.sellPrice}}金</view>
+              </view>
+            </view>
+            <view class="empty-tip" wx:if="{{herbInventoryList.length === 0}}">暂无蛇胆或熊胆，狩猎翠翼鸣蛇与三境首领可获。</view>
+          </view>
+
+          <!-- 孙掌柜平价补给 + 陆轻舟恶魔/地狱军械柜 -->
+          <view wx:if="{{shopTab === 'supplies'}}">
+            <text class="group-header">孙掌柜 · 平价猎具补给</text>
+            <view class="list-item" wx:for="{{equipmentSeed.shopSupplies}}" wx:key="id">
+              <view class="item-main">
+                <text class="item-title">{{item.name}}</text>
+                <text class="item-sub">{{item.desc}}</text>
+              </view>
+              <view class="small-btn gold-border" data-id="{{item.id}}" bindtap="onBuySupply">购 {{item.price}}金</view>
+            </view>
+
+            <block wx:if="{{save.difficulty !== 'normal'}}">
+              <text class="group-header amber-text">陆轻舟 · 凶兽境/荒神境军械柜（精选蓝黄装 · 禁售暗金）</text>
+              <view class="list-item" wx:for="{{armoryViewList}}" wx:key="id">
+                <view class="item-main">
+                  <text class="item-title rarity-{{item.rarity}}">{{item.name}}</text>
+                  <text class="item-sub">{{item.desc}}</text>
+                </view>
+                <view class="small-btn gold-border" data-id="{{item.id}}" bindtap="onBuyArmoryItem">购 {{item.price}}金</view>
+              </view>
+            </block>
+          </view>
+
+          <!-- 苏月娘御膳冰窖跨游共享 -->
+          <view wx:if="{{shopTab === 'cellar'}}">
+            <view class="section-note">苏月娘御膳冰窖采用国风矩阵跨游戏共享存档契约，存入山珍可供后续四号位《大观园御膳江湖录》直接调取烹饪！</view>
+            <view class="action-btn primary-btn" bindtap="onDepositAllToCellar">一键将行囊野味封存入御膳冰窖</view>
+            <text class="group-header">御膳冰窖已封存山珍（{{iceCellarList.length}}种）</text>
+            <view class="list-item" wx:for="{{iceCellarList}}" wx:key="itemId">
+              <view>
+                <text class="item-title gold-text">{{item.name}} ×{{item.qty}}</text>
+                <text class="item-sub">来源：{{item.sourceLabel}} · 更新：{{item.updatedLabel}}</text>
+              </view>
+            </view>
+            <view class="empty-tip" wx:if="{{iceCellarList.length === 0}}">冰窖尚空，猎得鹿肉熊掌可随时封存。</view>
+          </view>
+        </scroll-view>
+
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 4. 随身行囊与暗黑3猎魔人式配装面板 -->
+      <block wx:if="{{modalType === 'bag'}}">
+        <text class="modal-title">随身行囊 · 披挂配装</text>
+        <text class="modal-sub">规则：双手弓/重弩可挂【箭囊】；单手轻弩可【双持第二把轻弩】或挂箭囊</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <text class="group-header">已穿戴槽位（5部位）</text>
+          <view class="slot-card" wx:for="{{equippedViewList}}" wx:key="slot">
+            <view class="item-main">
+              <text class="slot-label">[{{item.slotLabel}}]</text>
+              <block wx:if="{{item.gear}}">
+                <text class="item-title {{item.sealed ? 'sealed-gear' : 'rarity-' + item.gear.rarity}}">
+                  {{item.gear.name}} {{item.sealed ? '【凡尘境封印中】' : ''}}
+                </text>
+                <text class="item-sub">{{item.statsText}}</text>
+              </block>
+              <text class="muted-text" wx:else>空置槽位</text>
+            </view>
+            <view class="small-btn" wx:if="{{item.gear}}" data-slot="{{item.slot}}" bindtap="onUnequipSlot">卸下</view>
+          </view>
+
+          <text class="group-header">行囊待选装备（{{bagViewList.length}}件）</text>
+          <view class="list-item" wx:for="{{bagViewList}}" wx:key="instanceId">
+            <view class="item-main">
+              <text class="item-title rarity-{{item.rarity}}">{{item.name}}</text>
+              <text class="item-sub">{{item.subTypeLabel}} · {{item.statsText}}</text>
+              <text class="item-lore" wx:if="{{item.lore}}">{{item.lore}}</text>
+            </view>
+            <view class="inline-btns">
+              <view class="small-btn gold-border" data-id="{{item.instanceId}}" data-off="0" bindtap="onEquipBagItem">装备</view>
+              <view class="small-btn jade-border" wx:if="{{item.canDualOffhand}}" data-id="{{item.instanceId}}" data-off="1" bindtap="onEquipBagItem">挂副手</view>
+            </view>
+          </view>
+          <view class="empty-tip" wx:if="{{bagViewList.length === 0}}">行囊暂无备用器械，击败精英精怪与镇关首领可掉落神兵。</view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 5. 护身符专袋（凶兽境/荒神境开启：8小符 + 2大符 满配寻宝率68%） -->
+      <block wx:if="{{modalType === 'charms'}}">
+        <text class="modal-title">护身符专袋 · 灵运寻宝率 {{stats.charmMF}} / 68%</text>
+        <text class="modal-sub">小符上限8格（顶值寻宝率+7%） · 大符上限2格（顶值寻宝率+6%） · 篝火护身符碎片：{{save.charmFragments}} / 3</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <text class="group-header">生效中小护身符（{{save.charms.smallEquipped.length}} / 8）</text>
+          <view class="list-item" wx:for="{{save.charms.smallEquipped}}" wx:key="charmId">
+            <text class="item-title jade-text">{{item.name}} · 伤害+{{item.atk}}</text>
+            <view class="small-btn" data-id="{{item.charmId}}" bindtap="onUnequipCharm">卸下</view>
+          </view>
+
+          <text class="group-header">生效中大护身符（{{save.charms.largeEquipped.length}} / 2）</text>
+          <view class="list-item" wx:for="{{save.charms.largeEquipped}}" wx:key="charmId">
+            <text class="item-title amber-text">{{item.name}} · 破甲+{{item.armorPen}}</text>
+            <view class="small-btn" data-id="{{item.charmId}}" bindtap="onUnequipCharm">卸下</view>
+          </view>
+
+          <text class="group-header">备用灵符袋（{{save.charms.stash.length}}枚）</text>
+          <view class="list-item" wx:for="{{save.charms.stash}}" wx:key="charmId">
+            <view class="item-main">
+              <text class="item-title">{{item.name}}</text>
+              <text class="item-sub">{{item.charmType === 'small_charm' ? '小护身符 · 伤害+' + item.atk : '大护身符 · 破甲+' + item.armorPen}}</text>
+            </view>
+            <view class="small-btn gold-border" data-id="{{item.charmId}}" bindtap="onEquipCharm">装入</view>
+          </view>
+          <view class="empty-tip" wx:if="{{save.charms.stash.length === 0}}">备用袋为空，凶兽境与荒神境精英及镇关首领可掉落大小护身符。</view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 6. 铁手老胡铁匠铺（拆解得精粹 + 拆暗金二次确认 + 图谱锻造） -->
+      <block wx:if="{{modalType === 'smith'}}">
+        <text class="modal-title">铁手老胡铁匠铺 · 精粹 {{save.essence}} | 猎金 {{save.gold}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <!-- 拆暗金二次确认内嵌护栏 -->
+          <view class="confirm-box" wx:if="{{pendingUniqueSalvage}}">
+            <text class="amber-text">【二次确认】确定要将传世暗金【{{pendingUniqueSalvage.name}}】投入熔炉拆解为12枚玄铁精粹吗？</text>
+            <view class="inline-btns">
+              <view class="small-btn danger-border" bindtap="onConfirmUniqueSalvage">确认熔炼暗金</view>
+              <view class="small-btn" bindtap="onCancelUniqueSalvage">保留神兵</view>
+            </view>
+          </view>
+
+          <!-- 老胡铁匠铺「炉火百炼」控温落锤小游戏 -->
+          <view class="minigame-card" wx:if="{{forgeMinigame.active}}">
+            <view class="quiz-timer-row">
+              <text class="amber-text">炉火百炼 · 赤金控温掌锤</text>
+              <text class="gold-text">第 {{forgeMinigame.strikes.length + 1}} / 3 锤</text>
+            </view>
+            <text class="item-sub">看准游标驶入中央【赤金炉温区】点击落锤，评定凡品 / 良工 / 巧夺天工！</text>
+            <view class="forge-bar-track">
+              <view class="forge-sweet-zone" style="left: {{forgeMinigame.sweetMin}}%; width: {{forgeMinigame.sweetMax - forgeMinigame.sweetMin}}%;"></view>
+              <view class="forge-cursor" style="left: {{forgeMinigame.cursor}}%;"></view>
+            </view>
+            <view class="inline-btns">
+              <view class="action-btn gold-btn forge-main-btn" bindtap="onStrikeForgeHammer">看准赤金 · 趁热落锤！</view>
+              <view class="small-btn" bindtap="onSkipForgeMinigame">一键跳过(保底)</view>
+            </view>
+          </view>
+
+          <view class="quick-supply-box">
+            <text class="gold-text">炉火百炼 · 词缀淬炼取向选择</text>
+            <view class="sub-tabs">
+              <view class="sub-tab {{forgeAffixChoice === 'armorPen' ? 'sub-tab-on' : ''}}" data-affix="armorPen" bindtap="onSelectForgeAffix">破甲锋芒</view>
+              <view class="sub-tab {{forgeAffixChoice === 'steady' ? 'sub-tab-on' : ''}}" data-affix="steady" bindtap="onSelectForgeAffix">稳弦洞微</view>
+              <view class="sub-tab {{forgeAffixChoice === 'mf' ? 'sub-tab-on' : ''}}" data-affix="mf" bindtap="onSelectForgeAffix">寻珍瑞气</view>
+            </view>
+          </view>
+
+          <text class="group-header">高级图谱锻造台（已掌握 {{save.unlockedBlueprints.length}} / {{equipmentSeed.blueprints.length}} 卷）</text>
+          <view class="list-item" wx:for="{{blueprintViewList}}" wx:key="blueprintId">
+            <view class="item-main">
+              <text class="item-title {{item.unlocked ? 'gold-text' : 'muted-text'}}">{{item.name}} {{item.unlocked ? '[已掌握]' : '[首领掉落解锁]'}}</text>
+              <text class="item-sub">成品：{{item.craftedItem.name}} · 需精粹×{{item.essenceCost}} + {{item.goldCost}}猎金</text>
+            </view>
+            <view class="small-btn gold-border" wx:if="{{item.unlocked}}" data-id="{{item.blueprintId}}" bindtap="onCraftBlueprint">掌锤锻造</view>
+          </view>
+
+          <text class="group-header">行囊器械精炼与熔炉拆解（精炼耗1精粹+20金）</text>
+          <view class="list-item" wx:for="{{bagViewList}}" wx:key="instanceId">
+            <view class="item-main">
+              <text class="item-title rarity-{{item.rarity}}">{{item.name}}</text>
+              <text class="item-sub">{{item.statsText}}</text>
+            </view>
+            <view class="inline-btns">
+              <view class="small-btn jade-border" wx:if="{{!item.temperedOnce}}" data-id="{{item.instanceId}}" bindtap="onStartTemperBagGear">百炼精炼</view>
+              <view class="small-btn" data-id="{{item.instanceId}}" bindtap="onRequestSalvageItem">拆解</view>
+            </view>
+          </view>
+          <view class="empty-tip" wx:if="{{bagViewList.length === 0}}">行囊中暂无可拆解的闲置装备。</view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 7. 沈清茗·清风茶馆（点茶 Buff + 15秒茶经三道二选一快问快答） -->
+      <block wx:if="{{modalType === 'teahouse'}}">
+        <text class="modal-title">沈清茗 · 清风茶馆</text>
+        <text class="modal-sub">{{dialogues.shenQingmingTeahouse.greeting}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <block wx:if="{{teaBrewMinigame.active}}">
+            <view class="minigame-card">
+              <view class="quiz-timer-row">
+                <text class="jade-text">文武煎茶 · {{teaBrewMinigame.stageTitle}}</text>
+                <text class="gold-text">釜温 {{teaBrewMinigame.boilPct}}%</text>
+              </view>
+              <text class="item-sub">{{teaBrewMinigame.stageHint}}</text>
+              <view class="forge-bar-track">
+                <view class="tea-sweet-zone" style="left: 55%; width: 23%;"></view>
+                <view class="tea-cursor" style="left: {{teaBrewMinigame.boilPct}}%;"></view>
+              </view>
+              <view class="inline-btns">
+                <view class="small-btn gold-border" bindtap="onToggleTeaFireMode">{{teaBrewMinigame.fireMode === 'wu' ? '当前武火 · 点转文火' : '当前文火 · 点催武火'}}</view>
+                <view class="small-btn jade-border" bindtap="onLockWenwuTeaSoup">投茶定汤！</view>
+                <view class="small-btn" bindtap="onSkipWenwuTeaBrew">一键保底</view>
+              </view>
+            </view>
+          </block>
+          <block wx:elif="{{!teaQuiz.active}}">
+            <view class="quiz-entry-box">
+              <text class="jade-text">唐法古艺 · 文武煎茶（耗16猎金亲自候汤）</text>
+              <text class="item-sub">观蟹眼、鱼目至【二沸·涌泉连珠】最佳时机点按投茶定汤，可熬出高阶茶韵增益（大幅提升回气速率与初始羽箭）！</text>
+              <view class="action-btn gold-btn" bindtap="onStartWenwuTeaBrew">开启文武煎茶（16猎金）</view>
+            </view>
+
+            <text class="group-header">战前现点名茶（下一局出猎生效）</text>
+            <view class="list-item" wx:for="{{dialogues.shenQingmingTeahouse.teaMenu}}" wx:key="id">
+              <view class="item-main">
+                <text class="item-title jade-text">{{item.name}}</text>
+                <text class="item-sub">{{item.buffDesc}}</text>
+              </view>
+              <view class="small-btn gold-border" data-id="{{item.id}}" bindtap="onBuyTeaBuff">点茶 {{item.cost}}金</view>
+            </view>
+
+            <view class="quiz-entry-box">
+              <text class="gold-text">雅集斗茶：15秒《茶经》三题二选一</text>
+              <text class="item-sub">限时15秒连答三题全对，沈清茗免费奉上一盏随机名茶茶韵增益！</text>
+              <view class="action-btn primary-btn" bindtap="onStartTeaQuiz">开启 15 秒斗茶挑战</view>
+            </view>
+          </block>
+
+          <!-- 15秒斗茶纯按钮作答区 -->
+          <block wx:else>
+            <view class="quiz-card">
+              <view class="quiz-timer-row">
+                <text class="amber-text">第 {{teaQuiz.stepIndex + 1}} / 3 题</text>
+                <text class="gold-text">倒计时 {{teaQuiz.timeLeft}}秒</text>
+              </view>
+              <text class="quiz-question">{{teaQuiz.currentQ.question}}</text>
+              <view class="action-btn quiz-opt-btn" data-ans="A" bindtap="onAnswerTeaQuiz">甲 · {{teaQuiz.currentQ.optA}}</view>
+              <view class="action-btn quiz-opt-btn" data-ans="B" bindtap="onAnswerTeaQuiz">乙 · {{teaQuiz.currentQ.optB}}</view>
+            </view>
+          </block>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 8. 白芷·山林药圃与八卷《本草》图鉴 -->
+      <block wx:if="{{modalType === 'herbarium'}}">
+        <text class="modal-title">白芷 · 山林药圃与本草图鉴</text>
+        <text class="modal-sub">{{dialogues.baiZhiHerbarium.greeting}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="action-btn gold-btn" bindtap="onClaimHerbGarden">采收药圃离线晨露灵草津贴</view>
+
+          <view class="herb-book-card">
+            <text class="herb-book-title gold-text">{{currentHerbEntry.title}}</text>
+            <text class="herb-book-meta">出处：{{currentHerbEntry.origin}} | 功效：{{currentHerbEntry.effect}}</text>
+            <text class="herb-book-lore">{{currentHerbEntry.lore}}</text>
+            <view class="inline-btns">
+              <view class="small-btn" bindtap="onPrevHerbEntry">上一卷</view>
+              <text class="muted-text">{{herbBookIdx + 1}} / {{dialogues.baiZhiHerbarium.entries.length}}</text>
+              <view class="small-btn" bindtap="onNextHerbEntry">下一卷</view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 8b. 江畔渔翁·古渡鱼篓（副产兑换行军鱼干茶韵增益 + 特产钓饵跨游直通《黄河古渡垂钓》） -->
+      <block wx:if="{{modalType === 'fishery'}}">
+        <text class="modal-title">江畔渔翁 · 古渡鱼篓</text>
+        <text class="modal-sub">{{dialogues.riverFisherFishery.greeting}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <text class="group-header">炙制行军鱼干（狩猎副产兑换下一局茶韵增益）</text>
+          <view class="list-item" wx:for="{{jerkyRecipeViewList}}" wx:key="id">
+            <view class="item-main">
+              <text class="item-title jade-text">{{item.name}}</text>
+              <text class="item-sub">{{item.buffDesc}}</text>
+              <text class="item-sub muted-text">所需副产：{{item.costItemName}} ×{{item.costQty}}（当前持有 {{item.ownedQty}}）</text>
+            </view>
+            <view class="small-btn {{item.canExchange ? 'gold-border' : ''}}" data-id="{{item.id}}" bindtap="onExchangeFishJerky">兑换鱼干</view>
+          </view>
+
+          <text class="group-header amber-text">揉制古渡灵饵（写入矩阵共享存储 · 联动《黄河古渡垂钓》）</text>
+          <view class="section-note">揉制或猎获的特产钓饵将封入国风矩阵跨游戏共享鱼篓，供《黄河古渡垂钓》直接读取下竿！</view>
+          <view class="action-btn gold-btn" wx:if="{{baitInventoryList.length}}" bindtap="onDepositBagBaits">
+            一键将行囊现成特产钓饵封入古渡鱼篓
+          </view>
+          <view class="list-item" wx:for="{{baitRecipeViewList}}" wx:key="id">
+            <view class="item-main">
+              <text class="item-title rarity-{{item.rarity}}">{{item.outputName}} ×{{item.outputQty}}</text>
+              <text class="item-sub">{{item.desc}}</text>
+              <text class="item-sub muted-text">所需原料：{{item.costItemName}} ×{{item.costQty}}（当前持有 {{item.ownedQty}}）</text>
+            </view>
+            <view class="small-btn {{item.canCraft ? 'jade-border' : ''}}" data-id="{{item.id}}" bindtap="onCraftRiverBait">揉制封存</view>
+          </view>
+
+          <text class="group-header">共享鱼篓已封存跨游灵饵（{{riverBaitMatrixList.length}}种）</text>
+          <view class="list-item" wx:for="{{riverBaitMatrixList}}" wx:key="itemId">
+            <view>
+              <text class="item-title rarity-{{item.rarity}}">{{item.name}} ×{{item.qty}}</text>
+              <text class="item-sub">来源：{{item.sourceLabel}} · 更新：{{item.updatedLabel}}</text>
+            </view>
+          </view>
+          <view class="empty-tip" wx:if="{{riverBaitMatrixList.length === 0}}">共享鱼篓尚空，可用兔肉、蛇胆或首领异兽肉揉制灵饵封存。</view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 9. 五美五杰十角色名士录 -->
+      <block wx:if="{{modalType === 'roster' || modalType === 'encounterInfo'}}">
+        <text class="modal-title">{{modalType === 'encounterInfo' ? '山海名士奇遇志' : '青松村 · 五美五杰名士录'}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="section-note" wx:if="{{modalType === 'encounterInfo'}}">
+            在【凶兽境】或【荒神境】成功震退镇关首领后，有 18% 机缘偶遇青丘灵狐或萧寒衣现身赐福（当前累计奇遇 {{save.statsRecord.encountersMet}} 次）。
+          </view>
+          <view class="roster-card" wx:for="{{rosterViewList}}" wx:key="id">
+            <view class="roster-head">
+              <view class="roster-title-wrap">
+                <view class="camp-seal-avatar" style="border-color: {{item.artMeta.sealColor}};">
+                  <image
+                    wx:if="{{item.artMeta.hasArt}}"
+                    class="camp-seal-img"
+                    src="{{item.artMeta.artPath}}"
+                    mode="aspectFill"
+                    binderror="onArtLoadError"
+                    data-artkey="{{item.artMeta.artKey}}"
+                  ></image>
+                  <view wx:else class="camp-seal-fallback">
+                    <text class="camp-seal-kanji">{{item.artMeta.sealText}}</text>
+                  </view>
+                </view>
+                <view>
+                  <text class="item-title" style="color: {{item.themeColor}};">{{item.name}} · {{item.title}}</text>
+                  <text class="item-sub">常驻：{{item.building}}</text>
+                </view>
+              </view>
+              <text class="roster-group">{{item.group === 'five_beauties' ? '五美图鉴' : '五杰图鉴'}}</text>
+            </view>
+            <text class="roster-bio">{{item.bio}}</text>
+            <view class="bond-passive-box">
+              <view class="bond-tier-row">
+                <text class="gold-text">【{{item.bond.tierLabel}}】</text>
+                <text class="muted-text">羁绊值 {{item.bond.affinity}} / {{item.bond.nextThreshold}}</text>
+              </view>
+              <text class="bond-passive-line {{item.bond.confidantUnlocked ? 'jade-text' : 'muted-text'}}">{{item.bond.confidantUnlocked ? '已激活 · ' : '未解锁 · '}}{{item.bond.confidantDesc}}</text>
+              <text class="bond-passive-line {{item.bond.soulmateUnlocked ? 'amber-text' : 'muted-text'}}">{{item.bond.soulmateUnlocked ? '已激活 · ' : '未解锁 · '}}{{item.bond.soulmateDesc}}</text>
+            </view>
+            <text class="roster-quote">“{{item.quote}}”</text>
+            <view class="inline-btns">
+              <view class="small-btn jade-border" data-char="{{item.id}}" bindtap="onOpenBondStory">品读三阶羁绊卷</view>
+              <view class="small-btn gold-border" data-char="{{item.id}}" bindtap="onInteractCharacter">{{item.btnText}}</view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">返回营地</view>
+        </view>
+      </block>
+
+      <!-- 9b. 名士三阶递进羁绊剧情卷轴与清茶论猎 -->
+      <block wx:if="{{modalType === 'bondStory' && activeBondStory}}">
+        <text class="modal-title">{{activeBondStory.name}} · 三阶羁绊传记</text>
+        <text class="modal-sub">当前境界：【{{activeBondStory.tierLabel}}】 · 羁绊值 {{activeBondStory.affinity}} / 100</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="action-btn gold-btn" data-char="{{activeBondStory.charId}}" bindtap="onCordialVisitHero">
+            奉茶把酒论猎（耗12猎金 · 羁绊+12）
+          </view>
+          <view class="bond-passive-box">
+            <text class="bond-passive-line {{activeBondStory.confidantUnlocked ? 'jade-text' : 'muted-text'}}">{{activeBondStory.confidantDesc}}</text>
+            <text class="bond-passive-line {{activeBondStory.soulmateUnlocked ? 'amber-text' : 'muted-text'}}">{{activeBondStory.soulmateDesc}}</text>
+          </view>
+          <view class="guide-step-card" wx:for="{{activeBondStory.stories}}" wx:key="stage">
+            <text class="guide-step-title {{item.unlocked ? 'gold-text' : 'muted-text'}}">{{item.title}} {{item.unlocked ? '【已展卷】' : '【需羁绊' + item.unlockAffinity + '解锁】'}}</text>
+            <text class="guide-step-desc">{{item.unlocked ? item.narrative : '与该名士在猎后篝火夜话或营地把酒论猎提升羁绊值后，即可展读此卷大荒往事。'}}</text>
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onBackToRoster">合上卷轴 · 返回名士录</view>
+        </view>
+      </block>
+
+      <!-- 9c. 大荒博物 ·「山海兽谱」残卷拼合与弱点识破图鉴 -->
+      <block wx:if="{{modalType === 'bestiary'}}">
+        <text class="modal-title">大荒博物 · 山海兽谱（已看破 {{bestiaryUnlockedCount}} / {{bestiaryViewList.length}}）</text>
+        <text class="modal-sub">猎场命中要害可拓得对应【兽谱残卷】；完成九宫格归位点亮图鉴，永久获【破绽看破】（要害半径+10% · 对其伤害+8%）</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="minigame-card" wx:if="{{bestiaryPuzzle.active}}">
+            <view class="quiz-timer-row">
+              <text class="amber-text">九宫格残卷归位 · 【{{bestiaryPuzzle.targetName}}】</text>
+              <text class="muted-text">步数 {{bestiaryPuzzle.moves}}</text>
+            </view>
+            <text class="item-sub">依次点选两枚错位古印互换位置，按【壹至玖】顺序还原即刻点亮图鉴！</text>
+            <view class="nine-grid-board">
+              <view
+                wx:for="{{bestiaryPuzzle.tiles}}"
+                wx:key="correctIdx"
+                class="nine-grid-tile {{bestiaryPuzzle.selectedIdx === index ? 'tile-selected' : (item.correctIdx === index ? 'tile-correct' : '')}}"
+                data-idx="{{index}}"
+                bindtap="onTapNineGridTile"
+              >
+                <text>{{item.label}}</text>
+              </view>
+            </view>
+            <view class="inline-btns">
+              <view class="small-btn gold-border" data-id="{{bestiaryPuzzle.targetId}}" bindtap="onInstantUnlockBestiary">一键装裱点亮（3卷或1卷+20金）</view>
+              <view class="small-btn" bindtap="onCloseBestiaryPuzzle">暂缓拼合</view>
+            </view>
+          </view>
+
+          <view class="roster-card" wx:for="{{bestiaryViewList}}" wx:key="id">
+            <view class="roster-head">
+              <view class="roster-title-wrap">
+                <view class="camp-seal-avatar" style="border-color: {{item.artMeta.sealColor}};">
+                  <image
+                    wx:if="{{item.artMeta.hasArt}}"
+                    class="camp-seal-img"
+                    src="{{item.artMeta.artPath}}"
+                    mode="aspectFill"
+                    binderror="onArtLoadError"
+                    data-artkey="{{item.artMeta.artKey}}"
+                  ></image>
+                  <view wx:else class="camp-seal-fallback">
+                    <text class="camp-seal-kanji">{{item.artMeta.sealText}}</text>
+                  </view>
+                </view>
+                <view>
+                  <text class="item-title {{item.unlocked ? 'gold-text' : ''}}">{{item.name}}</text>
+                  <text class="item-sub">{{item.categoryLabel}} · {{item.realmName}}</text>
+                </view>
+              </view>
+              <text class="{{item.unlocked ? 'jade-text' : 'muted-text'}}">{{item.unlocked ? '【破绽已看破】' : '残卷×' + item.scrollQty}}</text>
+            </view>
+            <text class="item-sub">要害特征：{{item.weakspotDesc}}</text>
+            <text class="item-sub">猎获产出：{{item.dropDesc}}</text>
+            <text class="roster-bio">{{item.classicLore}}</text>
+            <view class="bond-passive-box" wx:if="{{item.unlocked}}">
+              <text class="jade-text">永久生效 · {{item.bonusLabel}}</text>
+            </view>
+            <view class="inline-btns" wx:if="{{!item.unlocked && item.canPuzzle}}">
+              <view class="small-btn jade-border" data-id="{{item.id}}" bindtap="onOpenBestiaryPuzzle">九宫格残卷拼合</view>
+              <view class="small-btn gold-border" data-id="{{item.id}}" bindtap="onInstantUnlockBestiary">{{item.canInstantUnlock ? '三卷直接点亮' : '耗1卷+20金点亮'}}</view>
+            </view>
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">合卷返回营地</view>
+        </view>
+      </block>
+
+      <!-- 10. 苏月娘·客栈战败温柔安慰三选一 -->
+      <block wx:if="{{modalType === 'comfort'}}">
+        <text class="modal-title">迎客客栈 · 苏月娘暖心慰问</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="narrative-box">
+            <text>{{dialogues.suYueniangComfort.greeting}}</text>
+          </view>
+          <view
+            class="action-btn quiz-opt-btn"
+            wx:for="{{dialogues.suYueniangComfort.options}}"
+            wx:key="id"
+            data-idx="{{index}}"
+            bindtap="onPickComfortOption"
+          >
+            {{item.btnText}}（赠箭+{{item.rewardArrows}}{{item.rewardGold ? ' · 碎银+' + item.rewardGold : ''}}）
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">收下心意 · 返回营地</view>
+        </view>
+      </block>
+
+      <!-- 11. 青丘灵狐 / 萧寒衣 18% 首领奇遇三选一赐福 -->
+      <block wx:if="{{modalType === 'encounter'}}">
+        <text class="modal-title amber-text">{{activeEncounter.title}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="narrative-box">
+            <text>{{activeEncounter.narrative}}</text>
+          </view>
+          <view
+            class="action-btn quiz-opt-btn"
+            wx:for="{{activeEncounter.options}}"
+            wx:key="id"
+            data-idx="{{index}}"
+            bindtap="onPickEncounterOption"
+          >
+            {{item.btnText}}
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">拜谢名士 · 返回营地</view>
+        </view>
+      </block>
+
+      <!-- 11b. 猎后随机触发「青松篝火夜话」名士邀约 -->
+      <block wx:if="{{modalType === 'bonfire' && activeBonfire}}">
+        <text class="modal-title amber-text">{{activeBonfire.title}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="vendor-seal-strip">
+            <view class="camp-seal-avatar" style="border-color: {{activeBonfire.artMeta.sealColor}};">
+              <image
+                wx:if="{{activeBonfire.artMeta.hasArt}}"
+                class="camp-seal-img"
+                src="{{activeBonfire.artMeta.artPath}}"
+                mode="aspectFill"
+                binderror="onArtLoadError"
+                data-artkey="{{activeBonfire.artMeta.artKey}}"
+              ></image>
+              <view wx:else class="camp-seal-fallback">
+                <text class="camp-seal-kanji">{{activeBonfire.artMeta.sealText}}</text>
+              </view>
+            </view>
+            <view class="item-main">
+              <text class="item-title gold-text">{{activeBonfire.artMeta.name}} · 篝火相邀</text>
+              <text class="item-sub">择一席话共叙侠情，可增进羁绊并获赠猎金、灵饵或护身符碎片（满3枚凝符）</text>
+            </view>
+          </view>
+          <view class="narrative-box">
+            <text>{{activeBonfire.narrative}}</text>
+          </view>
+          <view
+            class="action-btn quiz-opt-btn"
+            wx:for="{{activeBonfire.options}}"
+            wx:key="id"
+            data-idx="{{index}}"
+            bindtap="onPickBonfireOption"
+          >
+            {{item.btnText}}
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseModal">辞谢夜宴 · 返回营地</view>
+        </view>
+      </block>
+
+      <!-- 12. 单局狩猎结算战报 -->
+      <block wx:if="{{modalType === 'settlement'}}">
+        <text class="modal-title">{{settlement.bossDefeated ? '大捷 · 震退镇关首领！' : '收队归村 · 狩猎战报'}}</text>
+        <text class="modal-sub">本局积分：{{settlement.score}} {{settlement.doubleApplied ? '【满330分野味药材已自动双倍！】' : ''}}</text>
+        <scroll-view class="modal-body" scroll-y="true">
+          <view class="settle-block">
+            <text class="group-header">猎获山珍与药材</text>
+            <view class="settle-line" wx:for="{{settlement.materialLines}}" wx:key="name">
+              <text>{{item.name}} ×{{item.qty}}</text>
+            </view>
+            <text class="muted-text" wx:if="{{settlement.materialLines.length === 0}}">本局未猎获山珍野味</text>
+          </view>
+
+          <view class="settle-block" wx:if="{{settlement.gearLines.length > 0}}">
+            <text class="group-header amber-text">战利品器械与灵符图谱</text>
+            <view class="settle-line" wx:for="{{settlement.gearLines}}" wx:key="index">
+              <text class="rarity-{{item.rarity}}">{{item.label}}</text>
+            </view>
+          </view>
+
+          <view class="action-btn gold-btn" wx:if="{{!settlement.bountyClaimed}}" bindtap="onClaimSettlementBounty">
+            {{freeAssistMode ? '领取陆轻舟侠客犒赏 +45猎金（免费余' + freeAssistLeft + '/' + freeAssistMax + '次）' : '观看激励视频领陆轻舟双倍犒赏 +45猎金'}}
+          </view>
+        </scroll-view>
+        <view class="modal-bottom-bar">
+          <view class="return-camp-btn" bindtap="onCloseSettlement">整理猎获 · 返回营地</view>
+        </view>
+      </block>
+    </view>
+  </view>
+</view>

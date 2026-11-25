@@ -1,0 +1,7 @@
+# Compliance and Engine Fixes Ledger
+---
+Task 1 Step 1: core/DataRegistry.js updated to use bundle in WeChat
+Task 2: SaveContract persistSave updated to log storage failures.
+Task 3: Added onHide lifecycle handler in pages/index/index.js.
+Task 4: Tea brewing gold deduction fixed. Task 5/6: Gate check passed.
+Final review: All tasks verified locally via tools/gate_deploy_ready.py.

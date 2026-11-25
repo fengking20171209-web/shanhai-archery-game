@@ -1,0 +1,2579 @@
+// Auto-synced from data/*.json for WeChat MiniProgram runtime compatibility
+module.exports = {
+  "scenes": {
+    "schemaVersion": "1.0.0",
+    "rules": {
+      "roundDurationSec": 60,
+      "bossSpawnScore": 150,
+      "doubleHarvestScore": 330,
+      "worldBossSpawnScore": 280,
+      "bossCounterTimePenaltySec": 4.0,
+      "focusBulletTimeScale": 0.55,
+      "focusQiDrainPerSec": 22,
+      "naturalQiRegenPerSec": 9,
+      "crosshairFingerOffsetY": 56,
+      "fullDrawSec": 0.34,
+      "critMultiplier": 2.2
+    },
+    "acts": [
+      {
+        "id": "forest_mist",
+        "order": 1,
+        "name": "第一境·迷雾深林",
+        "subtitle": "苍松幽霭 · 丁达尔金辉",
+        "desc": "远中近三层古松掩映，林间微风轻拂。满150分惊动镇关首领【玄铁黑熊王】，需在其折线冲锋扑脸前射中胸首红圈破招震退。",
+        "recommendedAtk": 16,
+        "windRange": [
+          -0.12,
+          0.12
+        ],
+        "windChangeIntervalSec": 7.5,
+        "spawnIntervalSec": 1.35,
+        "maxConcurrentMonsters": 5,
+        "palette": {
+          "skyTop": "#0d1b1e",
+          "skyBottom": "#213c38",
+          "farRidge": "#162c29",
+          "midForest": "#122421",
+          "nearGround": "#0b1715",
+          "fogColor": "rgba(198, 226, 210, 0.14)",
+          "sunBeamColor": "rgba(255, 221, 148, 0.13)",
+          "accent": "#8bd4a6"
+        },
+        "spawnTable": [
+          {
+            "monsterId": "wild_hare",
+            "weight": 26
+          },
+          {
+            "monsterId": "spotted_deer",
+            "weight": 22
+          },
+          {
+            "monsterId": "fierce_boar",
+            "weight": 20
+          },
+          {
+            "monsterId": "emerald_mingshe",
+            "weight": 15
+          },
+          {
+            "monsterId": "high_goose",
+            "weight": 11
+          },
+          {
+            "monsterId": "treasure_red_fox",
+            "weight": 6
+          }
+        ],
+        "bossId": "iron_bear_king"
+      },
+      {
+        "id": "snow_peak",
+        "order": 2,
+        "name": "第二境·绝顶雪山",
+        "subtitle": "朔风飞雪 · 冰脊寒云",
+        "desc": "绝顶狂风实时改变飞箭水平轨迹，留意顶部风向标提前预判。镇关首领【苍穹金雕王】盘旋变线俯冲，射中胸腹红圈可将其震退硬直。",
+        "recommendedAtk": 28,
+        "windRange": [
+          -1.45,
+          1.45
+        ],
+        "windChangeIntervalSec": 4.2,
+        "spawnIntervalSec": 1.3,
+        "maxConcurrentMonsters": 5,
+        "palette": {
+          "skyTop": "#0e1726",
+          "skyBottom": "#2c4361",
+          "farRidge": "#3c5678",
+          "midForest": "#23364f",
+          "nearGround": "#182638",
+          "fogColor": "rgba(220, 238, 255, 0.18)",
+          "sunBeamColor": "rgba(185, 222, 255, 0.10)",
+          "accent": "#9ad0ff"
+        },
+        "spawnTable": [
+          {
+            "monsterId": "snow_hare",
+            "weight": 24
+          },
+          {
+            "monsterId": "cliff_bharal",
+            "weight": 24
+          },
+          {
+            "monsterId": "crimson_bifang",
+            "weight": 18
+          },
+          {
+            "monsterId": "high_goose",
+            "weight": 16
+          },
+          {
+            "monsterId": "obsidian_stone_elite",
+            "weight": 12
+          },
+          {
+            "monsterId": "treasure_red_fox",
+            "weight": 6
+          }
+        ],
+        "bossId": "sky_eagle_king"
+      },
+      {
+        "id": "shennong_gorge",
+        "order": 3,
+        "name": "第三境·神农幽谷",
+        "subtitle": "断崖幽雾 · 秘境灵踪",
+        "desc": "深谷峭壁暗雾弥漫，山臊木客出没。镇关首领【赤焰巨野人】被准心锁定超0.9秒会立即侧滚闪避；凶兽境与荒神境下达成高分或震退三境首领后，更可惊醒第四十重终极首领【吞天饕餮】！",
+        "recommendedAtk": 40,
+        "windRange": [
+          -0.68,
+          0.68
+        ],
+        "windChangeIntervalSec": 5.0,
+        "spawnIntervalSec": 1.25,
+        "maxConcurrentMonsters": 5,
+        "palette": {
+          "skyTop": "#141024",
+          "skyBottom": "#2a2342",
+          "farRidge": "#221b38",
+          "midForest": "#19152b",
+          "nearGround": "#100d1c",
+          "fogColor": "rgba(176, 152, 232, 0.15)",
+          "sunBeamColor": "rgba(255, 174, 108, 0.11)",
+          "accent": "#d3a6ff"
+        },
+        "spawnTable": [
+          {
+            "monsterId": "nuomask_shansao",
+            "weight": 28
+          },
+          {
+            "monsterId": "lantern_muke",
+            "weight": 26
+          },
+          {
+            "monsterId": "crimson_bifang",
+            "weight": 18
+          },
+          {
+            "monsterId": "lantern_muke_elite",
+            "weight": 16
+          },
+          {
+            "monsterId": "treasure_red_fox",
+            "weight": 12
+          }
+        ],
+        "bossId": "flame_yeti_king"
+      }
+    ],
+    "monsters": [
+      {
+        "id": "wild_hare",
+        "name": "林间野兔",
+        "isElite": false,
+        "silhouetteType": "hare",
+        "hp": 14,
+        "armor": 0,
+        "speed": 92,
+        "score": 18,
+        "depthRange": [
+          0.32,
+          0.72
+        ],
+        "staySec": 5.2,
+        "bodyRadius": 22,
+        "weakspotRadius": 10,
+        "weakspotOffset": {
+          "x": 10,
+          "y": -6
+        },
+        "color": "#a89076",
+        "drops": [
+          {
+            "itemId": "meat_hare",
+            "name": "兔肉",
+            "chance": 1.0,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "spotted_deer",
+        "name": "梅花灵鹿",
+        "isElite": false,
+        "silhouetteType": "deer",
+        "hp": 28,
+        "armor": 2,
+        "speed": 84,
+        "score": 28,
+        "depthRange": [
+          0.42,
+          0.85
+        ],
+        "staySec": 6.0,
+        "bodyRadius": 32,
+        "weakspotRadius": 13,
+        "weakspotOffset": {
+          "x": 14,
+          "y": -14
+        },
+        "color": "#c98b52",
+        "drops": [
+          {
+            "itemId": "meat_deer",
+            "name": "极品鹿肉",
+            "chance": 0.92,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "fierce_boar",
+        "name": "铁鬃猛山猪",
+        "isElite": false,
+        "silhouetteType": "boar",
+        "hp": 44,
+        "armor": 6,
+        "speed": 66,
+        "score": 32,
+        "depthRange": [
+          0.3,
+          0.68
+        ],
+        "staySec": 6.8,
+        "bodyRadius": 34,
+        "weakspotRadius": 12,
+        "weakspotOffset": {
+          "x": 15,
+          "y": -4
+        },
+        "color": "#5c493e",
+        "drops": [
+          {
+            "itemId": "meat_boar",
+            "name": "山猪肉",
+            "chance": 1.0,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "emerald_mingshe",
+        "name": "翠翼鸣蛇",
+        "isElite": false,
+        "silhouetteType": "mingshe",
+        "hp": 30,
+        "armor": 3,
+        "speed": 96,
+        "score": 34,
+        "depthRange": [
+          0.38,
+          0.82
+        ],
+        "staySec": 5.6,
+        "bodyRadius": 26,
+        "weakspotRadius": 11,
+        "weakspotOffset": {
+          "x": 12,
+          "y": -8
+        },
+        "color": "#45b884",
+        "drops": [
+          {
+            "itemId": "herb_snake_gall",
+            "name": "蛇胆",
+            "chance": 0.88,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "high_goose",
+        "name": "高空云雁",
+        "isElite": false,
+        "silhouetteType": "bird",
+        "hp": 18,
+        "armor": 1,
+        "speed": 112,
+        "score": 26,
+        "depthRange": [
+          0.65,
+          0.95
+        ],
+        "staySec": 5.0,
+        "bodyRadius": 24,
+        "weakspotRadius": 11,
+        "weakspotOffset": {
+          "x": 8,
+          "y": -3
+        },
+        "color": "#cfd8dc",
+        "drops": [
+          {
+            "itemId": "meat_goose",
+            "name": "雁肉",
+            "chance": 1.0,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "snow_hare",
+        "name": "寒原雪兔",
+        "isElite": false,
+        "silhouetteType": "hare",
+        "hp": 22,
+        "armor": 2,
+        "speed": 105,
+        "score": 22,
+        "depthRange": [
+          0.34,
+          0.75
+        ],
+        "staySec": 5.0,
+        "bodyRadius": 22,
+        "weakspotRadius": 10,
+        "weakspotOffset": {
+          "x": 10,
+          "y": -6
+        },
+        "color": "#e6eff7",
+        "drops": [
+          {
+            "itemId": "meat_hare",
+            "name": "兔肉",
+            "chance": 1.0,
+            "qty": 2
+          }
+        ]
+      },
+      {
+        "id": "cliff_bharal",
+        "name": "冰脊岩羊",
+        "isElite": false,
+        "silhouetteType": "deer",
+        "hp": 46,
+        "armor": 7,
+        "speed": 80,
+        "score": 34,
+        "depthRange": [
+          0.45,
+          0.86
+        ],
+        "staySec": 6.2,
+        "bodyRadius": 33,
+        "weakspotRadius": 13,
+        "weakspotOffset": {
+          "x": 13,
+          "y": -13
+        },
+        "color": "#9eb0c2",
+        "drops": [
+          {
+            "itemId": "meat_deer",
+            "name": "极品鹿肉",
+            "chance": 0.95,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "crimson_bifang",
+        "name": "赤羽毕方",
+        "isElite": false,
+        "silhouetteType": "bifang",
+        "hp": 42,
+        "armor": 5,
+        "speed": 104,
+        "score": 38,
+        "depthRange": [
+          0.52,
+          0.9
+        ],
+        "staySec": 5.5,
+        "bodyRadius": 28,
+        "weakspotRadius": 12,
+        "weakspotOffset": {
+          "x": 9,
+          "y": -8
+        },
+        "color": "#e85d44",
+        "drops": [
+          {
+            "itemId": "meat_goose",
+            "name": "雁肉",
+            "chance": 0.9,
+            "qty": 1
+          },
+          {
+            "itemId": "herb_snake_gall",
+            "name": "蛇胆",
+            "chance": 0.55,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "nuomask_shansao",
+        "name": "傩面山臊",
+        "isElite": false,
+        "silhouetteType": "shansao",
+        "hp": 54,
+        "armor": 9,
+        "speed": 88,
+        "score": 36,
+        "depthRange": [
+          0.35,
+          0.78
+        ],
+        "staySec": 6.0,
+        "bodyRadius": 30,
+        "weakspotRadius": 12,
+        "weakspotOffset": {
+          "x": 0,
+          "y": -14
+        },
+        "color": "#9c6b4e",
+        "drops": [
+          {
+            "itemId": "meat_boar",
+            "name": "山猪肉",
+            "chance": 1.0,
+            "qty": 2
+          }
+        ]
+      },
+      {
+        "id": "lantern_muke",
+        "name": "灯笼木客",
+        "isElite": false,
+        "silhouetteType": "muke",
+        "hp": 58,
+        "armor": 10,
+        "speed": 74,
+        "score": 38,
+        "depthRange": [
+          0.4,
+          0.82
+        ],
+        "staySec": 6.4,
+        "bodyRadius": 30,
+        "weakspotRadius": 12,
+        "weakspotOffset": {
+          "x": 12,
+          "y": -12
+        },
+        "color": "#5ea880",
+        "drops": [
+          {
+            "itemId": "herb_snake_gall",
+            "name": "蛇胆",
+            "chance": 0.9,
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "lantern_muke_elite",
+        "name": "精英·青灯老木客",
+        "isElite": true,
+        "silhouetteType": "muke",
+        "hp": 115,
+        "armor": 14,
+        "speed": 70,
+        "score": 68,
+        "depthRange": [
+          0.38,
+          0.74
+        ],
+        "staySec": 8.2,
+        "bodyRadius": 36,
+        "weakspotRadius": 14,
+        "weakspotOffset": {
+          "x": 14,
+          "y": -14
+        },
+        "color": "#4be39b",
+        "drops": [
+          {
+            "itemId": "herb_snake_gall",
+            "name": "蛇胆",
+            "chance": 1.0,
+            "qty": 2
+          }
+        ]
+      },
+      {
+        "id": "obsidian_stone_elite",
+        "name": "精英·玄角石魁",
+        "isElite": true,
+        "silhouetteType": "stone_golem",
+        "hp": 135,
+        "armor": 18,
+        "speed": 52,
+        "score": 72,
+        "depthRange": [
+          0.34,
+          0.66
+        ],
+        "staySec": 9.0,
+        "bodyRadius": 40,
+        "weakspotRadius": 14,
+        "weakspotOffset": {
+          "x": 0,
+          "y": -15
+        },
+        "color": "#7b93b0",
+        "drops": [
+          {
+            "itemId": "meat_deer",
+            "name": "极品鹿肉",
+            "chance": 1.0,
+            "qty": 2
+          }
+        ]
+      },
+      {
+        "id": "treasure_red_fox",
+        "name": "奇珍·招财赤狸",
+        "isElite": true,
+        "silhouetteType": "red_fox",
+        "hp": 76,
+        "armor": 6,
+        "speed": 116,
+        "score": 80,
+        "depthRange": [
+          0.36,
+          0.76
+        ],
+        "staySec": 6.8,
+        "bodyRadius": 28,
+        "weakspotRadius": 13,
+        "weakspotOffset": {
+          "x": 11,
+          "y": -9
+        },
+        "color": "#ff8533",
+        "drops": [
+          {
+            "itemId": "meat_deer",
+            "name": "极品鹿肉",
+            "chance": 1.0,
+            "qty": 1
+          },
+          {
+            "itemId": "herb_snake_gall",
+            "name": "蛇胆",
+            "chance": 0.85,
+            "qty": 1
+          }
+        ]
+      }
+    ],
+    "bosses": [
+      {
+        "id": "iron_bear_king",
+        "actId": "forest_mist",
+        "name": "玄铁黑熊王",
+        "title": "迷雾深林镇关首领",
+        "aiPattern": "bear_zigzag_pounce",
+        "hp": 360,
+        "armor": 10,
+        "speed": 72,
+        "score": 190,
+        "bodyRadius": 56,
+        "weakspotRadius": 19,
+        "enrageThreshold": 0.5,
+        "telegraphDurationSec": 3.6,
+        "breakHitsRequired": 2,
+        "staggerDurationSec": 2.8,
+        "preferredUniqueId": "u_chuanyun_bow",
+        "color": "#3d2d24",
+        "accentColor": "#e8a85a",
+        "guaranteedDrops": [
+          {
+            "itemId": "meat_boss_paw",
+            "name": "熊掌",
+            "qty": 1
+          },
+          {
+            "itemId": "herb_bear_gall",
+            "name": "熊胆",
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "sky_eagle_king",
+        "actId": "snow_peak",
+        "name": "苍穹金雕王",
+        "title": "绝顶雪山镇关首领",
+        "aiPattern": "eagle_wind_dive",
+        "hp": 430,
+        "armor": 13,
+        "speed": 108,
+        "score": 210,
+        "bodyRadius": 50,
+        "weakspotRadius": 18,
+        "enrageThreshold": 0.5,
+        "telegraphDurationSec": 3.3,
+        "breakHitsRequired": 1,
+        "staggerDurationSec": 3.0,
+        "preferredUniqueId": "u_luori_crossbow",
+        "color": "#d4a94e",
+        "accentColor": "#fff0b3",
+        "guaranteedDrops": [
+          {
+            "itemId": "meat_boss_wing",
+            "name": "雕翅",
+            "qty": 1
+          },
+          {
+            "itemId": "herb_bear_gall",
+            "name": "熊胆",
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "flame_yeti_king",
+        "actId": "shennong_gorge",
+        "name": "赤焰巨野人",
+        "title": "神农幽谷镇关首领",
+        "aiPattern": "yeti_evade_boulder",
+        "hp": 520,
+        "armor": 16,
+        "speed": 86,
+        "score": 240,
+        "bodyRadius": 54,
+        "weakspotRadius": 18,
+        "enrageThreshold": 0.5,
+        "aimLockEvadeSec": 0.9,
+        "evadeCooldownSec": 2.4,
+        "boulderFlightSec": 2.9,
+        "staggerDurationSec": 2.7,
+        "preferredUniqueId": "u_qiongqi_quiver",
+        "color": "#7a3228",
+        "accentColor": "#ff6a33",
+        "guaranteedDrops": [
+          {
+            "itemId": "meat_boss_prime",
+            "name": "首领异兽肉",
+            "qty": 1
+          },
+          {
+            "itemId": "herb_bear_gall",
+            "name": "熊胆",
+            "qty": 1
+          }
+        ]
+      },
+      {
+        "id": "taotie_world_boss",
+        "actId": "shennong_gorge",
+        "unlockLevel": 40,
+        "rankLabel": "第40重",
+        "name": "吞天饕餮",
+        "title": "第40重·荒古终极首领",
+        "aiPattern": "taotie_tri_phase",
+        "hp": 740,
+        "armor": 18,
+        "speed": 98,
+        "score": 360,
+        "bonusBossMF": 85,
+        "bodyRadius": 60,
+        "weakspotRadius": 19,
+        "enrageThreshold": 0.33,
+        "telegraphDurationSec": 3.5,
+        "breakHitsRequired": 2,
+        "staggerDurationSec": 3.0,
+        "preferredUniqueId": "u_qingqiu_ring",
+        "color": "#2b193d",
+        "accentColor": "#ff9f43",
+        "guaranteedDrops": [
+          {
+            "itemId": "meat_boss_prime",
+            "name": "首领异兽肉",
+            "qty": 2
+          },
+          {
+            "itemId": "herb_bear_gall",
+            "name": "熊胆",
+            "qty": 1
+          },
+          {
+            "itemId": "bait_beast_king",
+            "name": "荒古兽王浓腥饵",
+            "qty": 1
+          }
+        ]
+      }
+    ],
+    "futureBosses": [
+      {
+        "id": "taotie_world_boss",
+        "unlockLevel": 40,
+        "name": "吞天饕餮",
+        "phases": [
+          "gale_charge",
+          "vortex_arrow_pull",
+          "enraged_barrage"
+        ],
+        "status": "active_v1"
+      }
+    ],
+    "bestiaryLore": [
+      {
+        "id": "wild_hare",
+        "name": "林间野兔",
+        "categoryLabel": "山林走兽",
+        "realmName": "第一境·迷雾深林",
+        "dropDesc": "兔肉（可售予郑庖丁或炙制听风鱼干）",
+        "weakspotDesc": "耳根与前胸交汇处，轻矢快射即可一击猎获",
+        "classicLore": "考据《本草》山林篇：野兔性机敏善窜，常隐于苍松乱草之间，闻弓弦微响便纵跃数丈，乃新晋猎手磨炼听风快射之良伴。"
+      },
+      {
+        "id": "spotted_deer",
+        "name": "梅花灵鹿",
+        "categoryLabel": "瑞泽山珍",
+        "realmName": "第一境·迷雾深林",
+        "dropDesc": "极品鹿肉（御膳冰窖上等山珍，亦可制龙门寻珍鱼干）",
+        "weakspotDesc": "修长颈侧气脉处，宜趁其驻足回首时满弦平射",
+        "classicLore": "考据《述异记》：千年苍松之下多栖梅花灵鹿，饮林间晨露而生，其肉纹理如霜雪，入膳最能温补猎家气力。"
+      },
+      {
+        "id": "fierce_boar",
+        "name": "铁鬃猛山猪",
+        "categoryLabel": "厚甲凶禽猛兽",
+        "realmName": "第一境·迷雾深林",
+        "dropDesc": "山猪肉（可交由郑庖丁操刀解兽或熏制破甲鱼干）",
+        "weakspotDesc": "前肩甲缝气门，需蓄满弓弦以破甲劲矢贯入",
+        "classicLore": "考据《山海经·中山经》：山彘毫如铁针，常以松脂泥沙涂抹厚皮结成硬甲，寻常轻箭难伤分毫，唯点破肩井筋结方能一矢建功。"
+      },
+      {
+        "id": "emerald_mingshe",
+        "name": "翠翼鸣蛇",
+        "categoryLabel": "山海异鳞",
+        "realmName": "第一境·迷雾深林",
+        "dropDesc": "蛇胆（服食永久提升丹田内力上限，或揉制碧鳞钓饵）",
+        "weakspotDesc": "双翼之下七寸丹腑，游走呈蛇行波折需提前预判",
+        "classicLore": "考据《山海经·中次二经》：鲜山多鸣蛇，其状如蛇而四翼，其音如磬。林雾升腾时低空盘旋，苦胆清冽非凡。"
+      },
+      {
+        "id": "high_goose",
+        "name": "高空云雁",
+        "categoryLabel": "凌霄飞羽",
+        "realmName": "迷雾深林 / 绝顶雪山",
+        "dropDesc": "雁肉（质地紧实鲜美，御膳冰窖常备禽珍）",
+        "weakspotDesc": "展翼胸腹中线，高空远景受横风与重力下坠影响显著",
+        "classicLore": "考据《礼记》射礼篇：云雁乘朔风万里迁徙，飞掠绝岭高空。能于狂风之中预判提前量一箭双雕者，方称神射。"
+      },
+      {
+        "id": "snow_hare",
+        "name": "寒原雪兔",
+        "categoryLabel": "冰岭走兽",
+        "realmName": "第二境·绝顶雪山",
+        "dropDesc": "双份兔肉（冰原肥美猎获，古渡揉饵佳品）",
+        "weakspotDesc": "耳下颈窝红圈，移速迅捷宜配合凝神屏息锁稳准心",
+        "classicLore": "考据《北户录》：绝顶积雪终年不化，雪兔毛色纯白与冰岩无二，唯奔跃时足下溅起碎琼方露行藏。"
+      },
+      {
+        "id": "cliff_bharal",
+        "name": "冰脊岩羊",
+        "categoryLabel": "寒岩健兽",
+        "realmName": "第二境·绝顶雪山",
+        "dropDesc": "极品鹿肉级寒岩精肉（高价山珍）",
+        "weakspotDesc": "前胸迎风气海，皮骨坚韧具备一定护甲减伤",
+        "classicLore": "考据《西山经》注：岩羊善登千仞冰壁，盘角坚若寒铁，纵在朔风暴雪中亦履险如夷。"
+      },
+      {
+        "id": "crimson_bifang",
+        "name": "赤羽毕方",
+        "categoryLabel": "山海奇禽",
+        "realmName": "绝顶雪山 / 神农幽谷",
+        "dropDesc": "雁肉、蛇胆（灵禽双料奇珍）",
+        "weakspotDesc": "修颈赤翎气窍，飞行轨迹上下起伏需顺势跟瞄",
+        "classicLore": "考据《山海经·西山经》：章莪之山有鸟焉，其状如鹤，一足，赤文青质而白喙，名曰毕方，掠过寒谷时尾曳流火金辉。"
+      },
+      {
+        "id": "nuomask_shansao",
+        "name": "傩面山臊",
+        "categoryLabel": "幽谷精怪",
+        "realmName": "第三境·神农幽谷",
+        "dropDesc": "双份山猪肉级精兽肉",
+        "weakspotDesc": "古木傩面眉心裂隙，破之立溃其护身瘴气",
+        "classicLore": "考据《神异经》：西方深谷有精怪名山臊，覆古木彩绘傩面以惑行客，畏劲矢破空金铁铮鸣之声。"
+      },
+      {
+        "id": "lantern_muke",
+        "name": "灯笼木客",
+        "categoryLabel": "幽谷精怪",
+        "realmName": "第三境·神农幽谷",
+        "dropDesc": "蛇胆（幽谷灵气凝结苦胆）",
+        "weakspotDesc": "高举青荧灯笼与肩窝灵枢连线处",
+        "classicLore": "考据《南康记》：木客居神农断崖古樟之巅，夜提青荧灵火往来峭壁，其甲木质紧密，宜配破甲词缀射猎。"
+      },
+      {
+        "id": "lantern_muke_elite",
+        "name": "精英·青灯老木客",
+        "categoryLabel": "秘境精英",
+        "realmName": "第三境·神农幽谷",
+        "dropDesc": "双份蛇胆，凶兽境与荒神境高几率掉落精品器械与护身符",
+        "weakspotDesc": "苍古木冠正中青灯灵核，重甲护体需高破甲重矢",
+        "classicLore": "考据《大荒志怪录》：修行数百年之木客长老，周身萦绕琥珀灵环，守护幽谷古匠遗落的百炼锻造图谱。"
+      },
+      {
+        "id": "obsidian_stone_elite",
+        "name": "精英·玄角石魁",
+        "categoryLabel": "秘境精英",
+        "realmName": "第二境·绝顶雪山",
+        "dropDesc": "双份极品鹿肉，凶兽境与荒神境可爆出暗金神兵与灵符",
+        "weakspotDesc": "双玄角之间赤晶髓心，全图最高常规护甲需穿甲利器",
+        "classicLore": "考据《山海经·北山经》：寒山玄石感天罡朔风化形为魁，步履沉稳如岳，唯眉心一缕赤阳晶核乃其命门。"
+      },
+      {
+        "id": "treasure_red_fox",
+        "name": "奇珍·招财赤狸",
+        "categoryLabel": "瑞彩奇珍",
+        "realmName": "全三境猎场稀有出没",
+        "dropDesc": "极品鹿肉、蛇胆，凶兽境与荒神境极高掉宝权重",
+        "weakspotDesc": "颔下金铃气门，奔行极快切莫贪蓄错过良机",
+        "classicLore": "考据《玄中记》：赤狸尾大如云霞，喜衔山海遗宝穿林而过。与青丘灵狐结为知己同心后，林间赤狸现身机缘大增。"
+      },
+      {
+        "id": "iron_bear_king",
+        "name": "玄铁黑熊王",
+        "categoryLabel": "迷雾深林镇关首领",
+        "realmName": "第一境·迷雾深林（满150分降临）",
+        "dropDesc": "熊掌、熊胆，高权重掉落传世暗金【穿云破甲长弓】",
+        "weakspotDesc": "胸口白月牙战纹及扑脸预警时的额顶双红圈，连中两箭破招震退",
+        "classicLore": "考据《尔雅·释兽》：罴如熊，黄白文，力能拔树裂石。此王久卧寒铁矿脉，肩背鬃毛坚逾精钢，折线冲锋威不可挡。"
+      },
+      {
+        "id": "sky_eagle_king",
+        "name": "苍穹金雕王",
+        "categoryLabel": "绝顶雪山镇关首领",
+        "realmName": "第二境·绝顶雪山（满150分降临）",
+        "dropDesc": "雕翅、熊胆，高权重掉落传世暗金【落日神机重弩】",
+        "weakspotDesc": "收翼俯冲刹那袒露的胸腹金翎红圈，一箭命中即可震退硬直",
+        "classicLore": "考据《禽经》：金雕盘旋九霄，双翼一振便掀动雪岭狂飙改变横风风向，唯在其变线俯冲之瞬间方露一线破绽。"
+      },
+      {
+        "id": "flame_yeti_king",
+        "name": "赤焰巨野人",
+        "categoryLabel": "神农幽谷镇关首领",
+        "realmName": "第三境·神农幽谷（满150分降临）",
+        "dropDesc": "首领异兽肉、熊胆，高权重掉落传世暗金【穷奇羽箭囊】",
+        "weakspotDesc": "咽喉赤鬃命门；注意准心死盯超0.9秒会触发侧滚闪避，投石时需优先射碎空中飞石破招",
+        "classicLore": "考据《山海经·海内南经》：枭阳国在北朐之西，其为人面长唇，黑身有毛。幽谷赤焰王灵智极高，善借巨石反制猎手。"
+      },
+      {
+        "id": "taotie_world_boss",
+        "name": "吞天饕餮",
+        "categoryLabel": "第40重·荒古终极首领",
+        "realmName": "第三境·神农幽谷（凶兽境/荒神境高分或败三王唤醒）",
+        "dropDesc": "首领异兽肉×2、熊胆、荒古兽王浓腥饵，巨幅寻宝率加成助爆【青丘九尾灵戒】",
+        "weakspotDesc": "壹阶横冲噬风、贰阶开启噬灵旋涡吸箭偏折、叁阶狂暴连扑；需反向预判旋涡引力连射咽喉逆鳞破除护盾",
+        "classicLore": "考据《山海经·北山经》：钩吾之山有兽焉，羊身人面，其目在腋下，虎齿人爪，其音如婴儿，名曰狍鸮，亦称饕餮，吞风噬灵威震大荒。"
+      }
+    ]
+  },
+  "equipment": {
+    "schemaVersion": "1.0.0",
+    "lootPrices": {
+      "meat_hare": {
+        "id": "meat_hare",
+        "name": "兔肉",
+        "category": "meat",
+        "sellPrice": 2,
+        "rarity": "common",
+        "desc": "鲜嫩林兔肉，郑庖丁常年敞开收购。"
+      },
+      "meat_boar": {
+        "id": "meat_boar",
+        "name": "山猪肉",
+        "category": "meat",
+        "sellPrice": 3,
+        "rarity": "common",
+        "desc": "厚实紧致的野山猪肉，耐饥壮力。"
+      },
+      "meat_goose": {
+        "id": "meat_goose",
+        "name": "雁肉",
+        "category": "meat",
+        "sellPrice": 4,
+        "rarity": "common",
+        "desc": "高空云雁胸肉，御膳冰窖上佳食材。"
+      },
+      "meat_deer": {
+        "id": "meat_deer",
+        "name": "极品鹿肉",
+        "category": "meat",
+        "sellPrice": 8,
+        "rarity": "magic",
+        "desc": "灵鹿精肉，纹理如霜，山珍上品。"
+      },
+      "herb_snake_gall": {
+        "id": "herb_snake_gall",
+        "name": "蛇胆",
+        "category": "herb",
+        "sellPrice": 12,
+        "qiCapBonus": 8,
+        "rarity": "magic",
+        "desc": "翠翼鸣蛇苦胆，可在白鹤药篓服食永久提升丹田内力上限+8，或售得12猎金。"
+      },
+      "meat_boss_paw": {
+        "id": "meat_boss_paw",
+        "name": "熊掌",
+        "category": "meat",
+        "sellPrice": 20,
+        "rarity": "rare",
+        "desc": "迷雾镇关首领珍材，苏月娘御膳冰窖头等山珍。"
+      },
+      "meat_boss_wing": {
+        "id": "meat_boss_wing",
+        "name": "雕翅",
+        "category": "meat",
+        "sellPrice": 20,
+        "rarity": "rare",
+        "desc": "雪巅金雕劲翎翅肉，珍稀首领猎获。"
+      },
+      "meat_boss_prime": {
+        "id": "meat_boss_prime",
+        "name": "首领异兽肉",
+        "category": "meat",
+        "sellPrice": 20,
+        "rarity": "rare",
+        "desc": "幽谷镇关异兽精肉，蕴含充沛山林灵气。"
+      },
+      "herb_bear_gall": {
+        "id": "herb_bear_gall",
+        "name": "熊胆",
+        "category": "herb",
+        "sellPrice": 30,
+        "qiCapBonus": 18,
+        "rarity": "rare",
+        "desc": "镇关首领灵胆，可在白鹤药篓服食永久提升丹田内力上限+18，或售得30猎金。"
+      },
+      "bait_musk_liver": {
+        "id": "bait_musk_liver",
+        "name": "山海麝香肝饵",
+        "category": "bait",
+        "sellPrice": 6,
+        "rarity": "magic",
+        "desc": "江畔渔翁秘制腥香窝料，封存古渡鱼篓后直通《黄河古渡垂钓》诱钓大鱼。"
+      },
+      "bait_jade_gall": {
+        "id": "bait_jade_gall",
+        "name": "碧鳞灵胆钓饵",
+        "category": "bait",
+        "sellPrice": 15,
+        "rarity": "rare",
+        "desc": "融翠翼蛇胆揉制的清冽灵饵，封存后供《黄河古渡垂钓》诱引寒潭珍鳞。"
+      },
+      "bait_beast_king": {
+        "id": "bait_beast_king",
+        "name": "荒古兽王浓腥饵",
+        "category": "bait",
+        "sellPrice": 28,
+        "rarity": "unique",
+        "desc": "取终极首领异兽精髓秘炼的传奇大饵，封存后可引黄河古渡镇河巨鳞咬钩。"
+      }
+    },
+    "shopSupplies": [
+      {
+        "id": "supply_arrows_20",
+        "name": "精制羽箭 ×20",
+        "type": "consumable_arrows",
+        "arrowsAdd": 20,
+        "price": 30,
+        "vendor": "孙掌柜平价补给",
+        "desc": "补充20支锋利雕翎羽箭，出猎必备。"
+      },
+      {
+        "id": "w_wood_bow",
+        "name": "白木弓",
+        "type": "equipment",
+        "slot": "mainHand",
+        "subType": "two_hand_bow",
+        "rarity": "white",
+        "price": 40,
+        "vendor": "孙掌柜平价补给",
+        "stats": {
+          "atk": 15
+        },
+        "desc": "老桑木削制的踏实猎弓，凡尘境与开荒皆宜。"
+      },
+      {
+        "id": "w_willow_quiver",
+        "name": "白柳叶箭囊",
+        "type": "equipment",
+        "slot": "offHand",
+        "subType": "quiver",
+        "rarity": "white",
+        "price": 25,
+        "vendor": "孙掌柜平价补给",
+        "stats": {
+          "atk": 6,
+          "extraArrows": 4
+        },
+        "desc": "轻便柳编箭囊，主手拿双手弓或轻弩皆可挂载。"
+      }
+    ],
+    "armoryShop": [
+      {
+        "id": "armory_blue_crossbow",
+        "name": "军械·寒铁轻弩",
+        "slot": "mainHand",
+        "subType": "hand_crossbow",
+        "rarity": "magic",
+        "price": 120,
+        "stats": {
+          "atk": 22,
+          "armorPen": 5,
+          "extraArrows": 4
+        },
+        "desc": "陆轻舟特供单手轻弩，支持主副手双持轻弩配装。"
+      },
+      {
+        "id": "armory_blue_quiver",
+        "name": "军械·寻宝犀皮囊",
+        "slot": "offHand",
+        "subType": "quiver",
+        "rarity": "magic",
+        "price": 135,
+        "stats": {
+          "atk": 10,
+          "extraArrows": 6,
+          "mf": 14
+        },
+        "desc": "镶铜犀皮箭囊，兼顾备箭量与寻宝灵运。"
+      },
+      {
+        "id": "armory_rare_bow",
+        "name": "镇店·百锻惊雷重弩",
+        "slot": "mainHand",
+        "subType": "heavy_crossbow",
+        "rarity": "rare",
+        "price": 280,
+        "stats": {
+          "atk": 36,
+          "armorPen": 10,
+          "weakspotScale": 0.14,
+          "mf": 16
+        },
+        "desc": "陆轻舟军械柜镇店黄装重弩（注：军械柜严守行规，绝不出售暗金神兵）。"
+      },
+      {
+        "id": "armory_rare_ring",
+        "name": "镇店·金丝贪狼扳指",
+        "slot": "ring",
+        "subType": "ring",
+        "rarity": "rare",
+        "price": 240,
+        "stats": {
+          "atk": 8,
+          "armorPen": 6,
+          "mf": 22,
+          "stayExtend": 0.15
+        },
+        "desc": "名匠精雕扳指，显著提升凶兽境与荒神境寻宝效率。"
+      }
+    ],
+    "whiteBases": [
+      {
+        "baseId": "base_pine_bow",
+        "name": "青松长弓",
+        "slot": "mainHand",
+        "subType": "two_hand_bow",
+        "baseStats": {
+          "atk": 16
+        }
+      },
+      {
+        "baseId": "base_iron_xbow",
+        "name": "玄铁重弩",
+        "slot": "mainHand",
+        "subType": "heavy_crossbow",
+        "baseStats": {
+          "atk": 20,
+          "armorPen": 3
+        }
+      },
+      {
+        "baseId": "base_swift_hxbow",
+        "name": "飞燕手弩",
+        "slot": "mainHand",
+        "subType": "hand_crossbow",
+        "baseStats": {
+          "atk": 12,
+          "extraArrows": 3
+        }
+      },
+      {
+        "baseId": "base_leather_quiver",
+        "name": "牛皮箭囊",
+        "slot": "offHand",
+        "subType": "quiver",
+        "baseStats": {
+          "atk": 7,
+          "extraArrows": 5
+        }
+      },
+      {
+        "baseId": "base_hunt_coat",
+        "name": "山林猎衣",
+        "slot": "armor",
+        "subType": "armor",
+        "baseStats": {
+          "atk": 5,
+          "bossTimeSave": 0.4
+        }
+      },
+      {
+        "baseId": "base_hawk_hood",
+        "name": "苍鹰束冠",
+        "slot": "helm",
+        "subType": "helm",
+        "baseStats": {
+          "atk": 4,
+          "weakspotScale": 0.06
+        }
+      },
+      {
+        "baseId": "base_bone_ring",
+        "name": "兽骨扳指",
+        "slot": "ring",
+        "subType": "ring",
+        "baseStats": {
+          "atk": 5
+        }
+      }
+    ],
+    "affixPool": [
+      {
+        "key": "atk",
+        "label": "基础伤害",
+        "min": 5,
+        "max": 22,
+        "isFloat": false,
+        "prefix": "破军之",
+        "suffix": "·劲力"
+      },
+      {
+        "key": "armorPen",
+        "label": "破甲穿透",
+        "min": 3,
+        "max": 14,
+        "isFloat": false,
+        "prefix": "穿甲之",
+        "suffix": "·破坚"
+      },
+      {
+        "key": "extraArrows",
+        "label": "额外羽箭",
+        "min": 3,
+        "max": 9,
+        "isFloat": false,
+        "prefix": "丰羽之",
+        "suffix": "·连珠"
+      },
+      {
+        "key": "weakspotScale",
+        "label": "要害圈放大",
+        "min": 0.08,
+        "max": 0.28,
+        "isFloat": true,
+        "prefix": "鹰眼之",
+        "suffix": "·洞微"
+      },
+      {
+        "key": "mf",
+        "label": "寻宝率",
+        "min": 8,
+        "max": 26,
+        "isFloat": false,
+        "prefix": "吉星之",
+        "suffix": "·寻珍"
+      },
+      {
+        "key": "bossTimeSave",
+        "label": "减首领反击扣时",
+        "min": 0.5,
+        "max": 1.8,
+        "isFloat": true,
+        "prefix": "镇岳之",
+        "suffix": "·稳守"
+      },
+      {
+        "key": "stayExtend",
+        "label": "猎物停留延长",
+        "min": 0.1,
+        "max": 0.3,
+        "isFloat": true,
+        "prefix": "定风之",
+        "suffix": "·留踪"
+      }
+    ],
+    "charmsConfig": {
+      "smallCharm": {
+        "type": "small_charm",
+        "name": "山海小护身符",
+        "bagCap": 8,
+        "mfRangeNormalRoll": [
+          2,
+          7
+        ],
+        "mfRangeHellUpper": [
+          5,
+          7
+        ],
+        "subBonusAtkRange": [
+          1,
+          3
+        ]
+      },
+      "largeCharm": {
+        "type": "large_charm",
+        "name": "太古大护身符",
+        "bagCap": 2,
+        "mfRangeNormalRoll": [
+          2,
+          6
+        ],
+        "mfRangeHellUpper": [
+          4,
+          6
+        ],
+        "subBonusArmorPenRange": [
+          2,
+          5
+        ]
+      },
+      "maxTotalCharmMF": 68
+    },
+    "uniques": [
+      {
+        "uniqueId": "u_chuanyun_bow",
+        "name": "穿云弓",
+        "slot": "mainHand",
+        "subType": "two_hand_bow",
+        "rarity": "unique",
+        "exclusiveHint": "玄铁黑熊王高权重招牌暗金",
+        "stats": {
+          "atk": 46,
+          "armorPen": 14,
+          "weakspotScale": 0.26,
+          "mf": 20
+        },
+        "lore": "取迷雾千年古桑配玄铁熊筋绷弦，满弦一箭可贯层云破重甲。"
+      },
+      {
+        "uniqueId": "u_luori_crossbow",
+        "name": "落日神机重弩",
+        "slot": "mainHand",
+        "subType": "heavy_crossbow",
+        "rarity": "unique",
+        "exclusiveHint": "苍穹金雕王招牌暗金",
+        "stats": {
+          "atk": 56,
+          "armorPen": 18,
+          "bossTimeSave": 1.2,
+          "mf": 18
+        },
+        "lore": "上古匠师仿大羿射日机括所铸，重矢出膛如惊雷裂石。"
+      },
+      {
+        "uniqueId": "u_liuxing_handbow",
+        "name": "流星追月手弩",
+        "slot": "mainHand",
+        "subType": "hand_crossbow",
+        "rarity": "unique",
+        "exclusiveHint": "支持主副手双持暗金轻弩",
+        "stats": {
+          "atk": 34,
+          "armorPen": 9,
+          "extraArrows": 8,
+          "mf": 22
+        },
+        "lore": "小巧如燕颔，连珠疾发似流星赶月，双持披挂箭如骤雨。"
+      },
+      {
+        "uniqueId": "u_jingwei_handbow",
+        "name": "精卫衔微轻弩",
+        "slot": "mainHand",
+        "subType": "hand_crossbow",
+        "rarity": "unique",
+        "exclusiveHint": "支持主副手双持暗金轻弩",
+        "stats": {
+          "atk": 32,
+          "armorPen": 13,
+          "stayExtend": 0.28,
+          "mf": 20
+        },
+        "lore": "东海灵木镶嵌赤玉机牙，所指猎物皆为灵气所慑而驻足。"
+      },
+      {
+        "uniqueId": "u_qiongqi_quiver",
+        "name": "穷奇羽箭囊",
+        "slot": "offHand",
+        "subType": "quiver",
+        "rarity": "unique",
+        "exclusiveHint": "赤焰巨野人高权重招牌暗金箭囊",
+        "stats": {
+          "atk": 24,
+          "extraArrows": 12,
+          "weakspotScale": 0.24,
+          "mf": 26
+        },
+        "lore": "凶兽劲羽织就的传世箭囊，搭双手弓或单手弩皆可锋芒毕露。"
+      },
+      {
+        "uniqueId": "u_kuafu_armor",
+        "name": "夸父逐日猎装",
+        "slot": "armor",
+        "subType": "armor",
+        "rarity": "unique",
+        "exclusiveHint": "全境首领暗金重装",
+        "stats": {
+          "atk": 18,
+          "armorPen": 8,
+          "bossTimeSave": 2.0,
+          "mf": 24
+        },
+        "lore": "浸染大荒晨曦金辉的劲装，即便直面首领狂暴扑击亦稳如泰山。"
+      },
+      {
+        "uniqueId": "u_yingzhao_helm",
+        "name": "英招巡天束冠",
+        "slot": "helm",
+        "subType": "helm",
+        "rarity": "unique",
+        "exclusiveHint": "全境首领暗金头冠",
+        "stats": {
+          "atk": 15,
+          "weakspotScale": 0.3,
+          "stayExtend": 0.24,
+          "mf": 22
+        },
+        "lore": "冠缀天马金翎，目视百步之外走兽破绽纤毫毕现。"
+      },
+      {
+        "uniqueId": "u_qingqiu_ring",
+        "name": "青丘九尾灵戒",
+        "slot": "ring",
+        "subType": "ring",
+        "rarity": "unique",
+        "exclusiveHint": "顶格寻宝率传奇灵戒",
+        "stats": {
+          "atk": 14,
+          "extraArrows": 6,
+          "mf": 35
+        },
+        "lore": "青丘仙泽凝结而成的温润玉韘，佩戴者入山每获奇珍异宝。"
+      },
+      {
+        "uniqueId": "u_shennong_ring",
+        "name": "神农百草玉韘",
+        "slot": "ring",
+        "subType": "ring",
+        "rarity": "unique",
+        "exclusiveHint": "攻守兼备传奇扳指",
+        "stats": {
+          "atk": 16,
+          "armorPen": 15,
+          "bossTimeSave": 1.6,
+          "mf": 22
+        },
+        "lore": "幽谷古玉雕琢的拉弓玉韘，扣弦轻灵而破甲摧坚。"
+      }
+    ],
+    "blueprints": [
+      {
+        "blueprintId": "bp_hundred_pierce_bow",
+        "name": "《百炼穿云长弓图谱》",
+        "targetSlot": "mainHand",
+        "subType": "two_hand_bow",
+        "essenceCost": 4,
+        "goldCost": 90,
+        "craftedItem": {
+          "name": "百炼·破霭穿甲弓",
+          "slot": "mainHand",
+          "subType": "two_hand_bow",
+          "rarity": "rare",
+          "stats": {
+            "atk": 38,
+            "armorPen": 12,
+            "weakspotScale": 0.18,
+            "mf": 16
+          }
+        }
+      },
+      {
+        "blueprintId": "bp_twin_star_hxbow",
+        "name": "《双星连珠轻弩图谱》",
+        "targetSlot": "mainHand",
+        "subType": "hand_crossbow",
+        "essenceCost": 4,
+        "goldCost": 85,
+        "craftedItem": {
+          "name": "百炼·双星追风弩",
+          "slot": "mainHand",
+          "subType": "hand_crossbow",
+          "rarity": "rare",
+          "stats": {
+            "atk": 28,
+            "armorPen": 9,
+            "extraArrows": 7,
+            "mf": 18
+          }
+        }
+      },
+      {
+        "blueprintId": "bp_gold_wolf_quiver",
+        "name": "《金丝贪狼箭囊图谱》",
+        "targetSlot": "offHand",
+        "subType": "quiver",
+        "essenceCost": 3,
+        "goldCost": 75,
+        "craftedItem": {
+          "name": "百炼·贪狼寻珍囊",
+          "slot": "offHand",
+          "subType": "quiver",
+          "rarity": "rare",
+          "stats": {
+            "atk": 16,
+            "extraArrows": 9,
+            "mf": 24
+          }
+        }
+      },
+      {
+        "blueprintId": "bp_xuanwu_coat",
+        "name": "《玄武护心猎甲图谱》",
+        "targetSlot": "armor",
+        "subType": "armor",
+        "essenceCost": 3,
+        "goldCost": 70,
+        "craftedItem": {
+          "name": "百炼·玄武镇岳甲",
+          "slot": "armor",
+          "subType": "armor",
+          "rarity": "rare",
+          "stats": {
+            "atk": 14,
+            "armorPen": 7,
+            "bossTimeSave": 1.6,
+            "mf": 18
+          }
+        }
+      }
+    ]
+  },
+  "characters": {
+    "schemaVersion": "1.1.0",
+    "totalCount": 10,
+    "characters": [
+      {
+        "id": "heroine_archer",
+        "name": "云惊鸿",
+        "title": "飞羽女猎师",
+        "group": "five_beauties",
+        "isPlayableHero": true,
+        "building": "青松村·演武箭坪",
+        "themeColor": "#e69c56",
+        "portraitKey": "portraits/heroine_archer.webp",
+        "voiceHookKey": "voices/heroine_archer_3s.mp3",
+        "themeTrackKey": "ost/char_heroine_30s.mp3",
+        "bio": "出身山海猎门世家的飒爽女箭手，善于听风辨位、凝神屏息一箭点破巨兽破绽。",
+        "bondPassives": {
+          "confidant": "知己绝学·听风辨位：要害红圈判定半径额外放大6%",
+          "soulmate": "同心绝学·惊鸿一瞥：要害红圈判定放大12%，拉弓呼吸微摆降低15%"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "晨雾未散，演武箭坪上破风声清越。云惊鸿反手收弓，百步外松枝落叶正中叶脉。她回眸颔首：“大荒猛兽虽披重甲，气门流转处必留一线破绽，阁下可愿与我比试三箭？”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "篝火映照箭囊雕翎，云惊鸿取出一枚祖传骨韘细细擦拭：“家父曾深入神农幽谷追索荒古凶踪，留下半卷听风箭谱。与君并肩数场，方知世间真有呼吸相合的同道。”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "绝顶风雪呼啸，云惊鸿将一缕赤金剑穗系于你的弓弰之上，眸光澄澈如星：“纵使第四十重荒古巨兽横绝幽谷，只要你的箭锋所向，惊鸿之羽便永不偏离半寸！”"
+          }
+        ]
+      },
+      {
+        "id": "su_yueniang",
+        "name": "苏月娘",
+        "title": "迎客酒肆与冰窖掌柜",
+        "group": "five_beauties",
+        "isPlayableHero": false,
+        "building": "青松村·迎客客栈 / 御膳冰窖",
+        "themeColor": "#f28b82",
+        "portraitKey": "portraits/su_yueniang.webp",
+        "voiceHookKey": "voices/su_yueniang_3s.mp3",
+        "themeTrackKey": "ost/char_su_yueniang_30s.mp3",
+        "bio": "温柔护短的客栈老板娘。猎手空手归村时总备好热汤与补给羽箭，亦掌管连通御膳江湖的冰窖鲜肉库。",
+        "bondPassives": {
+          "confidant": "知己绝学·温酒留香：茶韵增益与行军鱼干持续局数延长1局",
+          "soulmate": "同心绝学·岁暖长筵：茶韵增益持续局数延长2局，售卖野味猎金收益+15%"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "檐下暖灯摇曳，苏月娘掀开厚毡帘，端出一碗热气腾腾的山姜鹿茸汤：“初来青松村的猎手总爱逞强硬闯寒山，喝下这碗暖身汤，月娘替你记着归家的灯火。”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "夜深打烊，苏月娘引你步入寒气森森的御膳冰窖，轻抚封存齐整的山珍玉匣：“早年我在京华御膳房历练，深知一味好汤能令壮士气脉绵长。往后你的行军灵膳，月娘亲自替你煨制封温。”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "桂花陈酿启封，满室生香。苏月娘盈盈执壶为你满饮：“大荒风霜再烈，这青松客栈与满窖奇珍皆是你的后盾。平安归来，月娘年年岁岁为你温酒洗尘。”"
+          }
+        ]
+      },
+      {
+        "id": "shen_qingming",
+        "name": "沈清茗",
+        "title": "清风茶馆茶博士",
+        "group": "five_beauties",
+        "isPlayableHero": false,
+        "building": "青松村·清风茶馆",
+        "themeColor": "#81c995",
+        "portraitKey": "portraits/shen_qingming.webp",
+        "voiceHookKey": "voices/shen_qingming_3s.mp3",
+        "themeTrackKey": "ost/char_shen_qingming_30s.mp3",
+        "bio": "精通《茶经》的江南茶艺大家，出猎前饮她一盏现点灵茶可稳弓凝神、洞察破绽，亦喜与猎手切磋斗茶。",
+        "bondPassives": {
+          "confidant": "知己绝学·清茗回甘：猎场丹田内力自然回复每秒+2.5",
+          "soulmate": "同心绝学·松风入定：丹田内力回复每秒+5，每局出猎额外获赠3支雕翎羽箭"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "竹窗外松涛阵阵，沈清茗素手执竹筅击拂汤花，盏中白乳浮雪久聚不散：“射艺如煎茶，心浮则水老汤散，气定方能一矢中的。请品此盏云雾毛峰。”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "细雨敲檐，沈清茗取出珍藏的顾渚紫笋茶饼，与你相对论道：“世人饮茶止于解渴，唯有阁下能辨出二沸涌泉连珠时的松风清韵，堪称清茗山中第一知音。”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "晨曦微露，沈清茗将一枚温润茶香囊佩于你的护腕内侧：“此囊融高山岩茶与灵泉清气，纵在幽谷激战亦可助你吐纳生津、神思清明如镜。”"
+          }
+        ]
+      },
+      {
+        "id": "bai_zhi",
+        "name": "白芷",
+        "title": "山林药圃医女",
+        "group": "five_beauties",
+        "isPlayableHero": false,
+        "building": "青松村·山林药圃",
+        "themeColor": "#78d9ec",
+        "portraitKey": "portraits/bai_zhi.webp",
+        "voiceHookKey": "voices/bai_zhi_3s.mp3",
+        "themeTrackKey": "ost/char_bai_zhi_30s.mp3",
+        "bio": "背竹篓识百草的清雅医女，悉心照料药圃晨露灵草，并将大荒异兽奇珍编撰成八卷《山海本草》图鉴。",
+        "bondPassives": {
+          "confidant": "知己绝学·百草培元：丹田内力上限永久+12",
+          "soulmate": "同心绝学·灵枢长春：丹田内力上限+26，药圃晨露离线采收收益提升25%"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "药圃篱边晨露晶莹，白芷拂去额前碎发，小心翼翼将一株九叶灵芝移入紫砂钵：“山中鸣蛇与巨熊虽凶悍，其苦胆以晨露化服却能拓宽经脉丹田，切莫糟蹋了天材地宝。”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "灯下翻阅手绘《山海本草》，白芷指尖轻点泛黄纸页：“多亏阁下每次进山带回珍稀见闻，这八卷异兽本草方得补全。我为你配了一帖固本培元散，可助屏息久战不竭。”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "百草园满目芳菲，白芷将一枚亲手编结的青玉药囊递入你掌心：“医者仁心，本不喜兵戈；但知你进山是为护佑一方村寨安宁，白芷愿倾毕生医术护你周全。”"
+          }
+        ]
+      },
+      {
+        "id": "qingqiu_fox",
+        "name": "青丘灵狐",
+        "title": "秘林瑞兽仙踪",
+        "group": "five_beauties",
+        "isPlayableHero": false,
+        "building": "三境秘林·名士奇遇",
+        "themeColor": "#f6ad55",
+        "portraitKey": "portraits/qingqiu_fox.webp",
+        "voiceHookKey": "voices/qingqiu_fox_3s.mp3",
+        "themeTrackKey": "ost/char_qingqiu_fox_30s.mp3",
+        "bio": "踏月而行的青丘灵狐仙子，唯在凶兽境与荒神境猎场震退镇关首领后偶现真容，为有缘猎手赐下寻宝洪福。",
+        "bondPassives": {
+          "confidant": "知己绝学·瑞气引珍：奇珍赤狸与精英精怪刷新权重提升35%，寻宝率+8%",
+          "soulmate": "同心绝学·九尾赐福：奇珍赤狸与精英精怪刷新权重提升75%，寻宝率+18%"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "古松月影婆娑，一袭琥珀轻裘踏雾而来，灵狐掩唇轻笑：“凡俗猎人入山只见皮肉，阁下箭下却有止戈仁风，难怪林间瑞气纷纷向你聚拢。”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "幽谷荧光流转，青丘灵狐折下一枝金桂轻点你的箭囊：“山海奇珍皆有灵性，心怀澄明者方得神兵认主。这缕青丘瑞泽留予你，林中招财赤狸见之必来相迎。”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "九天星河垂落雪巅，青丘灵狐身后隐现流光瑞影：“千载修行难觅一知己。自今日起，青丘气运与君共结同心，大荒深处埋藏的上古暗金奇珍皆为你绽放霞光！”"
+          }
+        ]
+      },
+      {
+        "id": "hero_hunter",
+        "name": "秦烈",
+        "title": "束发唐甲猎魂师",
+        "group": "five_heroes",
+        "isPlayableHero": true,
+        "building": "青松村·演武箭坪",
+        "themeColor": "#d6b065",
+        "portraitKey": "portraits/hero_hunter.webp",
+        "voiceHookKey": "voices/hero_hunter_3s.mp3",
+        "themeTrackKey": "ost/char_hero_hunter_30s.mp3",
+        "bio": "束发披轻唐甲的关中劲弩好手，臂力千钧，专精重弓强弩正面硬撼山海巨兽。",
+        "bondPassives": {
+          "confidant": "知己绝学·关中劲臂：基础总伤害永久+5",
+          "soulmate": "同心绝学·千钧破阵：基础总伤害+11，破甲穿透+3"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "演武场铁靶轰然震颤，秦烈单臂挽开八石铁胎弓，朗声大笑：“好眼力！关中男儿行猎大荒，讲的便是一力降十会，且看这重矢如何洞穿玄铁重甲！”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "村口篝火烈酒正酣，秦烈拍着胸前斑驳的明光轻甲感慨道：“昔年边塞戍守曾遇荒原异兽袭营，自那时起我便立誓铸尽天下强弩。痛快，干了这一碗！”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "雷鸣滚过幽谷断崖，秦烈与你击掌为誓，声震松林：“生死交付的后背最是难得！管它是三境镇关王还是吞天饕餮，咱们兄弟合力，一箭定乾坤！”"
+          }
+        ]
+      },
+      {
+        "id": "lu_qingzhou",
+        "name": "陆轻舟",
+        "title": "四海军械行商",
+        "group": "five_heroes",
+        "isPlayableHero": false,
+        "building": "青松村·山脚军械柜",
+        "themeColor": "#63b3ed",
+        "portraitKey": "portraits/lu_qingzhou.webp",
+        "voiceHookKey": "voices/lu_qingzhou_3s.mp3",
+        "themeTrackKey": "ost/char_lu_qingzhou_30s.mp3",
+        "bio": "游走大荒各镇的潇洒游商，专营凶兽境与荒神境品阶的蓝黄良弓劲弩，亦常联络江湖侠客为猎手提供赏金援手。",
+        "bondPassives": {
+          "confidant": "知己绝学·观风行舟：猎场实时横风对飞箭的偏折降低22%",
+          "soulmate": "同心绝学·四海定风：猎场横风偏折降低40%，军械柜购置猎金省10%"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "驼铃清脆入村，陆轻舟折扇轻摇，指着满柜精良劲弩笑道：“陆某行商四海，最喜结交真本事的猎家。你在山中若遇箭囊告急，只管放响哨，陆某必遣侠客飞援！”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "夜宿商队帐下，陆轻舟取出一枚定风铜羽赠你：“常年泛舟渡雪岭，最懂朔风脾性。将这枚定风尾翎嵌于箭杆，任它雪巅狂风呼啸，你的飞箭亦稳若轻舟破浪。”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "陆轻舟合上账册，将四海商盟的金字腰牌拍在你案前：“千金易得，侠义难求！往后军械柜上等好货皆按盟内底价予你，大荒风浪，陆某与君同舟共济！”"
+          }
+        ]
+      },
+      {
+        "id": "xiao_hanyi",
+        "name": "萧寒衣",
+        "title": "雪岭孤峰剑客",
+        "group": "five_heroes",
+        "isPlayableHero": false,
+        "building": "绝顶孤峰·名士奇遇",
+        "themeColor": "#a3bffa",
+        "portraitKey": "portraits/xiao_hanyi.webp",
+        "voiceHookKey": "voices/xiao_hanyi_3s.mp3",
+        "themeTrackKey": "ost/char_xiao_hanyi_30s.mp3",
+        "bio": "独行风雪之巅的冷峻剑客，重剑无锋而眼力如电，偶于首领战后现身指点猎手以剑意淬炼破甲箭锋。",
+        "bondPassives": {
+          "confidant": "知己绝学·孤峰剑意：命中要害时的暴击倍率额外提升0.20倍",
+          "soulmate": "同心绝学·无锋破势：要害暴击倍率提升0.42倍，破甲穿透+4"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "绝顶寒岩孤松独立，萧寒衣负玄铁重剑迎风而立，目光冷冽：“剑走一线，箭亦同源。方才你破金雕王俯冲那一箭尚差三分杀伐决断，明日风雪时再来试过。”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "雪夜孤峰残火旁，萧寒衣罕见地倾出一盏烈酒，以指代剑在冰面划出一道寒芒：“看清了，巨兽旧力已尽新力未生之刹那，便是无坚不摧的命门所在。”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "剑鸣铮然彻响云霄，萧寒衣并指抹过你的三棱箭簇，寒霜剑气凝而不散：“萧某独行十载，今日方逢对手亦逢挚友。携我这一缕孤峰剑意，天下重甲皆如朽木！”"
+          }
+        ]
+      },
+      {
+        "id": "tieshou_laohu",
+        "name": "铁手老胡",
+        "title": "百炼玄铁匠师",
+        "group": "five_heroes",
+        "isPlayableHero": false,
+        "building": "青松村·铁手老胡铁匠铺",
+        "themeColor": "#ed8936",
+        "portraitKey": "portraits/tieshou_laohu.webp",
+        "voiceHookKey": "voices/tieshou_laohu_3s.mp3",
+        "themeTrackKey": "ost/char_tieshou_laohu_30s.mp3",
+        "bio": "打铁四十载的火炉宗师，只在凶兽境与荒神境试炼开启炉火，能将闲置蓝黄装备熔炼为玄铁精粹并按古图谱锻造神兵。",
+        "bondPassives": {
+          "confidant": "知己绝学·熟铁省炭：铁匠铺图谱锻造所需猎金消耗降低20%",
+          "soulmate": "同心绝学·炉火纯青：图谱锻造猎金消耗降低35%，熔炼装备额外多得1枚精粹"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "炉火映红虬结铁臂，老胡一锤砸落火星四溅，瓮声道：“凡尘猎户用老桑木弓便够，既敢闯凶兽境与荒神境，便把山里打来的残兵古谱交予老胡，定不辱没好钢！”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "炉炭微红，老胡摩挲着半卷上古锻造残图叹道：“好兵器七分靠淬火，三分靠用兵之人的胆魄。你珍惜每一把出炉猎弓，往后开炉炭火工钱，老胡替你省下！”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "赤金铁水倾入寒泉，龙吟般的淬火声响彻青松村。老胡双手托起神弓朗笑：“老夫打铁四十载，毕生心血尽在这一炉百炼真章！拿去射落那荒古凶兽，扬我青松威名！”"
+          }
+        ]
+      },
+      {
+        "id": "river_fisher",
+        "name": "江畔渔翁",
+        "title": "寒江观风隐士",
+        "group": "five_heroes",
+        "isPlayableHero": false,
+        "building": "青松村·古渡鱼篓",
+        "themeColor": "#4fd1c5",
+        "portraitKey": "portraits/river_fisher.webp",
+        "voiceHookKey": "voices/river_fisher_3s.mp3",
+        "themeTrackKey": "ost/char_river_fisher_30s.mp3",
+        "bio": "披蓑戴笠独钓寒江的世外高人，掌管村口古渡鱼篓，能以狩猎副产炙制行军鱼干增益，亦可揉制特产灵饵直通《黄河古渡垂钓》。",
+        "bondPassives": {
+          "confidant": "知己绝学·巧手揉饵：古渡鱼篓揉制跨游灵饵有35%几率触发暴击双倍产出",
+          "soulmate": "同心绝学·烟波钓叟：跨游灵饵双倍产出率升至65%，兑换鱼干额外附带+4伤害"
+        },
+        "bondStories": [
+          {
+            "stage": 1,
+            "unlockAffinity": 0,
+            "title": "初识 · 青松相逢",
+            "narrative": "古渡芦苇摇雪，渔翁收起青竹钓竿，揭开炭火上滋滋作响的黄河鲤脯笑道：“山猎与江钓本是一脉相承，一个候林风，一个看水纹。尝尝老朽炙的听风鱼干？”"
+          },
+          {
+            "stage": 2,
+            "unlockAffinity": 30,
+            "title": "知己 · 把酒论猎",
+            "narrative": "扁舟夜泊古渡口，渔翁将山林蛇胆与野兔肝泥按古方揉合，奇香引得江面锦鲤翻跃：“阁下不贪渔猎竭泽之利，深合天道。老朽传你一手秘揉法，一份山材可化双份奇饵！”"
+          },
+          {
+            "stage": 3,
+            "unlockAffinity": 70,
+            "title": "同心 · 大荒共武",
+            "narrative": "万里黄河晨曦浩荡，渔翁解下随身紫竹鱼篓与你相赠：“山海有尽而江湖无穷！无论你在青松林挽弓射猎，还是赴黄河古渡垂纶钓王，老朽这烟波浩气永伴君侧！”"
+          }
+        ]
+      }
+    ]
+  },
+  "dialogues": {
+    "schemaVersion": "1.0.0",
+    "zeroUgcCompliant": true,
+    "onboardingSteps": [
+      {
+        "step": 1,
+        "title": "壹 · 指尖拉弓与凝神破招",
+        "summary": "按住猎场拖动瞄准（准心自动上移五十六尺距绝不挡手），0.34秒满弦重射，轻点亦可快射。按住右下角【凝神屏息】消耗丹田内力锁稳呼吸微摆并开启微幅慢动作；射中红圈要害触发2.2倍暴击并打断镇关首领扑击！"
+      },
+      {
+        "step": 2,
+        "title": "贰 · 凡尘境休闲与凶兽荒神刷宝",
+        "summary": "【凡尘境】纯粹练箭猎肉攒内力，100%掉落白装，已穿戴的蓝黄暗金与护身符会自动标灰封印但绝不丢失；切换【凶兽境/荒神境】立即恢复词缀，解锁老胡铁匠铺、护身符专袋、名士奇遇、暗金通天光柱与第四十重终极首领【吞天饕餮】！"
+      },
+      {
+        "step": 3,
+        "title": "叁 · 卖肉服丹与双线跨游",
+        "summary": "回村进【山脚杂货铺】：找郑庖丁一键卖肉换猎金，在白鹤药篓服食蛇胆/熊胆永久涨丹田内力上限，将山珍存入苏月娘【御膳冰窖】或找江畔渔翁【古渡鱼篓】换鱼干增益、封存特产钓饵跨游戏共享！"
+      }
+    ],
+    "suYueniangComfort": {
+      "speakerId": "su_yueniang",
+      "speakerName": "苏月娘",
+      "greeting": "山里风寒露重，胜败原是猎家常事。快坐下喝碗驱寒姜汤暖暖手，月娘给你备了一束新削的雕翎羽箭，歇口气咱们再进山！",
+      "options": [
+        {
+          "id": "comfort_opt_1",
+          "btnText": "多谢月娘热汤，我这就重整旗鼓",
+          "reply": "这就对了！留得青山在，那镇关巨兽跑不了，这8支精羽箭且收好。",
+          "rewardArrows": 8,
+          "rewardGold": 6
+        },
+        {
+          "id": "comfort_opt_2",
+          "btnText": "方才差一点便点破它要害，下回定成",
+          "reply": "我就知道你眼力最准！出猎前不妨去清茗妹子茶馆饮盏稳弓茶，这束羽箭拿去添满箭囊。",
+          "rewardArrows": 10,
+          "rewardGold": 0
+        },
+        {
+          "id": "comfort_opt_3",
+          "btnText": "先把本局猎获卖好整备一番",
+          "reply": "稳扎稳打才是老猎手风范。拿上这6支箭和一点碎银，去孙掌柜那儿瞧瞧吧！",
+          "rewardArrows": 6,
+          "rewardGold": 10
+        }
+      ]
+    },
+    "shenQingmingTeahouse": {
+      "speakerId": "shen_qingming",
+      "speakerName": "沈清茗",
+      "greeting": "山岚初散，炉水正沸。出猎前点一盏新茶可助凝神洞微；若雅兴正浓，也可与清茗斗茶三题，十五秒全对便奉上免费佳茗。",
+      "teaMenu": [
+        {
+          "id": "tea_steady",
+          "name": "云雾毛峰 · 稳弓盏",
+          "cost": 18,
+          "buffDesc": "下一局准心呼吸微摆降低50%，丹田内力自然恢复加快40%",
+          "effects": {
+            "swayMult": 0.5,
+            "qiRegenBonus": 4,
+            "critBonus": 0,
+            "mfBonus": 0,
+            "armorPenBonus": 0
+          }
+        },
+        {
+          "id": "tea_crit",
+          "name": "武夷岩骨 · 破绽盏",
+          "cost": 24,
+          "buffDesc": "下一局要害暴击倍率额外+0.35倍，且附带+6破甲穿透",
+          "effects": {
+            "swayMult": 1.0,
+            "qiRegenBonus": 0,
+            "critBonus": 0.35,
+            "mfBonus": 0,
+            "armorPenBonus": 6
+          }
+        },
+        {
+          "id": "tea_mf",
+          "name": "金骏灵芽 · 寻珍盏",
+          "cost": 28,
+          "buffDesc": "下一局茶韵增益寻宝率临时提升+35%，助爆精品暗金",
+          "effects": {
+            "swayMult": 1.0,
+            "qiRegenBonus": 0,
+            "critBonus": 0,
+            "mfBonus": 35,
+            "armorPenBonus": 0
+          }
+        }
+      ],
+      "quizDurationSec": 15,
+      "teaQuizBank": [
+        {
+          "qId": "q1",
+          "question": "《茶经》有云“茶圣”乃唐代哪位高士？",
+          "optA": "陆羽",
+          "optB": "卢仝",
+          "answer": "A"
+        },
+        {
+          "qId": "q2",
+          "question": "宋代点茶斗茶时，以汤花色泽何者为上品？",
+          "optA": "鲜白咬盏久聚不散",
+          "optB": "赤暗速散露水痕",
+          "answer": "A"
+        },
+        {
+          "qId": "q3",
+          "question": "《茶经》论煮茶之水，品第最高者为何水？",
+          "optA": "江河急流之水",
+          "optB": "山泉乳石漫流之水",
+          "answer": "B"
+        },
+        {
+          "qId": "q4",
+          "question": "煎茶三沸之中，最宜投茶入釜的是哪一沸？",
+          "optA": "二沸边缘如涌泉连珠时",
+          "optB": "三沸腾波鼓浪水老之后",
+          "answer": "A"
+        },
+        {
+          "qId": "q5",
+          "question": "青松村茶馆点茶所用“建盏”，其胎釉特色是？",
+          "optA": "薄胎白瓷透影",
+          "optB": "厚胎黑釉兔毫保温",
+          "answer": "B"
+        },
+        {
+          "qId": "q6",
+          "question": "猎手进绝顶雪山御寒醒神，更宜饮用何类发酵温润之茶？",
+          "optA": "红茶与岩茶",
+          "optB": "生晒寒凉苦丁",
+          "answer": "A"
+        }
+      ]
+    },
+    "baiZhiHerbarium": {
+      "speakerId": "bai_zhi",
+      "speakerName": "白芷",
+      "greeting": "药圃晨露随山中时辰凝结，记得常来采收灵草补贴行囊。我新整理了八卷《山海本草》，点选书签即可翻阅。",
+      "entries": [
+        {
+          "index": 1,
+          "title": "卷壹 · 翠翼蛇胆",
+          "origin": "迷雾深林 · 翠翼鸣蛇",
+          "effect": "白鹤药篓服食可永久提升丹田内力上限+8",
+          "lore": "鸣蛇生四翼而音如磬，其胆澄碧清凉。猎手内服可扩充丹田气海，拉弓凝神屏息愈发绵长。"
+        },
+        {
+          "index": 2,
+          "title": "卷贰 · 玄铁熊胆",
+          "origin": "三境镇关首领必掉珍药",
+          "effect": "白鹤药篓服食可永久提升丹田内力上限+18",
+          "lore": "唯镇守一方的山海兽王方能凝结金纹灵胆，药力雄浑醇厚，一粒足抵寻常山参十载苦修。"
+        },
+        {
+          "index": 3,
+          "title": "卷叁 · 云雾古松珀",
+          "origin": "迷雾深林千年松脂",
+          "effect": "安神定志，制弓弦良材",
+          "lore": "深林丁达尔金光常年照射之老松脂化石，老胡常取其粉末涂抹弓弦，雨雾天亦不松弛。"
+        },
+        {
+          "index": 4,
+          "title": "卷肆 · 冰脊雪莲蕊",
+          "origin": "绝顶雪山悬崖",
+          "effect": "驱寒活络，稳固指尖准度",
+          "lore": "盛开于狂风凛冽的苍穹金雕巢畔，岩羊偶食其叶便能于百丈冰壁如履平地。"
+        },
+        {
+          "index": 5,
+          "title": "卷伍 · 赤羽火绒草",
+          "origin": "赤羽毕方栖息古木",
+          "effect": "温煦经脉，制火箭引信",
+          "lore": "毕方灵禽掠过之处，枯枝生出赤色绒草，握于掌中暖若怀炉，最克雪岭寒霜。"
+        },
+        {
+          "index": 6,
+          "title": "卷陆 · 幽谷青荧芝",
+          "origin": "神农幽谷断崖暗雾",
+          "effect": "夜视明目，洞察林间破绽",
+          "lore": "灯笼木客所提青灯，实为采摘幽谷青荧灵芝所照，幽暗之中微光清澈不灭。"
+        },
+        {
+          "index": 7,
+          "title": "卷柒 · 神农金钗斛",
+          "origin": "神农幽谷绝壁石缝",
+          "effect": "生津益气，迅捷回气",
+          "lore": "相传炎帝尝百草时遗落石壁的仙株，沈清茗偶取一瓣入茶，回甘经久不绝。"
+        },
+        {
+          "index": 8,
+          "title": "卷捌 · 青丘九叶兰",
+          "origin": "秘林奇遇瑞草",
+          "effect": "聚拢山泽吉运，提升寻宝感知",
+          "lore": "灵狐踏足之处方吐幽芳，古籍载佩其叶者入山猎宝，常遇琥珀金光冲霄之瑞兆。"
+        }
+      ]
+    },
+    "encounters": {
+      "triggerChanceOnBossWin": 0.18,
+      "pool": [
+        {
+          "id": "enc_qingqiu_fox",
+          "speakerId": "qingqiu_fox",
+          "speakerName": "青丘灵狐",
+          "title": "秘林仙踪 · 青丘灵狐赐福",
+          "narrative": "林间薄雾忽化鎏金瑞霭，一袭雪尾灵狐踏叶而至，眸若秋水微弯：“好俊的一手破招箭法！惊退巨兽护住山林安宁，本仙便赠你一桩机缘，且凭本心择一吧——”",
+          "options": [
+            {
+              "id": "fox_bless_charm",
+              "btnText": "祈求【山海灵符】（获赠高品寻宝护身符+60猎金）",
+              "effectType": "grant_charm_and_gold",
+              "gold": 60,
+              "toast": "灵狐轻拂衣袖，一枚温润护身符与60猎金落入囊中！"
+            },
+            {
+              "id": "fox_bless_mf",
+              "btnText": "祈求【吉星开窍】（下一局茶韵增益寻宝率暴涨+50%）",
+              "effectType": "next_round_mf",
+              "mfBonus": 50,
+              "toast": "金光萦绕双眸，下一局出猎寻宝率+50%！"
+            },
+            {
+              "id": "fox_bless_qi",
+              "btnText": "祈求【仙露灌顶】（永久提升丹田内力上限+15）",
+              "effectType": "permanent_qi_cap",
+              "qiBonus": 15,
+              "toast": "仙露入喉百脉俱通，丹田内力上限永久+15！"
+            }
+          ]
+        },
+        {
+          "id": "enc_xiao_hanyi",
+          "speakerId": "xiao_hanyi",
+          "speakerName": "萧寒衣",
+          "title": "孤峰论武 · 萧寒衣指点",
+          "narrative": "朔风忽止，孤岩之上一位黑衣负剑客抱拳颔首：“阁下方才震退镇关兽王那一箭，颇有重剑破甲之神韵。萧某这有几分武道心得，愿助阁下一臂之力——”",
+          "options": [
+            {
+              "id": "xiao_bless_edge",
+              "btnText": "请教【剑意淬箭】（下一局伤害+20、破甲+10）",
+              "effectType": "next_round_atk_pen",
+              "atkBonus": 20,
+              "armorPenBonus": 10,
+              "toast": "寒芒附于箭簇，下一局基础伤害+20、破甲+10！"
+            },
+            {
+              "id": "xiao_bless_forge",
+              "btnText": "受赠【百炼资材】（获赠玄铁精粹×4 与羽箭×25）",
+              "effectType": "grant_essence_arrows",
+              "essence": 4,
+              "arrows": 25,
+              "toast": "获赠玄铁精粹×4、精制羽箭×25！"
+            },
+            {
+              "id": "xiao_bless_bounty",
+              "btnText": "笑纳【游侠赏金】（获赠猎金88两）",
+              "effectType": "grant_gold",
+              "gold": 88,
+              "toast": "萧寒衣掷来一袋沉甸甸的纹银，猎金+88！"
+            }
+          ]
+        }
+      ]
+    },
+    "campGreetings": {
+      "heroine_archer": {
+        "quote": "弓弦已校准，风向正清明。今日进哪一境试箭？",
+        "btn": "切换由云惊鸿出战"
+      },
+      "hero_hunter": {
+        "quote": "铁胎重弓在手，管叫那镇关巨兽有来无回！",
+        "btn": "切换由秦烈出战"
+      },
+      "su_yueniang": {
+        "quote": "御膳冰窖寒冰充足，打着上好鹿肉熊掌尽管送来封存，日后在御膳江湖也能派大用场呢！",
+        "btn": "前往山脚杂货铺与冰窖"
+      },
+      "shen_qingming": {
+        "quote": "水沸茶香，来饮一盏云雾毛峰再入山吧。",
+        "btn": "前往清风茶馆"
+      },
+      "bai_zhi": {
+        "quote": "蛇胆与熊胆切莫轻易贱卖了，拿去白鹤药篓服食可永久壮大丹田内力呢。",
+        "btn": "前往山林药圃"
+      },
+      "qingqiu_fox": {
+        "quote": "唯有踏入凶兽境或荒神境猎场震退镇关首领的勇者，方有18%机缘在林深处与我相逢。",
+        "btn": "记下奇遇机缘"
+      },
+      "lu_qingzhou": {
+        "quote": "凡尘境试炼只用平价白装便够；若开了凶兽境与荒神境门禁，来我军械柜挑几件趁手蓝黄劲弩！",
+        "btn": "前往军械杂货铺"
+      },
+      "xiao_hanyi": {
+        "quote": "赤焰巨野人最忌死盯不放，瞄准逾九分息它必翻滚闪避——预判落点或碎其飞石方是正途。",
+        "btn": "铭记破招剑诀"
+      },
+      "tieshou_laohu": {
+        "quote": "凶兽境与荒神境打出的闲置蓝黄装别扔，拿来老胡炉子里熔成玄铁精粹，配上首领掉的图谱给你打神兵！",
+        "btn": "前往百炼铁匠铺"
+      },
+      "river_fisher": {
+        "quote": "猎得的兔肉山珍可来老朽【古渡鱼篓】炙成行军鱼干增益，亦可揉成秘制灵饵封存，泛舟《黄河古渡垂钓》时直接开竿！",
+        "btn": "前往古渡鱼篓"
+      }
+    },
+    "riverFisherFishery": {
+      "speakerId": "river_fisher",
+      "speakerName": "江畔渔翁",
+      "greeting": "蓑衣沾山雾，竹篓盛江风。老朽这【古渡鱼篓】既收山林猎获炙烤行军鱼干助你稳弓破甲，亦可将大荒奇珍揉成秘饵封入跨游鱼篓，待你泛舟《黄河古渡垂钓》时直接取用下竿！",
+      "jerkyRecipes": [
+        {
+          "id": "jerky_whitefish_wind",
+          "name": "古渡炙白条 · 听风鱼干",
+          "costItemId": "meat_hare",
+          "costItemName": "兔肉",
+          "costQty": 2,
+          "buffDesc": "茶韵增益：下一局准心呼吸微摆降低35%，基础伤害+10，丹田回气+4",
+          "effects": {
+            "swayMult": 0.65,
+            "qiRegenBonus": 4,
+            "critBonus": 0,
+            "mfBonus": 0,
+            "atkBonus": 10,
+            "armorPenBonus": 0
+          }
+        },
+        {
+          "id": "jerky_carp_armor",
+          "name": "黄河熏鲤脯 · 破甲鱼干",
+          "costItemId": "meat_boar",
+          "costItemName": "山猪肉",
+          "costQty": 2,
+          "buffDesc": "茶韵增益：下一局基础伤害+12、破甲穿透+12、要害暴击倍率+0.25倍",
+          "effects": {
+            "swayMult": 1.0,
+            "qiRegenBonus": 0,
+            "critBonus": 0.25,
+            "mfBonus": 0,
+            "atkBonus": 12,
+            "armorPenBonus": 12
+          }
+        },
+        {
+          "id": "jerky_golden_mf",
+          "name": "龙门金鳞鲊 · 寻珍鱼干",
+          "costItemId": "meat_deer",
+          "costItemName": "极品鹿肉",
+          "costQty": 1,
+          "buffDesc": "茶韵增益：下一局基础伤害+14、寻宝率提升+40%，助猎暗金奇珍",
+          "effects": {
+            "swayMult": 1.0,
+            "qiRegenBonus": 0,
+            "critBonus": 0,
+            "mfBonus": 40,
+            "atkBonus": 14,
+            "armorPenBonus": 0
+          }
+        }
+      ],
+      "baitRecipes": [
+        {
+          "id": "bait_recipe_musk_liver",
+          "costItemId": "meat_hare",
+          "costItemName": "兔肉",
+          "costQty": 1,
+          "outputBaitId": "bait_musk_liver",
+          "outputName": "山海麝香肝饵",
+          "outputQty": 2,
+          "rarity": "magic",
+          "desc": "耗兔肉×1揉制2份山海麝香肝饵，封入矩阵共享鱼篓供《黄河古渡垂钓》使用"
+        },
+        {
+          "id": "bait_recipe_jade_gall",
+          "costItemId": "herb_snake_gall",
+          "costItemName": "蛇胆",
+          "costQty": 1,
+          "outputBaitId": "bait_jade_gall",
+          "outputName": "碧鳞灵胆钓饵",
+          "outputQty": 2,
+          "rarity": "rare",
+          "desc": "耗蛇胆×1秘炼2份碧鳞灵胆钓饵，封入矩阵共享鱼篓供《黄河古渡垂钓》钓取珍鳞"
+        },
+        {
+          "id": "bait_recipe_beast_king",
+          "costItemId": "meat_boss_prime",
+          "costItemName": "首领异兽肉",
+          "costQty": 1,
+          "outputBaitId": "bait_beast_king",
+          "outputName": "荒古兽王浓腥饵",
+          "outputQty": 3,
+          "rarity": "unique",
+          "desc": "耗首领异兽肉×1精炼3份荒古兽王浓腥饵，封入共享鱼篓召唤古渡镇河鱼王"
+        }
+      ]
+    },
+    "bonfireNightTalks": {
+      "triggerChance": 0.42,
+      "pool": [
+        {
+          "charId": "heroine_archer",
+          "title": "青松篝火 · 云惊鸿校箭夜话",
+          "narrative": "收队归村，松脂篝火噼啪微鸣。云惊鸿正坐在青石上削制雕翎，见你归来便递过半壶清酒：“方才林中风急，看你收弦利落，可有心得与我印证？”",
+          "options": [
+            {
+              "id": "bf_heroine_1",
+              "btnText": "与她切磋听风辨位之术（羁绊+18 · 赠护身符碎片×1）",
+              "affinityGain": 18,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "云惊鸿眸光一亮，与你对校箭道良久，临别赠你一枚家传古玉灵符残片！"
+            },
+            {
+              "id": "bf_heroine_2",
+              "btnText": "替她分拣上好雁翎修补箭羽（羁绊+15 · 赠猎金+26）",
+              "affinityGain": 15,
+              "rewardGold": 26,
+              "rewardCharmFrag": 0,
+              "reply": "两人合力束好三十支新箭，云惊鸿将一袋猎门赏银分予你作修弓资费。"
+            },
+            {
+              "id": "bf_heroine_3",
+              "btnText": "共烤山野鲜肉畅谈大荒风物（羁绊+14 · 赠麝香肝饵×2）",
+              "affinityGain": 14,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_musk_liver",
+              "rewardBaitQty": 2,
+              "reply": "肉香四溢，云惊鸿将剩下的余料按猎门古法揉成两份山海麝香肝饵交予你。"
+            }
+          ]
+        },
+        {
+          "charId": "su_yueniang",
+          "title": "青松篝火 · 苏月娘温汤夜话",
+          "narrative": "客栈门前挑起暖红灯笼，苏月娘守着砂锅小火慢煨山珍，笑盈盈招手：“算准你这会儿收队，快来尝尝新炖的桂圆鹿肉羹可还合口？”",
+          "options": [
+            {
+              "id": "bf_yueniang_1",
+              "btnText": "帮月娘劈柴添火看顾砂锅（羁绊+18 · 赠猎金+30）",
+              "affinityGain": 18,
+              "rewardGold": 30,
+              "rewardCharmFrag": 0,
+              "reply": "苏月娘笑得眉眼弯弯，塞给你三十枚碎银添置出猎行装！"
+            },
+            {
+              "id": "bf_yueniang_2",
+              "btnText": "请教御膳冰窖山珍封鲜秘诀（羁绊+16 · 赠碧鳞钓饵×1）",
+              "affinityGain": 16,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_jade_gall",
+              "rewardBaitQty": 1,
+              "reply": "苏月娘细述寒冰窖藏之法，并取出一枚封存完好的碧鳞灵胆钓饵相赠。"
+            },
+            {
+              "id": "bf_yueniang_3",
+              "btnText": "倾听她讲述昔年京华江湖旧事（羁绊+20 · 赠护身符碎片×1）",
+              "affinityGain": 20,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "夜风微凉而人心温热，苏月娘从妆匣取出一枚祈福灵符残片祝你出入平安。"
+            }
+          ]
+        },
+        {
+          "charId": "shen_qingming",
+          "title": "青松篝火 · 沈清茗松风煮茗",
+          "narrative": "篝火旁另支起一只小巧风炉，沈清茗正以松枝细火候汤，茶烟袅袅：“山间夜露寒重，正好试一试新采的雨前岩茶，请入席共饮。”",
+          "options": [
+            {
+              "id": "bf_qingming_1",
+              "btnText": "辨听二沸泉声助她把握火候（羁绊+20 · 赠护身符碎片×1）",
+              "affinityGain": 20,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "茶汤鲜白甘冽，沈清茗欣然赞叹知音难觅，赠你一枚茶寮古玉灵符碎片！"
+            },
+            {
+              "id": "bf_qingming_2",
+              "btnText": "分享今日三境山泉水脉见闻（羁绊+15 · 赠猎金+28）",
+              "affinityGain": 15,
+              "rewardGold": 28,
+              "rewardCharmFrag": 0,
+              "reply": "沈清茗提笔录下泉脉方位，奉上二十八猎金酬谢你的山林向导之功。"
+            },
+            {
+              "id": "bf_qingming_3",
+              "btnText": "以茶渣拌合山果揉制清香鱼饵（羁绊+15 · 赠麝香肝饵×2）",
+              "affinityGain": 15,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_musk_liver",
+              "rewardBaitQty": 2,
+              "reply": "灵茶清香去腥提鲜，制得两份上佳灵饵，可封入古渡鱼篓备用。"
+            }
+          ]
+        },
+        {
+          "charId": "bai_zhi",
+          "title": "青松篝火 · 白芷灯下晒药",
+          "narrative": "药篓散发阵阵清苦草木香，白芷借着篝火余温烘烤刚采的灵草，轻声唤住你：“今日入山可有受风寒？过来烤烤火，顺道帮我认一株奇草吧。”",
+          "options": [
+            {
+              "id": "bf_baizhi_1",
+              "btnText": "细述幽谷异兽栖息处的伴生灵草（羁绊+19 · 赠护身符碎片×1）",
+              "affinityGain": 19,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "白芷欢喜地补全一页《山海本草》，将采药拾得的古灵符碎片赠予你！"
+            },
+            {
+              "id": "bf_baizhi_2",
+              "btnText": "帮她研磨药臼分装行军药散（羁绊+16 · 赠猎金+26）",
+              "affinityGain": 16,
+              "rewardGold": 26,
+              "rewardCharmFrag": 0,
+              "reply": "药散分装妥当，白芷将药铺结余的二十六猎金塞进你行囊。"
+            },
+            {
+              "id": "bf_baizhi_3",
+              "btnText": "讨教以草药清香调配寒潭钓饵（羁绊+15 · 赠碧鳞钓饵×1）",
+              "affinityGain": 15,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_jade_gall",
+              "rewardBaitQty": 1,
+              "reply": "白芷佐以百草晨露为你炼成一份碧鳞灵胆钓饵，清香袭人。"
+            }
+          ]
+        },
+        {
+          "charId": "qingqiu_fox",
+          "title": "青松篝火 · 青丘灵狐踏月来访",
+          "narrative": "村外古松枝头忽落点点金芒，青丘灵狐凭空倚坐石畔，笑吟吟望着篝火：“闻见你行囊中沾着大荒灵韵，特来瞧瞧是哪位有缘人满载而归。”",
+          "options": [
+            {
+              "id": "bf_fox_1",
+              "btnText": "奉上山间甜果共赏青松明月（羁绊+20 · 赠护身符碎片×1）",
+              "affinityGain": 20,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "灵狐欣然颔首，袖间飞出一枚流光溢彩的灵符碎片落入你掌心！"
+            },
+            {
+              "id": "bf_fox_2",
+              "btnText": "请教寻觅招财赤狸与秘宝气机（羁绊+16 · 赠猎金+35）",
+              "affinityGain": 16,
+              "rewardGold": 35,
+              "rewardCharmFrag": 0,
+              "reply": "青丘灵狐轻叩指尖，一缕金风卷来三十五猎金瑞彩！"
+            },
+            {
+              "id": "bf_fox_3",
+              "btnText": "求取一缕仙泽点化跨游奇饵（羁绊+16 · 赠碧鳞钓饵×1）",
+              "affinityGain": 16,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_jade_gall",
+              "rewardBaitQty": 1,
+              "reply": "瑞气凝珠化作一枚碧鳞灵胆钓饵，入水必引大鱼争食。"
+            }
+          ]
+        },
+        {
+          "charId": "hero_hunter",
+          "title": "青松篝火 · 秦烈炙肉论弓",
+          "narrative": "篝火正旺，秦烈架起整块野山猪肉烤得金黄滋油，见你走近便豪爽拍石相邀：“来得正好！独自饮酒无趣，快坐下与某痛饮三碗！”",
+          "options": [
+            {
+              "id": "bf_qinlie_1",
+              "btnText": "与他扳腕角力印证重弓臂力（羁绊+18 · 赠护身符碎片×1）",
+              "affinityGain": 18,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "两人势均力敌酣畅大笑，秦烈将边塞旧藏的一枚护身符残片豪气相赠！"
+            },
+            {
+              "id": "bf_qinlie_2",
+              "btnText": "共商三境镇关首领破甲战法（羁绊+16 · 赠猎金+28）",
+              "affinityGain": 16,
+              "rewardGold": 28,
+              "rewardCharmFrag": 0,
+              "reply": "推演战阵大有所获，秦烈分你二十八猎金共备明日箭矢。"
+            },
+            {
+              "id": "bf_qinlie_3",
+              "btnText": "切下炙肉边角同制浓香猎饵（羁绊+15 · 赠麝香肝饵×2）",
+              "affinityGain": 15,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_musk_liver",
+              "rewardBaitQty": 2,
+              "reply": "炙脂浓香扑鼻，眨眼便揉妥两份山海麝香肝饵。"
+            }
+          ]
+        },
+        {
+          "charId": "lu_qingzhou",
+          "title": "青松篝火 · 陆轻舟夜算行商",
+          "narrative": "陆轻舟拨弄紫檀算盘，篝火将他潇洒身影拉长。他抬眼一笑，抛来一壶江南花雕：“今日山中收获颇丰吧？来听听四海商道上的新鲜传闻！”",
+          "options": [
+            {
+              "id": "bf_qingzhou_1",
+              "btnText": "探讨雪山朔风流向与行商栈道（羁绊+19 · 赠护身符碎片×1）",
+              "affinityGain": 19,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "陆轻舟抚掌称妙，当即从锦囊取出一枚西域古商队流传的护身符碎片赠你！"
+            },
+            {
+              "id": "bf_qingzhou_2",
+              "btnText": "替商队清点一批山林羽箭成色（羁绊+15 · 赠猎金+36）",
+              "affinityGain": 15,
+              "rewardGold": 36,
+              "rewardCharmFrag": 0,
+              "reply": "你眼力毒辣分出上等好箭，陆轻舟爽快奉上三十六猎金红利！"
+            },
+            {
+              "id": "bf_qingzhou_3",
+              "btnText": "品鉴他自黄河渡口捎来的秘饵香料（羁绊+16 · 赠麝香肝饵×2）",
+              "affinityGain": 16,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_musk_liver",
+              "rewardBaitQty": 2,
+              "reply": "陆轻舟大方赠你两份秘香调制的山海麝香肝饵，嘱你日后去古渡试试手气。"
+            }
+          ]
+        },
+        {
+          "charId": "xiao_hanyi",
+          "title": "青松篝火 · 萧寒衣拭剑观火",
+          "narrative": "离人群稍远的松影下，萧寒衣静坐擦拭玄铁重剑，火光映在剑脊凝如霜雪。察觉你的脚步，他微微颔首：“坐。心静之时，最宜磨砺锋芒。”",
+          "options": [
+            {
+              "id": "bf_hanyi_1",
+              "btnText": "闭目凝神与他共悟一击必破之剑意（羁绊+20 · 赠护身符碎片×1）",
+              "affinityGain": 20,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "松涛飒然如剑鸣，萧寒衣起身离去前留下一枚凛冽剑痕灵符残片！"
+            },
+            {
+              "id": "bf_hanyi_2",
+              "btnText": "以青石砥砺重剑与三棱铁簇（羁绊+16 · 赠猎金+30）",
+              "affinityGain": 16,
+              "rewardGold": 30,
+              "rewardCharmFrag": 0,
+              "reply": "锋刃寒芒倍增，萧寒衣将悬赏巨兽所得的三十猎金分予你。"
+            },
+            {
+              "id": "bf_hanyi_3",
+              "btnText": "温一壶烈酒敬孤峰剑客风骨（羁绊+16 · 赠碧鳞钓饵×1）",
+              "affinityGain": 16,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_jade_gall",
+              "rewardBaitQty": 1,
+              "reply": "萧寒衣一饮而尽，回赠你在寒潭绝壁拾得的一份碧鳞灵胆钓饵。"
+            }
+          ]
+        },
+        {
+          "charId": "tieshou_laohu",
+          "title": "青松篝火 · 铁手老胡煨炭话锻",
+          "narrative": "打铁炉刚封了夜火，铁手老胡拎着酒葫芦坐到篝火边歇凉，蒲扇般的大手招呼道：“好小子，今日射得尽兴否？陪老胡喝两口解解乏！”",
+          "options": [
+            {
+              "id": "bf_laohu_1",
+              "btnText": "请教赤金炉温与百炼落锤诀窍（羁绊+20 · 赠护身符碎片×1）",
+              "affinityGain": 20,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "老胡眉飞色舞倾囊相授，顺手把炉底淬炼出的一枚灵符碎片拍进你手里！"
+            },
+            {
+              "id": "bf_laohu_2",
+              "btnText": "帮老胡搬运风箱玄铁矿料（羁绊+16 · 赠猎金+32）",
+              "affinityGain": 16,
+              "rewardGold": 32,
+              "rewardCharmFrag": 0,
+              "reply": "老胡哈哈大笑赞你气力过人，硬塞给你三十二猎金买酒吃肉！"
+            },
+            {
+              "id": "bf_laohu_3",
+              "btnText": "用炉灰余温慢烘山野肉饵（羁绊+15 · 赠麝香肝饵×2）",
+              "affinityGain": 15,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_musk_liver",
+              "rewardBaitQty": 2,
+              "reply": "炉炭文火烘得恰到好处，得两份浓香四溢的山海麝香肝饵。"
+            }
+          ]
+        },
+        {
+          "charId": "river_fisher",
+          "title": "青松篝火 · 江畔渔翁夜烤江鲜",
+          "narrative": "村口古渡飘来芦柴清烟，江畔渔翁架起竹签炙烤刚出水的白条鱼，笑眯眯捻须道：“山中跑了一日，来老朽火堆旁尝口鲜，听听大河潮信。”",
+          "options": [
+            {
+              "id": "bf_fisher_1",
+              "btnText": "与老翁对坐观星纵论山海垂纶之道（羁绊+20 · 赠碧鳞钓饵×2）",
+              "affinityGain": 20,
+              "rewardGold": 0,
+              "rewardBaitId": "bait_jade_gall",
+              "rewardBaitQty": 2,
+              "reply": "渔翁抚须畅怀，亲手揉制两份上乘碧鳞灵胆钓饵交予你封篓！"
+            },
+            {
+              "id": "bf_fisher_2",
+              "btnText": "帮老翁修补竹编鱼篓与麻线（羁绊+18 · 赠护身符碎片×1）",
+              "affinityGain": 18,
+              "rewardGold": 0,
+              "rewardCharmFrag": 1,
+              "reply": "渔翁从江底捞起的古匣中取出一枚温润护身符碎片相赠！"
+            },
+            {
+              "id": "bf_fisher_3",
+              "btnText": "以山林野果交换古渡渔获碎银（羁绊+15 · 赠猎金+28）",
+              "affinityGain": 15,
+              "rewardGold": 28,
+              "rewardCharmFrag": 0,
+              "reply": "山珍江鲜两相宜，渔翁笑呵呵将二十八猎金递入你手中。"
+            }
+          ]
+        }
+      ]
+    }
+  }
+};

@@ -1,0 +1,64 @@
+{
+  "appid": "touristappid",
+  "projectname": "shanhai-archery-miniapp",
+  "compileType": "miniprogram",
+  "miniprogramRoot": "./",
+  "libVersion": "2.32.3",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "packOptions": {
+    "ignore": [
+      {
+        "value": "tools",
+        "type": "folder"
+      },
+      {
+        "value": "operations",
+        "type": "folder"
+      },
+      {
+        "value": "governance",
+        "type": "folder"
+      },
+      {
+        "value": ".agents",
+        "type": "folder"
+      },
+      {
+        "value": "docs",
+        "type": "folder"
+      },
+      {
+        "value": "raw_art",
+        "type": "folder"
+      },
+      {
+        "value": "raw_art/**",
+        "type": "glob"
+      },
+      {
+        "value": "*.md",
+        "type": "glob"
+      },
+      {
+        "value": "audit_trail.log",
+        "type": "file"
+      },
+      {
+        "value": "game.sample.json",
+        "type": "file"
+      }
+    ],
+    "include": []
+  }
+}

@@ -1,0 +1,376 @@
+{
+  "schemaVersion": "1.1.0",
+  "totalCount": 10,
+  "characters": [
+    {
+      "id": "heroine_archer",
+      "name": "云惊鸿",
+      "title": "飞羽女猎师",
+      "group": "five_beauties",
+      "isPlayableHero": true,
+      "building": "青松村·演武箭坪",
+      "themeColor": "#e69c56",
+      "portraitKey": "portraits/heroine_archer.webp",
+      "voiceHookKey": "voices/heroine_archer_3s.mp3",
+      "themeTrackKey": "ost/char_heroine_30s.mp3",
+      "bio": "出身山海猎门世家的飒爽女箭手，善于听风辨位、凝神屏息一箭点破巨兽破绽。",
+      "bondPassives": {
+        "confidant": "知己绝学·听风辨位：要害红圈判定半径额外放大6%",
+        "soulmate": "同心绝学·惊鸿一瞥：要害红圈判定放大12%，拉弓呼吸微摆降低15%"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "晨雾未散，演武箭坪上破风声清越。云惊鸿反手收弓，百步外松枝落叶正中叶脉。她回眸颔首：“大荒猛兽虽披重甲，气门流转处必留一线破绽，阁下可愿与我比试三箭？”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "篝火映照箭囊雕翎，云惊鸿取出一枚祖传骨韘细细擦拭：“家父曾深入神农幽谷追索荒古凶踪，留下半卷听风箭谱。与君并肩数场，方知世间真有呼吸相合的同道。”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "绝顶风雪呼啸，云惊鸿将一缕赤金剑穗系于你的弓弰之上，眸光澄澈如星：“纵使第四十重荒古巨兽横绝幽谷，只要你的箭锋所向，惊鸿之羽便永不偏离半寸！”"
+        }
+      ]
+    },
+    {
+      "id": "su_yueniang",
+      "name": "苏月娘",
+      "title": "迎客酒肆与冰窖掌柜",
+      "group": "five_beauties",
+      "isPlayableHero": false,
+      "building": "青松村·迎客客栈 / 御膳冰窖",
+      "themeColor": "#f28b82",
+      "portraitKey": "portraits/su_yueniang.webp",
+      "voiceHookKey": "voices/su_yueniang_3s.mp3",
+      "themeTrackKey": "ost/char_su_yueniang_30s.mp3",
+      "bio": "温柔护短的客栈老板娘。猎手空手归村时总备好热汤与补给羽箭，亦掌管连通御膳江湖的冰窖鲜肉库。",
+      "bondPassives": {
+        "confidant": "知己绝学·温酒留香：茶韵增益与行军鱼干持续局数延长1局",
+        "soulmate": "同心绝学·岁暖长筵：茶韵增益持续局数延长2局，售卖野味猎金收益+15%"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "檐下暖灯摇曳，苏月娘掀开厚毡帘，端出一碗热气腾腾的山姜鹿茸汤：“初来青松村的猎手总爱逞强硬闯寒山，喝下这碗暖身汤，月娘替你记着归家的灯火。”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "夜深打烊，苏月娘引你步入寒气森森的御膳冰窖，轻抚封存齐整的山珍玉匣：“早年我在京华御膳房历练，深知一味好汤能令壮士气脉绵长。往后你的行军灵膳，月娘亲自替你煨制封温。”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "桂花陈酿启封，满室生香。苏月娘盈盈执壶为你满饮：“大荒风霜再烈，这青松客栈与满窖奇珍皆是你的后盾。平安归来，月娘年年岁岁为你温酒洗尘。”"
+        }
+      ]
+    },
+    {
+      "id": "shen_qingming",
+      "name": "沈清茗",
+      "title": "清风茶馆茶博士",
+      "group": "five_beauties",
+      "isPlayableHero": false,
+      "building": "青松村·清风茶馆",
+      "themeColor": "#81c995",
+      "portraitKey": "portraits/shen_qingming.webp",
+      "voiceHookKey": "voices/shen_qingming_3s.mp3",
+      "themeTrackKey": "ost/char_shen_qingming_30s.mp3",
+      "bio": "精通《茶经》的江南茶艺大家，出猎前饮她一盏现点灵茶可稳弓凝神、洞察破绽，亦喜与猎手切磋斗茶。",
+      "bondPassives": {
+        "confidant": "知己绝学·清茗回甘：猎场丹田内力自然回复每秒+2.5",
+        "soulmate": "同心绝学·松风入定：丹田内力回复每秒+5，每局出猎额外获赠3支雕翎羽箭"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "竹窗外松涛阵阵，沈清茗素手执竹筅击拂汤花，盏中白乳浮雪久聚不散：“射艺如煎茶，心浮则水老汤散，气定方能一矢中的。请品此盏云雾毛峰。”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "细雨敲檐，沈清茗取出珍藏的顾渚紫笋茶饼，与你相对论道：“世人饮茶止于解渴，唯有阁下能辨出二沸涌泉连珠时的松风清韵，堪称清茗山中第一知音。”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "晨曦微露，沈清茗将一枚温润茶香囊佩于你的护腕内侧：“此囊融高山岩茶与灵泉清气，纵在幽谷激战亦可助你吐纳生津、神思清明如镜。”"
+        }
+      ]
+    },
+    {
+      "id": "bai_zhi",
+      "name": "白芷",
+      "title": "山林药圃医女",
+      "group": "five_beauties",
+      "isPlayableHero": false,
+      "building": "青松村·山林药圃",
+      "themeColor": "#78d9ec",
+      "portraitKey": "portraits/bai_zhi.webp",
+      "voiceHookKey": "voices/bai_zhi_3s.mp3",
+      "themeTrackKey": "ost/char_bai_zhi_30s.mp3",
+      "bio": "背竹篓识百草的清雅医女，悉心照料药圃晨露灵草，并将大荒异兽奇珍编撰成八卷《山海本草》图鉴。",
+      "bondPassives": {
+        "confidant": "知己绝学·百草培元：丹田内力上限永久+12",
+        "soulmate": "同心绝学·灵枢长春：丹田内力上限+26，药圃晨露离线采收收益提升25%"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "药圃篱边晨露晶莹，白芷拂去额前碎发，小心翼翼将一株九叶灵芝移入紫砂钵：“山中鸣蛇与巨熊虽凶悍，其苦胆以晨露化服却能拓宽经脉丹田，切莫糟蹋了天材地宝。”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "灯下翻阅手绘《山海本草》，白芷指尖轻点泛黄纸页：“多亏阁下每次进山带回珍稀见闻，这八卷异兽本草方得补全。我为你配了一帖固本培元散，可助屏息久战不竭。”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "百草园满目芳菲，白芷将一枚亲手编结的青玉药囊递入你掌心：“医者仁心，本不喜兵戈；但知你进山是为护佑一方村寨安宁，白芷愿倾毕生医术护你周全。”"
+        }
+      ]
+    },
+    {
+      "id": "qingqiu_fox",
+      "name": "青丘灵狐",
+      "title": "秘林瑞兽仙踪",
+      "group": "five_beauties",
+      "isPlayableHero": false,
+      "building": "三境秘林·名士奇遇",
+      "themeColor": "#f6ad55",
+      "portraitKey": "portraits/qingqiu_fox.webp",
+      "voiceHookKey": "voices/qingqiu_fox_3s.mp3",
+      "themeTrackKey": "ost/char_qingqiu_fox_30s.mp3",
+      "bio": "踏月而行的青丘灵狐仙子，唯在凶兽境与荒神境猎场震退镇关首领后偶现真容，为有缘猎手赐下寻宝洪福。",
+      "bondPassives": {
+        "confidant": "知己绝学·瑞气引珍：奇珍赤狸与精英精怪刷新权重提升35%，寻宝率+8%",
+        "soulmate": "同心绝学·九尾赐福：奇珍赤狸与精英精怪刷新权重提升75%，寻宝率+18%"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "古松月影婆娑，一袭琥珀轻裘踏雾而来，灵狐掩唇轻笑：“凡俗猎人入山只见皮肉，阁下箭下却有止戈仁风，难怪林间瑞气纷纷向你聚拢。”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "幽谷荧光流转，青丘灵狐折下一枝金桂轻点你的箭囊：“山海奇珍皆有灵性，心怀澄明者方得神兵认主。这缕青丘瑞泽留予你，林中招财赤狸见之必来相迎。”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "九天星河垂落雪巅，青丘灵狐身后隐现流光瑞影：“千载修行难觅一知己。自今日起，青丘气运与君共结同心，大荒深处埋藏的上古暗金奇珍皆为你绽放霞光！”"
+        }
+      ]
+    },
+    {
+      "id": "hero_hunter",
+      "name": "秦烈",
+      "title": "束发唐甲猎魂师",
+      "group": "five_heroes",
+      "isPlayableHero": true,
+      "building": "青松村·演武箭坪",
+      "themeColor": "#d6b065",
+      "portraitKey": "portraits/hero_hunter.webp",
+      "voiceHookKey": "voices/hero_hunter_3s.mp3",
+      "themeTrackKey": "ost/char_hero_hunter_30s.mp3",
+      "bio": "束发披轻唐甲的关中劲弩好手，臂力千钧，专精重弓强弩正面硬撼山海巨兽。",
+      "bondPassives": {
+        "confidant": "知己绝学·关中劲臂：基础总伤害永久+5",
+        "soulmate": "同心绝学·千钧破阵：基础总伤害+11，破甲穿透+3"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "演武场铁靶轰然震颤，秦烈单臂挽开八石铁胎弓，朗声大笑：“好眼力！关中男儿行猎大荒，讲的便是一力降十会，且看这重矢如何洞穿玄铁重甲！”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "村口篝火烈酒正酣，秦烈拍着胸前斑驳的明光轻甲感慨道：“昔年边塞戍守曾遇荒原异兽袭营，自那时起我便立誓铸尽天下强弩。痛快，干了这一碗！”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "雷鸣滚过幽谷断崖，秦烈与你击掌为誓，声震松林：“生死交付的后背最是难得！管它是三境镇关王还是吞天饕餮，咱们兄弟合力，一箭定乾坤！”"
+        }
+      ]
+    },
+    {
+      "id": "lu_qingzhou",
+      "name": "陆轻舟",
+      "title": "四海军械行商",
+      "group": "five_heroes",
+      "isPlayableHero": false,
+      "building": "青松村·山脚军械柜",
+      "themeColor": "#63b3ed",
+      "portraitKey": "portraits/lu_qingzhou.webp",
+      "voiceHookKey": "voices/lu_qingzhou_3s.mp3",
+      "themeTrackKey": "ost/char_lu_qingzhou_30s.mp3",
+      "bio": "游走大荒各镇的潇洒游商，专营凶兽境与荒神境品阶的蓝黄良弓劲弩，亦常联络江湖侠客为猎手提供赏金援手。",
+      "bondPassives": {
+        "confidant": "知己绝学·观风行舟：猎场实时横风对飞箭的偏折降低22%",
+        "soulmate": "同心绝学·四海定风：猎场横风偏折降低40%，军械柜购置猎金省10%"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "驼铃清脆入村，陆轻舟折扇轻摇，指着满柜精良劲弩笑道：“陆某行商四海，最喜结交真本事的猎家。你在山中若遇箭囊告急，只管放响哨，陆某必遣侠客飞援！”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "夜宿商队帐下，陆轻舟取出一枚定风铜羽赠你：“常年泛舟渡雪岭，最懂朔风脾性。将这枚定风尾翎嵌于箭杆，任它雪巅狂风呼啸，你的飞箭亦稳若轻舟破浪。”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "陆轻舟合上账册，将四海商盟的金字腰牌拍在你案前：“千金易得，侠义难求！往后军械柜上等好货皆按盟内底价予你，大荒风浪，陆某与君同舟共济！”"
+        }
+      ]
+    },
+    {
+      "id": "xiao_hanyi",
+      "name": "萧寒衣",
+      "title": "雪岭孤峰剑客",
+      "group": "five_heroes",
+      "isPlayableHero": false,
+      "building": "绝顶孤峰·名士奇遇",
+      "themeColor": "#a3bffa",
+      "portraitKey": "portraits/xiao_hanyi.webp",
+      "voiceHookKey": "voices/xiao_hanyi_3s.mp3",
+      "themeTrackKey": "ost/char_xiao_hanyi_30s.mp3",
+      "bio": "独行风雪之巅的冷峻剑客，重剑无锋而眼力如电，偶于首领战后现身指点猎手以剑意淬炼破甲箭锋。",
+      "bondPassives": {
+        "confidant": "知己绝学·孤峰剑意：命中要害时的暴击倍率额外提升0.20倍",
+        "soulmate": "同心绝学·无锋破势：要害暴击倍率提升0.42倍，破甲穿透+4"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "绝顶寒岩孤松独立，萧寒衣负玄铁重剑迎风而立，目光冷冽：“剑走一线，箭亦同源。方才你破金雕王俯冲那一箭尚差三分杀伐决断，明日风雪时再来试过。”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "雪夜孤峰残火旁，萧寒衣罕见地倾出一盏烈酒，以指代剑在冰面划出一道寒芒：“看清了，巨兽旧力已尽新力未生之刹那，便是无坚不摧的命门所在。”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "剑鸣铮然彻响云霄，萧寒衣并指抹过你的三棱箭簇，寒霜剑气凝而不散：“萧某独行十载，今日方逢对手亦逢挚友。携我这一缕孤峰剑意，天下重甲皆如朽木！”"
+        }
+      ]
+    },
+    {
+      "id": "tieshou_laohu",
+      "name": "铁手老胡",
+      "title": "百炼玄铁匠师",
+      "group": "five_heroes",
+      "isPlayableHero": false,
+      "building": "青松村·铁手老胡铁匠铺",
+      "themeColor": "#ed8936",
+      "portraitKey": "portraits/tieshou_laohu.webp",
+      "voiceHookKey": "voices/tieshou_laohu_3s.mp3",
+      "themeTrackKey": "ost/char_tieshou_laohu_30s.mp3",
+      "bio": "打铁四十载的火炉宗师，只在凶兽境与荒神境试炼开启炉火，能将闲置蓝黄装备熔炼为玄铁精粹并按古图谱锻造神兵。",
+      "bondPassives": {
+        "confidant": "知己绝学·熟铁省炭：铁匠铺图谱锻造所需猎金消耗降低20%",
+        "soulmate": "同心绝学·炉火纯青：图谱锻造猎金消耗降低35%，熔炼装备额外多得1枚精粹"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "炉火映红虬结铁臂，老胡一锤砸落火星四溅，瓮声道：“凡尘猎户用老桑木弓便够，既敢闯凶兽境与荒神境，便把山里打来的残兵古谱交予老胡，定不辱没好钢！”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "炉炭微红，老胡摩挲着半卷上古锻造残图叹道：“好兵器七分靠淬火，三分靠用兵之人的胆魄。你珍惜每一把出炉猎弓，往后开炉炭火工钱，老胡替你省下！”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "赤金铁水倾入寒泉，龙吟般的淬火声响彻青松村。老胡双手托起神弓朗笑：“老夫打铁四十载，毕生心血尽在这一炉百炼真章！拿去射落那荒古凶兽，扬我青松威名！”"
+        }
+      ]
+    },
+    {
+      "id": "river_fisher",
+      "name": "江畔渔翁",
+      "title": "寒江观风隐士",
+      "group": "five_heroes",
+      "isPlayableHero": false,
+      "building": "青松村·古渡鱼篓",
+      "themeColor": "#4fd1c5",
+      "portraitKey": "portraits/river_fisher.webp",
+      "voiceHookKey": "voices/river_fisher_3s.mp3",
+      "themeTrackKey": "ost/char_river_fisher_30s.mp3",
+      "bio": "披蓑戴笠独钓寒江的世外高人，掌管村口古渡鱼篓，能以狩猎副产炙制行军鱼干增益，亦可揉制特产灵饵直通《黄河古渡垂钓》。",
+      "bondPassives": {
+        "confidant": "知己绝学·巧手揉饵：古渡鱼篓揉制跨游灵饵有35%几率触发暴击双倍产出",
+        "soulmate": "同心绝学·烟波钓叟：跨游灵饵双倍产出率升至65%，兑换鱼干额外附带+4伤害"
+      },
+      "bondStories": [
+        {
+          "stage": 1,
+          "unlockAffinity": 0,
+          "title": "初识 · 青松相逢",
+          "narrative": "古渡芦苇摇雪，渔翁收起青竹钓竿，揭开炭火上滋滋作响的黄河鲤脯笑道：“山猎与江钓本是一脉相承，一个候林风，一个看水纹。尝尝老朽炙的听风鱼干？”"
+        },
+        {
+          "stage": 2,
+          "unlockAffinity": 30,
+          "title": "知己 · 把酒论猎",
+          "narrative": "扁舟夜泊古渡口，渔翁将山林蛇胆与野兔肝泥按古方揉合，奇香引得江面锦鲤翻跃：“阁下不贪渔猎竭泽之利，深合天道。老朽传你一手秘揉法，一份山材可化双份奇饵！”"
+        },
+        {
+          "stage": 3,
+          "unlockAffinity": 70,
+          "title": "同心 · 大荒共武",
+          "narrative": "万里黄河晨曦浩荡，渔翁解下随身紫竹鱼篓与你相赠：“山海有尽而江湖无穷！无论你在青松林挽弓射猎，还是赴黄河古渡垂纶钓王，老朽这烟波浩气永伴君侧！”"
+        }
+      ]
+    }
+  ]
+}

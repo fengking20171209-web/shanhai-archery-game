@@ -1,0 +1,30 @@
+page {
+  background-color: #0c0f14;
+  color: #f2e6cf;
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+view, text, scroll-view, button {
+  box-sizing: border-box;
+}
+
+.gold-text {
+  color: #e6be74;
+}
+
+.amber-text {
+  color: #ff9d3b;
+}
+
+.jade-text {
+  color: #63d297;
+}
+
+.muted-text {
+  color: #8c877c;
+}

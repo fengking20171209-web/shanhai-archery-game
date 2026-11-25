@@ -1,0 +1,171 @@
+/**
+ * 通用零 GC 对象池：预分配飞箭、受击粒子、伤害飘字、通天光柱实例
+ * update/render 帧循环内严禁 new 大对象，全部通过 acquire/release 复用
+ */
+class ObjectPool {
+  constructor(factoryFn, resetFn, initialCapacity) {
+    this._factory = factoryFn;
+    this._reset = resetFn || ((obj) => obj);
+    this._free = [];
+    this._active = [];
+
+    const cap = Math.max(4, initialCapacity || 16);
+    for (let i = 0; i < cap; i += 1) {
+      const item = this._factory();
+      item._inUse = false;
+      this._free.push(item);
+    }
+  }
+
+  acquire() {
+    let item = null;
+    if (this._free.length > 0) {
+      item = this._free.pop();
+    } else {
+      item = this._factory();
+    }
+    this._reset(item);
+    item._inUse = true;
+    this._active.push(item);
+    return item;
+  }
+
+  releaseAt(activeIndex) {
+    if (activeIndex < 0 || activeIndex >= this._active.length) return;
+    const item = this._active[activeIndex];
+    item._inUse = false;
+    const lastIdx = this._active.length - 1;
+    if (activeIndex !== lastIdx) {
+      this._active[activeIndex] = this._active[lastIdx];
+    }
+    this._active.pop();
+    this._free.push(item);
+  }
+
+  release(item) {
+    const idx = this._active.indexOf(item);
+    if (idx !== -1) {
+      this.releaseAt(idx);
+    }
+  }
+
+  releaseAll() {
+    while (this._active.length > 0) {
+      const item = this._active.pop();
+      item._inUse = false;
+      this._free.push(item);
+    }
+  }
+
+  getActiveList() {
+    return this._active;
+  }
+
+  activeCount() {
+    return this._active.length;
+  }
+}
+
+function createHuntingPools() {
+  const arrowPool = new ObjectPool(
+    () => ({
+      startX: 0,
+      startY: 0,
+      targetX: 0,
+      targetY: 0,
+      curX: 0,
+      curY: 0,
+      prevX: 0,
+      prevY: 0,
+      elapsed: 0,
+      duration: 0.25,
+      chargeRatio: 1,
+      arcHeight: 40,
+      gravityDrop: 12,
+      windDrift: 0,
+      scale: 1,
+      angle: -Math.PI / 2,
+      resolved: false
+    }),
+    (a) => {
+      a.elapsed = 0;
+      a.resolved = false;
+      a.scale = 1;
+    },
+    24
+  );
+
+  const particlePool = new ObjectPool(
+    () => ({
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      size: 3,
+      alpha: 1,
+      life: 0,
+      maxLife: 0.45,
+      color: '#ffcf70',
+      kind: 'spark'
+    }),
+    (p) => {
+      p.life = 0;
+      p.alpha = 1;
+    },
+    96
+  );
+
+  const floatTextPool = new ObjectPool(
+    () => ({
+      x: 0,
+      y: 0,
+      vy: -42,
+      text: '',
+      subText: '',
+      color: '#ffffff',
+      fontSize: 16,
+      life: 0,
+      maxLife: 0.85,
+      isCrit: false
+    }),
+    (t) => {
+      t.life = 0;
+      t.subText = '';
+      t.isCrit = false;
+    },
+    32
+  );
+
+  const skyBeamPool = new ObjectPool(
+    () => ({
+      id: '',
+      x: 0,
+      y: 0,
+      rarity: 'unique',
+      itemData: null,
+      label: '',
+      spawnTime: 0,
+      pulsePhase: 0,
+      collected: false,
+      collectAnim: 0
+    }),
+    (b) => {
+      b.collected = false;
+      b.collectAnim = 0;
+      b.itemData = null;
+    },
+    12
+  );
+
+  return {
+    arrowPool,
+    particlePool,
+    floatTextPool,
+    skyBeamPool
+  };
+}
+
+module.exports = {
+  ObjectPool,
+  createHuntingPools
+};

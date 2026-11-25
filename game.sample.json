@@ -1,0 +1,9 @@
+{
+  "deviceOrientation": "portrait",
+  "showStatusBar": false,
+  "networkTimeout": {
+    "request": 10000,
+    "downloadFile": 15000
+  },
+  "shanhaiDualTargetNote": "切换微信小游戏类目时：1. 将本文件复制为 game.json；2. 新建入口 game.js 调用 core/PlatformAdapter.createGameRootCanvas() 直接挂载 core/Ballistics、BossAI、LootEngine、SaveContract 与 AudioManager，95% 核心引擎与 data/*.json 零改动复用。"
+}
