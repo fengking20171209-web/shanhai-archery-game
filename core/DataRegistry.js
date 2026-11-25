@@ -2,8 +2,12 @@ const DataBundle = require('../data/DataBundle');
 
 let cachedData = null;
 
+function isWeChatRuntime() {
+  return typeof wx !== 'undefined' && wx !== null;
+}
+
 function tryReadJsonInNode(relPath) {
-  if (typeof wx !== 'undefined') {
+  if (isWeChatRuntime()) {
     return null;
   }
   try {
@@ -17,33 +21,15 @@ function tryReadJsonInNode(relPath) {
   }
 }
 
-function tryReadJsonInWeChat(relPath) {
-  if (typeof wx === 'undefined' || typeof wx.getFileSystemManager !== 'function') {
-    return null;
-  }
-  const candidates = [`/data/${relPath}`, `data/${relPath}`];
-  const fsm = wx.getFileSystemManager();
-  for (let i = 0; i < candidates.length; i += 1) {
-    try {
-      const raw = fsm.readFileSync(candidates[i], 'utf8');
-      if (raw) {
-        return JSON.parse(raw);
-      }
-    } catch (err) {
-      // Fallback to bundled mirror when packaged code hides raw json
-    }
-  }
-  return null;
-}
-
 function loadSingleConfig(fileName, fallbackObj) {
-  if (typeof wx !== 'undefined') {
+  // 微信环境直接读取预打包同源 DataBundle，零 readFileSync 异常开销
+  if (isWeChatRuntime()) {
     return fallbackObj;
   }
   const fromNode = tryReadJsonInNode(fileName);
-  if (fromNode) return fromNode;
-  const fromWx = tryReadJsonInWeChat(fileName);
-  if (fromWx) return fromWx;
+  if (fromNode) {
+    return fromNode;
+  }
   return fallbackObj;
 }
 
@@ -60,7 +46,13 @@ function getAllData() {
   return cachedData;
 }
 
+function resetCache() {
+  cachedData = null;
+}
+
 module.exports = {
+  isWeChatRuntime,
+  resetCache,
   getAllData,
   getScenes() {
     return getAllData().scenes;

@@ -150,6 +150,75 @@ def check_data_and_sfx():
         bestiary_lore = scenes.get("bestiaryLore", [])
         if len(bestiary_lore) < 15:
             errors.append(f"Expected >= 15 bestiaryLore entries (11+ monsters + 3 bosses + Taotie), got {len(bestiary_lore)}")
+
+        # [#7] 逐表深度强一致性比对 DataBundle.js 与 data/*.json，以及微信环境零 readFileSync 校验
+        parity_script = r"""
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const bundle = require('./data/DataBundle');
+const mapping = {
+  scenes: 'scenes_3acts.json',
+  equipment: 'equipment_seed.json',
+  characters: 'characters_10.json',
+  dialogues: 'dialogues_v1.json'
+};
+for (const [key, fname] of Object.entries(mapping)) {
+  const diskJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data', fname), 'utf8'));
+  assert.deepStrictEqual(bundle[key], diskJson, `DataBundle.${key} out of sync with data/${fname}`);
+}
+// 自证比对器可拦截漂移
+const mutated = JSON.parse(JSON.stringify(bundle.scenes));
+mutated.acts[0].name = '__DRIFT_PROBE__';
+let driftCaught = false;
+try {
+  assert.deepStrictEqual(bundle.scenes, mutated);
+} catch (e) {
+  driftCaught = true;
+}
+assert.strictEqual(driftCaught, true, 'Deep parity check must detect JSON vs DataBundle drift');
+
+// 验证 DataRegistry 在微信环境直接读 DataBundle，0 次 readFileSync 异常捕获
+let wxReadFileCount = 0;
+global.wx = {
+  getFileSystemManager() {
+    return {
+      readFileSync() {
+        wxReadFileCount += 1;
+        throw new Error('Should not call readFileSync in WeChat runtime');
+      }
+    };
+  }
+};
+delete require.cache[require.resolve('./core/DataRegistry')];
+const WxDataRegistry = require('./core/DataRegistry');
+const wxData = WxDataRegistry.getAllData();
+assert.strictEqual(wxReadFileCount, 0, `Expected 0 wx readFileSync calls, got ${wxReadFileCount}`);
+assert.deepStrictEqual(wxData.scenes, bundle.scenes);
+assert.deepStrictEqual(wxData.equipment, bundle.equipment);
+assert.deepStrictEqual(wxData.characters, bundle.characters);
+assert.deepStrictEqual(wxData.dialogues, bundle.dialogues);
+delete global.wx;
+delete require.cache[require.resolve('./core/DataRegistry')];
+console.log(JSON.stringify({ parityTablesVerified: 4, wxReadFileCount }));
+"""
+        proc_parity = subprocess.run(
+            ["node", "-"],
+            input=parity_script,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=ROOT,
+        )
+        if proc_parity.returncode != 0:
+            errors.append(f"DataBundle parity/DataRegistry check failed: {proc_parity.stderr.strip() or proc_parity.stdout.strip()}")
+        else:
+            stats["dataBundleParity"] = json.loads(proc_parity.stdout.strip())
+            dr_src_path = os.path.join(ROOT, "core", "DataRegistry.js")
+            with open(dr_src_path, "r", encoding="utf-8") as drf:
+                dr_src = drf.read()
+            if "getFileSystemManager" in dr_src:
+                errors.append("core/DataRegistry.js still contains legacy wx.getFileSystemManager fallback")
     except Exception as exc:
         errors.append(f"JSON validation failed: {exc}")
 
@@ -316,6 +385,14 @@ def check_main_package_budget():
         errors.append("Missing *.md in packOptions.ignore")
     if "raw_art/**" not in ignored_globs and "raw_art" not in ignored_folders:
         errors.append("Missing raw_art/** in packOptions.ignore")
+    if "data/*.json" not in ignored_globs:
+        errors.append("Missing data/*.json in packOptions.ignore for main package slimming")
+
+    excluded_data_json_bytes = 0
+    for jname in ("scenes_3acts.json", "equipment_seed.json", "characters_10.json", "dialogues_v1.json"):
+        jp = os.path.join(ROOT, "data", jname)
+        if os.path.isfile(jp):
+            excluded_data_json_bytes += os.path.getsize(jp)
 
     packaged_bytes = 0
     packaged_files = []
@@ -353,13 +430,25 @@ def check_main_package_budget():
             if fname.endswith(".wav") and not rel_file.startswith("assets_main/sfx/"):
                 errors.append(f"Stray wav outside assets_main/sfx/: {rel_file}")
 
+    packaged_names = {rel_f for rel_f, _ in packaged_files}
+    if "data/DataBundle.js" not in packaged_names:
+        errors.append("data/DataBundle.js must remain in main package")
+    leaked_data_json = sorted(rel_f for rel_f in packaged_names if rel_f.startswith("data/") and rel_f.endswith(".json"))
+    if leaked_data_json:
+        errors.append(f"Redundant data/*.json still packaged: {leaked_data_json}")
+
     limit_bytes = int(1.2 * 1024 * 1024)
     if packaged_bytes > limit_bytes:
         errors.append(f"Main package {packaged_bytes} bytes > 1.2 MB ({limit_bytes})")
+    if packaged_bytes > 590 * 1024:
+        errors.append(f"Expected slimmed main package <= 590 KB after ignoring data/*.json, got {round(packaged_bytes / 1024, 2)} KB")
 
     return len(errors) == 0, {
         "packagedBytes": packaged_bytes,
         "packagedKB": round(packaged_bytes / 1024, 2),
+        "excludedDataJsonBytes": excluded_data_json_bytes,
+        "excludedDataJsonKB": round(excluded_data_json_bytes / 1024, 2),
+        "preSlimEstimatedKB": round((packaged_bytes + excluded_data_json_bytes) / 1024, 2),
         "packagedFileCount": len(packaged_files),
         "errors": errors,
     }
@@ -848,6 +937,423 @@ assert(migratedSave.bonds && migratedSave.bonds.hero_hunter, 'Migrated save must
 assert(migratedSave.bestiary && migratedSave.bestiary.unlocked, 'Migrated save must initialize bestiary');
 assert.strictEqual(typeof migratedSave.charmFragments, 'number');
 
+// 13. 二次精准闭环门禁单测（覆盖 #1 ~ #6 核心修复）
+const round2Fs = require('fs');
+const round2Path = require('path');
+
+// [#1] 文武煎茶原子结算：校验 gold >= 16 -> 扣 16 猎金 -> 发茶韵 -> 单次 persistSave
+{
+  const teaSave = SaveContract.createDefaultSave();
+  teaSave.gold = 12;
+  let setStorageCount = 0;
+  const origSetStorage = PlatformAdapter.setStorage;
+  PlatformAdapter.setStorage = function (k, v) {
+    if (k === ReleaseConfig.LOCAL_SAVE_KEY) setStorageCount += 1;
+    return origSetStorage.call(PlatformAdapter, k, v);
+  };
+  try {
+    const lowGoldBrew = CampMinigames.createTeaBrewGame();
+    lowGoldBrew.boilPct = 66;
+    const failBrew = CampMinigames.finalizeTeaBrew(teaSave, lowGoldBrew, false);
+    assert.strictEqual(failBrew.ok, false, '#1 finalizeTeaBrew must reject when gold < 16');
+    assert.strictEqual(teaSave.gold, 12, '#1 gold must not be deducted when < 16');
+    assert.strictEqual(teaSave.nextRoundBuff.teaId, '', '#1 buff must not be granted when gold < 16');
+    assert.strictEqual(setStorageCount, 0, '#1 persistSave must not run on rejected settlement');
+
+    teaSave.gold = 20;
+    const okBrew = CampMinigames.createTeaBrewGame();
+    okBrew.boilPct = 66;
+    const okRes = CampMinigames.finalizeTeaBrew(teaSave, okBrew, false);
+    assert.strictEqual(okRes.ok, true, '#1 finalizeTeaBrew must succeed when gold >= 16');
+    assert.strictEqual(teaSave.gold, 4, '#1 must deduct exact 16 gold');
+    assert.strictEqual(teaSave.nextRoundBuff.teaId, 'wenwu_master_tea', '#1 must apply tea buff');
+    assert.strictEqual(setStorageCount, 1, `#1 atomic settlement must persistSave strictly once, got ${setStorageCount}`);
+  } finally {
+    PlatformAdapter.setStorage = origSetStorage;
+  }
+}
+
+// [#2] 猎场入场羽箭防蒸发：inFlightArrows 托管，模拟局内 AdGuard.requestRewardedAction -> persistSave 后异常中断重进退箭 + conclude/onUnload 幂等防刷箭
+{
+  const arrowSave = SaveContract.createDefaultSave();
+  assert.strictEqual(arrowSave.inFlightArrows, 0, '#2 default save must include inFlightArrows: 0');
+  arrowSave.arrows = 38;
+  const locked = SaveContract.reserveHuntArrows(arrowSave, 36);
+  assert.strictEqual(locked, 36, '#2 should lock 36 base arrows');
+  assert.strictEqual(arrowSave.arrows, 2, '#2 camp arrows should be 2 after locking 36');
+  assert.strictEqual(arrowSave.inFlightArrows, 36, '#2 inFlightArrows should track 36');
+
+  // 消耗 10 支在途箭
+  for (let s = 0; s < 10; s += 1) {
+    SaveContract.consumeInFlightArrow(arrowSave);
+  }
+  assert.strictEqual(arrowSave.inFlightArrows, 26, '#2 inFlightArrows must decrement to 26');
+
+  // 模拟局内触发 AdGuard.requestRewardedAction 并 persistSave 落盘后进程异常中断
+  let adGranted = false;
+  AdGuard.requestRewardedAction(arrowSave, '局内测试援手', () => {
+    adGranted = true;
+    SaveContract.persistSave(arrowSave);
+  });
+  assert.strictEqual(adGranted, true);
+
+  // 冷启动重新加载存档：未消耗的 26 支在途箭必须自动归还至 arrows (2 + 26 = 28)，且 inFlightArrows 清零
+  const coldReloaded = SaveContract.loadSave();
+  assert.strictEqual(coldReloaded.arrows, 28, `#2 cold start must refund 26 inFlightArrows to 28, got ${coldReloaded.arrows}`);
+  assert.strictEqual(coldReloaded.inFlightArrows, 0, '#2 cold start must zero inFlightArrows');
+
+  // 再次冷启动不得重复退箭（防刷箭）
+  const secondReload = SaveContract.loadSave();
+  assert.strictEqual(secondReload.arrows, 28, '#2 repeated loadSave must not duplicate refunded arrows');
+  assert.strictEqual(secondReload.inFlightArrows, 0);
+
+  // 验证 refundInFlightArrows 多次调用严格幂等
+  SaveContract.reserveHuntArrows(secondReload, 20);
+  SaveContract.consumeInFlightArrow(secondReload);
+  SaveContract.consumeInFlightArrow(secondReload);
+  const refundedOnce = SaveContract.refundInFlightArrows(secondReload);
+  const refundedTwice = SaveContract.refundInFlightArrows(secondReload);
+  assert.strictEqual(refundedOnce, 18);
+  assert.strictEqual(refundedTwice, 0, '#2 second refundInFlightArrows must be idempotent 0');
+  assert.strictEqual(secondReload.arrows, 26);
+}
+
+// [#4] SaveContract 行囊软上限 & 灵符备用袋软上限 + persistSave 失败节流 wx.showToast
+{
+  assert(typeof SaveContract.MAX_BAG_EQUIPMENT === 'number' && SaveContract.MAX_BAG_EQUIPMENT >= 20, '#4 MAX_BAG_EQUIPMENT must be defined');
+  assert(typeof SaveContract.MAX_CHARM_STASH === 'number' && SaveContract.MAX_CHARM_STASH >= 15, '#4 MAX_CHARM_STASH must be defined');
+
+  const capSave = SaveContract.createDefaultSave();
+  const initGold = capSave.gold;
+  // 先塞入最早的低品质白装，再塞入暗金神兵，最后超出上限触发折算
+  for (let i = 0; i < SaveContract.MAX_BAG_EQUIPMENT; i += 1) {
+    const isUnique = i >= SaveContract.MAX_BAG_EQUIPMENT - 3;
+    SaveContract.addEquipmentToBag(capSave, {
+      instanceId: `cap_eq_${i}`,
+      name: isUnique ? `传世神弓${i}` : `旧木弓${i}`,
+      slot: 'mainHand',
+      subType: 'two_hand_bow',
+      rarity: isUnique ? 'unique' : 'white',
+      stats: { atk: isUnique ? 40 : 8 }
+    });
+  }
+  assert.strictEqual(capSave.bagEquipment.length, SaveContract.MAX_BAG_EQUIPMENT);
+  const overEqRes = SaveContract.addEquipmentToBag(capSave, {
+    instanceId: 'cap_eq_new_rare',
+    name: '新铸精品弓',
+    slot: 'mainHand',
+    subType: 'two_hand_bow',
+    rarity: 'rare',
+    stats: { atk: 28 }
+  });
+  assert.strictEqual(capSave.bagEquipment.length, SaveContract.MAX_BAG_EQUIPMENT, '#4 bagEquipment must never exceed MAX_BAG_EQUIPMENT');
+  assert(overEqRes && overEqRes.overflowConverted && overEqRes.notice, '#4 overflow must convert lowest/oldest item and return notice');
+  assert(capSave.gold > initGold, '#4 overflow equipment must convert to gold');
+  assert.strictEqual(
+    capSave.bagEquipment.filter((it) => it.rarity === 'unique').length,
+    3,
+    '#4 unique items must never be evicted before white items'
+  );
+  assert(!capSave.bagEquipment.some((it) => it.instanceId === 'cap_eq_0'), '#4 oldest white item cap_eq_0 must be evicted first');
+
+  const preCharmGold = capSave.gold;
+  for (let i = 0; i < SaveContract.MAX_CHARM_STASH; i += 1) {
+    const highMf = i >= SaveContract.MAX_CHARM_STASH - 2;
+    SaveContract.addCharmToStash(capSave, {
+      charmId: `cap_ch_${i}`,
+      charmType: 'small_charm',
+      name: highMf ? '极品寻珍符' : '微光旧符',
+      mf: highMf ? 7 : 1,
+      atk: highMf ? 3 : 0
+    });
+  }
+  const overChRes = SaveContract.addCharmToStash(capSave, {
+    charmId: 'cap_ch_new',
+    charmType: 'small_charm',
+    name: '新获灵符',
+    mf: 6,
+    atk: 2
+  });
+  assert.strictEqual(capSave.charms.stash.length, SaveContract.MAX_CHARM_STASH, '#4 charms.stash must never exceed MAX_CHARM_STASH');
+  assert(overChRes && overChRes.overflowConverted && overChRes.notice, '#4 charm stash overflow must convert and return notice');
+  assert(capSave.gold > preCharmGold, '#4 overflow charm must convert to gold');
+  assert(!capSave.charms.stash.some((c) => c.charmId === 'cap_ch_0'), '#4 oldest low-MF charm must be evicted first');
+
+  // 验证 persistSave 返回 false 时触发带冷却节流的 wx.showToast
+  if (typeof SaveContract.resetPersistWarnCooldown === 'function') {
+    SaveContract.resetPersistWarnCooldown();
+  }
+  let toastCalls = [];
+  let fakeNow = 1700000000000;
+  const realDateNow = Date.now;
+  Date.now = () => fakeNow;
+  global.wx = {
+    setStorageSync() {
+      throw new Error('QuotaExceeded');
+    },
+    showToast(opts) {
+      toastCalls.push(opts);
+    }
+  };
+  try {
+    const r1 = SaveContract.persistSave(capSave);
+    const r2 = SaveContract.persistSave(capSave);
+    assert.strictEqual(r1, false, '#4 persistSave must return false on storage failure');
+    assert.strictEqual(r2, false);
+    assert.strictEqual(toastCalls.length, 1, `#4 persistSave failure must trigger throttled wx.showToast once within cooldown, got ${toastCalls.length}`);
+    fakeNow += 10000;
+    const r3 = SaveContract.persistSave(capSave);
+    assert.strictEqual(r3, false);
+    assert.strictEqual(toastCalls.length, 2, '#4 persistSave failure after cooldown must trigger wx.showToast again');
+  } finally {
+    Date.now = realDateNow;
+    delete global.wx;
+  }
+}
+
+// [#3, #5, #6, #1-page, #2-page] 加载 pages/index/index.js 验证奇遇苏月娘跨局延续、前后台成对闭环、4处真实时间差计时与煎茶局部 setData
+{
+  const indexSrc = round2Fs.readFileSync(round2Path.join(process.cwd(), 'pages', 'index', 'index.js'), 'utf8');
+  assert(!/this\._save\.nextRoundBuff\s*=/.test(indexSrc), '#3 index.js must not directly overwrite this._save.nextRoundBuff');
+
+  let capturedPageSpec = null;
+  let toastLog = [];
+  let fakeClock = 1800000000000;
+  let activeIntervals = [];
+  let nextIntervalId = 1;
+  const origDateNow = Date.now;
+  const origSetInterval = global.setInterval;
+  const origClearInterval = global.clearInterval;
+
+  Date.now = () => fakeClock;
+  global.setInterval = (fn, ms) => {
+    const id = nextIntervalId++;
+    activeIntervals.push({ id, fn, ms });
+    return id;
+  };
+  global.clearInterval = (id) => {
+    activeIntervals = activeIntervals.filter((it) => it.id !== id);
+  };
+
+  const mockSave = SaveContract.createDefaultSave();
+  mockSave.difficulty = 'hell';
+  mockSave.gold = 200;
+  mockSave.arrows = 38;
+  mockSave.essence = 10;
+  mockSave.materials.meat_boss_paw = 2;
+
+  global.getApp = () => ({
+    globalData: {
+      metrics: { windowWidth: 375, windowHeight: 812, dpr: 2, statusBarHeight: 44, safeTop: 48 },
+      saveState: mockSave
+    }
+  });
+  const noop = () => {};
+  const mockCanvasCtx = {
+    setTransform: noop, scale: noop, save: noop, restore: noop, translate: noop, rotate: noop,
+    beginPath: noop, closePath: noop, moveTo: noop, lineTo: noop, quadraticCurveTo: noop,
+    arc: noop, ellipse: noop, fill: noop, stroke: noop, fillRect: noop, strokeRect: noop,
+    fillText: noop, strokeText: noop, clearRect: noop,
+    createLinearGradient: () => ({ addColorStop: noop })
+  };
+  let rafQueue = [];
+  let nextRafId = 100;
+  const mockCanvasNode = {
+    width: 375,
+    height: 812,
+    getContext: () => mockCanvasCtx,
+    requestAnimationFrame: (cb) => {
+      const id = nextRafId++;
+      rafQueue.push({ id, cb });
+      return id;
+    },
+    cancelAnimationFrame: (id) => {
+      rafQueue = rafQueue.filter((r) => r.id !== id);
+    }
+  };
+
+  global.wx = {
+    getStorageSync: (k) => PlatformAdapter.getStorage(k, null),
+    setStorageSync: (k, v) => {},
+    showToast: (o) => toastLog.push(o),
+    nextTick: (cb) => cb(),
+    createSelectorQuery: () => ({
+      in: () => ({
+        select: () => ({
+          fields: () => ({
+            exec: (cb) => cb([{ node: mockCanvasNode, width: 375, height: 812 }])
+          })
+        })
+      })
+    })
+  };
+  // 让 PlatformAdapter 在测试期间仍使用内存存储以便断言落盘
+  const origHasWx = PlatformAdapter.hasWx;
+  global.Page = (spec) => {
+    capturedPageSpec = spec;
+  };
+
+  try {
+    delete require.cache[require.resolve('./pages/index/index.js')];
+    require('./pages/index/index.js');
+    assert(capturedPageSpec, 'Page spec must be captured');
+    assert.strictEqual(typeof capturedPageSpec.onShow, 'function', '#5 index.js must implement onShow paired with onHide');
+
+    const setDataRecords = [];
+    const pageInst = Object.assign({}, capturedPageSpec, {
+      data: JSON.parse(JSON.stringify(capturedPageSpec.data)),
+      setData(patch) {
+        setDataRecords.push(patch);
+        for (const [k, v] of Object.entries(patch)) {
+          if (k.includes('.')) {
+            const segs = k.split('.');
+            let cur = this.data;
+            for (let i = 0; i < segs.length - 1; i += 1) {
+              if (!cur[segs[i]] || typeof cur[segs[i]] !== 'object') cur[segs[i]] = {};
+              cur = cur[segs[i]];
+            }
+            cur[segs[segs.length - 1]] = v;
+          } else {
+            this.data[k] = v;
+          }
+        }
+      }
+    });
+
+    pageInst.onLoad();
+
+    // [#3] 验证 onPickEncounterOption 调用 SaveContract.applyNextRoundBuff，保留苏月娘同心跨局 remainingRounds=3 与已有 extraArrows
+    StoryEngine.addBondAffinity(pageInst._save, 'su_yueniang', 80); // 同心: teaBuffExtraRounds = 2 -> 总计 3 局
+    SaveContract.applyNextRoundBuff(pageInst._save, {
+      teaId: 'wenwu_master_tea',
+      teaName: '文武极品·松风灵茗',
+      extraArrows: 8,
+      qiRegenBonus: 9
+    });
+    assert.strictEqual(pageInst._save.nextRoundBuff.remainingRounds, 3);
+    const foxEnc = pageInst._allData.dialogues.encounters.pool.find((p) => p.id === 'enc_qingqiu_fox');
+    pageInst.setData({ modalType: 'encounter', activeEncounter: foxEnc });
+    pageInst.onPickEncounterOption({ currentTarget: { dataset: { idx: 1 } } }); // next_round_mf
+    assert.strictEqual(pageInst._save.nextRoundBuff.teaId, 'enc_fox_mf');
+    assert.strictEqual(pageInst._save.nextRoundBuff.mfBonus, 50);
+    assert.strictEqual(pageInst._save.nextRoundBuff.remainingRounds, 3, '#3 Su Yueniang soulmate must grant 3 remainingRounds on encounter buff');
+    assert.strictEqual(pageInst._save.nextRoundBuff.extraArrows, 8, '#3 encounter buff must preserve extraArrows');
+
+    const xiaoEnc = pageInst._allData.dialogues.encounters.pool.find((p) => p.id === 'enc_xiao_hanyi');
+    pageInst.setData({ modalType: 'encounter', activeEncounter: xiaoEnc });
+    pageInst.onPickEncounterOption({ currentTarget: { dataset: { idx: 0 } } }); // next_round_atk_pen
+    assert.strictEqual(pageInst._save.nextRoundBuff.teaId, 'enc_xiao_edge');
+    assert.strictEqual(pageInst._save.nextRoundBuff.atkBonus, 20);
+    assert.strictEqual(pageInst._save.nextRoundBuff.armorPenBonus, 10);
+    assert.strictEqual(pageInst._save.nextRoundBuff.remainingRounds, 3, '#3 Xiao Hanyi encounter buff must also preserve 3 remainingRounds');
+    assert.strictEqual(pageInst._save.nextRoundBuff.extraArrows, 8, '#3 Xiao Hanyi encounter buff must also preserve extraArrows');
+
+    // [#6] 验证铁匠、解兽、煎茶、茶经对决 4 处计时器由真实 Date.now() 驱动 + 煎茶字段路径级局部 setData
+    // 6a. 铁匠炉火百炼：推进 300ms 真实时间，游标移动应远大于固定 0.06s 步长 (94 * 0.3 = 28.2 vs 94 * 0.06 = 5.64)
+    pageInst.startForgeMinigameSession('bp_gold_wolf_quiver', 'blueprint');
+    const startCursor = pageInst._forgeState.cursor;
+    fakeClock += 300;
+    activeIntervals[activeIntervals.length - 1].fn();
+    assert(pageInst._forgeState.cursor - startCursor >= 20, `#6 Forge timer must use real Date.now() delta (300ms), delta=${pageInst._forgeState.cursor - startCursor}`);
+    pageInst.clearCampMinigameTimer();
+    pageInst._forgeState = null;
+
+    // 6b. 庖丁解兽：推进 400ms 真实时间，剩余时间应为 4.6s 而非固定步长 4.9s
+    pageInst.onStartDissectMinigame({ currentTarget: { dataset: { id: 'meat_boss_paw' } } });
+    fakeClock += 400;
+    activeIntervals[activeIntervals.length - 1].fn();
+    assert(Math.abs(pageInst._dissectState.timeLeft - 4.6) < 0.05, `#6 Dissect timer must use real Date.now() delta (400ms -> 4.6s), got ${pageInst._dissectState.timeLeft}`);
+    pageInst.clearCampMinigameTimer();
+    pageInst._dissectState = null;
+
+    // 6c. 文武煎茶：入口余额不足拦截 + 开炉不提前扣金 + 推进 300ms 真实时间 + 局部路径 setData + 后台挂起恢复不跳变 + 原子结算
+    pageInst._save.gold = 10;
+    pageInst.onStartWenwuTeaBrew();
+    assert.strictEqual(Boolean(pageInst._teaBrewState), false, '#1 onStartWenwuTeaBrew must block when gold < 16');
+    pageInst._save.gold = 50;
+    pageInst.onStartWenwuTeaBrew();
+    assert.strictEqual(pageInst._save.gold, 50, '#1 onStartWenwuTeaBrew must not pre-deduct gold before settlement');
+    setDataRecords.length = 0;
+    fakeClock += 300;
+    activeIntervals[activeIntervals.length - 1].fn();
+    assert(pageInst._teaBrewState.boilPct >= 12.5, `#6 TeaBrew timer must use real Date.now() delta (300ms), boilPct=${pageInst._teaBrewState.boilPct}`);
+    const lastBrewPatch = setDataRecords[setDataRecords.length - 1];
+    const brewPatchKeys = Object.keys(lastBrewPatch);
+    assert(brewPatchKeys.length > 0 && brewPatchKeys.every((k) => k.startsWith('teaBrewMinigame.')), `#6 TeaBrew tick must use field-path partial setData, got keys: ${brewPatchKeys.join(',')}`);
+
+    // 验证营地小游戏 onHide 挂起 + 后台经过 25s + onShow 恢复不产生巨大 dt 跳变
+    const boilBeforeHide = pageInst._teaBrewState.boilPct;
+    pageInst.onHide();
+    assert.strictEqual(activeIntervals.length, 0, '#5 onHide must suspend camp minigame interval');
+    fakeClock += 25000;
+    pageInst.onShow();
+    assert(activeIntervals.length > 0, '#5 onShow must resume active camp minigame interval');
+    fakeClock += 200;
+    activeIntervals[activeIntervals.length - 1].fn();
+    assert(pageInst._teaBrewState && pageInst._teaBrewState.boilPct < boilBeforeHide + 6, '#5 onShow must reset reference timestamp so 25s background does not spike boilPct');
+    pageInst.finishWenwuTeaBrew(false);
+    assert.strictEqual(pageInst._save.gold, 34, '#1 finishWenwuTeaBrew must deduct 16 gold at settlement');
+
+    // 6d. 茶经对决：推进 2600ms 真实时间，倒计时应从 15 变为 13 而非固定 -1 的 14
+    pageInst.onStartTeaQuiz();
+    fakeClock += 2600;
+    activeIntervals[activeIntervals.length - 1].fn();
+    assert.strictEqual(pageInst.data.teaQuiz.timeLeft, 13, `#6 TeaQuiz timer must use real Date.now() delta (2600ms -> 13s), got ${pageInst.data.teaQuiz.timeLeft}`);
+    pageInst.clearTeaQuizTimer();
+    pageInst.setData({ 'teaQuiz.active': false });
+
+    // [#5 & #2-page] 验证猎场 onHide 强制复位拉弓与屏息态 (focusHeld=false)，onShow 重置 lastTickAt 并恢复主循环，以及 onUnload 退箭
+    pageInst._save.arrows = 30;
+    pageInst._save.nextRoundBuff.extraArrows = 0;
+    const firstActId = pageInst._allData.scenes.acts[0].id;
+    pageInst.onStartHuntAct({ currentTarget: { dataset: { act: firstActId } } });
+    assert(pageInst._combat, 'Hunt combat state must start');
+    assert.strictEqual(pageInst._save.inFlightArrows, 30, '#2 page onStartHuntAct must lock 30 arrows into inFlightArrows');
+    // 模拟拉弓 + 开启屏息
+    pageInst._combat.aim.isAiming = true;
+    pageInst._combat.aim.drawElapsed = 0.4;
+    pageInst._combat.aim.chargeRatio = 0.8;
+    pageInst._combat.aim.focusHeld = true;
+    pageInst.setData({ hudFocusActive: true });
+
+    pageInst.onHide();
+    assert.strictEqual(pageInst._combat.aim.isAiming, false, '#5 onHide must reset aim.isAiming');
+    assert.strictEqual(pageInst._combat.aim.focusHeld, false, '#5 onHide must reset aim.focusHeld to prevent Qi drain');
+    assert.strictEqual(pageInst.data.hudFocusActive, false, '#5 onHide must reset hudFocusActive');
+    assert.strictEqual(pageInst._huntLoopId, null, '#5 onHide must pause hunt RAF loop');
+
+    const timeBeforeBg = pageInst._combat.timeLeft;
+    fakeClock += 30000; // 切后台 30 秒
+    pageInst.onShow();
+    assert.strictEqual(pageInst.lastTickAt, fakeClock, '#5 onShow must reset lastTickAt = Date.now()');
+    assert(pageInst._huntLoopId !== null, '#5 onShow must resume hunt RAF loop without freezing');
+
+    // 执行恢复后的首帧：不得发生 30 秒巨大 dt 跳变
+    fakeClock += 20;
+    const resumedFrame = rafQueue.shift();
+    resumedFrame.cb();
+    assert(timeBeforeBg - pageInst._combat.timeLeft < 0.1, `#5 first frame after onShow must not suffer giant dt jump, lost=${timeBeforeBg - pageInst._combat.timeLeft}`);
+
+    // 射出 2 箭后模拟页面异常卸载 onUnload，验证未消耗的 28 支箭自动归还且不重复刷箭
+    pageInst._combat.aim.isAiming = true;
+    pageInst.onCanvasTouchEnd();
+    pageInst._combat.aim.isAiming = true;
+    pageInst.onCanvasTouchEnd();
+    assert.strictEqual(pageInst._save.inFlightArrows, 28, '#2 shooting 2 arrows must decrement inFlightArrows to 28');
+    pageInst.onUnload();
+    assert.strictEqual(pageInst._save.arrows, 28, '#2 onUnload must refund remaining 28 inFlightArrows');
+    assert.strictEqual(pageInst._save.inFlightArrows, 0, '#2 onUnload must zero inFlightArrows');
+  } finally {
+    Date.now = origDateNow;
+    global.setInterval = origSetInterval;
+    global.clearInterval = origClearInterval;
+    PlatformAdapter.hasWx = origHasWx;
+    delete global.wx;
+    delete global.getApp;
+    delete global.Page;
+  }
+}
+
 console.log(JSON.stringify({
   normalUniques,
   hellZeroMfUniques,
@@ -858,11 +1364,17 @@ console.log(JSON.stringify({
   riverBaitVerified: baitRow,
   assetSlotCount: Object.keys(AssetManifest.ASSET_SLOTS).length,
   bondRosterVerified: true,
-  campMinigamesVerified: true
+  campMinigamesVerified: true,
+  wenwuTeaAtomicVerified: true,
+  inFlightArrowsEscrowVerified: true,
+  encounterSuYueniangVerified: true,
+  inventoryCapsAndPersistToastVerified: true,
+  lifecycleAndRealTimersVerified: true
 }));
 """
     proc = subprocess.run(
-        ["node", "-e", node_script],
+        ["node", "-"],
+        input=node_script,
         capture_output=True,
         text=True,
         encoding="utf-8",

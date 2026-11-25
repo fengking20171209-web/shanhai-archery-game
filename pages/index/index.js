@@ -173,6 +173,12 @@ Page({
     this._ctx = null;
     this._combat = null;
     this._landedScratch = [];
+    this.lastTickAt = Date.now();
+    this._lastTickMs = this.lastTickAt;
+    this._minigameLastTickAt = 0;
+    this._teaQuizLastTickAt = 0;
+    this._teaQuizRemainSec = 0;
+    this._pausedByHide = false;
 
     AudioManager.init(saveState.settings && saveState.settings.muted);
 
@@ -193,13 +199,66 @@ Page({
     this.clearTeaQuizTimer();
     this.clearAssistBannerTimer();
     this.clearCampMinigameTimer();
+    this._combat = null;
+    if (this._save) {
+      SaveContract.refundInFlightArrows(this._save);
+    }
   },
 
   onHide() {
-    this.stopHuntLoop();
+    this._pausedByHide = true;
+    this.pauseHuntLoop();
+    if (this._combat) {
+      const st = this._combat;
+      if (st.aim) {
+        st.aim.isAiming = false;
+        st.aim.touchId = null;
+        st.aim.drawElapsed = 0;
+        st.aim.chargeRatio = 0;
+        st.aim.focusHeld = false;
+      }
+      this._focusToggleLocked = false;
+      this._focusTouchDownMs = 0;
+      if (this.data.hudFocusActive) {
+        this.setData({ hudFocusActive: false });
+      }
+    }
     this.clearTeaQuizTimer();
     this.clearAssistBannerTimer();
     this.clearCampMinigameTimer();
+    if (this.data.heroAssistBanner && this.data.heroAssistBanner.visible) {
+      this.setData({ 'heroAssistBanner.visible': false });
+    }
+  },
+
+  onShow() {
+    const now = Date.now();
+    this.lastTickAt = now;
+    this._lastTickMs = now;
+
+    if (this.data.viewMode === 'hunt' && this._combat && this._huntLoopId === null) {
+      if (this._canvasNode && this._ctx) {
+        this.scheduleNextHuntFrame();
+      } else if (this._pausedByHide) {
+        this.bindHuntCanvasAndStart();
+      }
+    }
+
+    if (!this._minigameTimer) {
+      if (this._forgeState && this._forgeState.active && this.data.forgeMinigame && this.data.forgeMinigame.active) {
+        this.runForgeMinigameLoop();
+      } else if (this._dissectState && this._dissectState.active && this.data.dissectMinigame && this.data.dissectMinigame.active) {
+        this.runDissectMinigameLoop();
+      } else if (this._teaBrewState && this._teaBrewState.active && this.data.teaBrewMinigame && this.data.teaBrewMinigame.active) {
+        this.runTeaBrewMinigameLoop();
+      }
+    }
+
+    if (!this._teaTimer && this.data.teaQuiz && this.data.teaQuiz.active && this._teaQuizRemainSec > 0) {
+      this.runTeaQuizLoop();
+    }
+
+    this._pausedByHide = false;
   },
 
   clearCampMinigameTimer() {
@@ -481,6 +540,10 @@ Page({
     const modal = e.currentTarget.dataset.modal;
     this.clearTeaQuizTimer();
     this.clearCampMinigameTimer();
+    this._forgeState = null;
+    this._dissectState = null;
+    this._teaBrewState = null;
+    this._teaQuizRemainSec = 0;
     this.setData({
       modalType: modal,
       pendingUniqueSalvage: null,
@@ -496,6 +559,10 @@ Page({
   onCloseModal() {
     this.clearTeaQuizTimer();
     this.clearCampMinigameTimer();
+    this._forgeState = null;
+    this._dissectState = null;
+    this._teaBrewState = null;
+    this._teaQuizRemainSec = 0;
     this.setData({
       modalType: '',
       pendingUniqueSalvage: null,
@@ -546,7 +613,7 @@ Page({
       showToast(`已添置羽箭 +${item.arrowsAdd}！`);
       return;
     }
-    this._save.bagEquipment.unshift({
+    const bagRes = SaveContract.addEquipmentToBag(this._save, {
       instanceId: `shop_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
       templateId: item.id,
       name: item.name,
@@ -557,7 +624,7 @@ Page({
     });
     SaveContract.persistSave(this._save);
     this.refreshCampViewModel();
-    showToast(`购入【${item.name}】，已放入随身行囊！`);
+    showToast(bagRes.notice ? `购入【${item.name}】（${bagRes.notice}）` : `购入【${item.name}】，已放入随身行囊！`);
   },
 
   onBuyArmoryItem(e) {
@@ -572,7 +639,7 @@ Page({
       return;
     }
     this._save.gold -= effPrice;
-    this._save.bagEquipment.unshift({
+    const bagRes = SaveContract.addEquipmentToBag(this._save, {
       instanceId: `armory_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
       templateId: item.id,
       name: item.name,
@@ -584,7 +651,7 @@ Page({
     SaveContract.persistSave(this._save);
     this.refreshCampViewModel();
     AudioManager.play('hit_crit');
-    showToast(`陆轻舟交付【${item.name}】，已入行囊！`);
+    showToast(bagRes.notice ? `陆轻舟交付【${item.name}】（${bagRes.notice}）` : `陆轻舟交付【${item.name}】，已入行囊！`);
   },
 
   onQuickBuyArrows() {
@@ -636,7 +703,10 @@ Page({
 
   onUnequipSlot(e) {
     const slot = e.currentTarget.dataset.slot;
-    SaveContract.unequipSlot(this._save, slot);
+    if (!SaveContract.unequipSlot(this._save, slot)) {
+      showToast('随身行囊已满，请先熔炼闲置器械');
+      return;
+    }
     this.refreshCampViewModel();
     showToast('已卸下放入随身行囊');
   },
@@ -648,7 +718,10 @@ Page({
   },
 
   onUnequipCharm(e) {
-    SaveContract.unequipCharm(this._save, e.currentTarget.dataset.id);
+    if (!SaveContract.unequipCharm(this._save, e.currentTarget.dataset.id)) {
+      showToast('灵符备用袋已满，请先整理灵符');
+      return;
+    }
     this.refreshCampViewModel();
     showToast('护身符已收回备用袋');
   },
@@ -719,12 +792,21 @@ Page({
     this.clearCampMinigameTimer();
     this._forgeState = CampMinigames.createForgeGame(targetId, this.data.forgeAffixChoice, mode);
     this.setData({ forgeMinigame: Object.assign({}, this._forgeState) });
+    this.runForgeMinigameLoop();
+  },
+
+  runForgeMinigameLoop() {
+    this.clearCampMinigameTimer();
+    this._minigameLastTickAt = Date.now();
     this._minigameTimer = setInterval(() => {
       if (!this._forgeState || !this._forgeState.active) {
         this.clearCampMinigameTimer();
         return;
       }
-      CampMinigames.stepForgeGame(this._forgeState, 0.06);
+      const now = Date.now();
+      const dtSec = Math.max(0.001, (now - (this._minigameLastTickAt || now)) / 1000);
+      this._minigameLastTickAt = now;
+      CampMinigames.stepForgeGame(this._forgeState, dtSec);
       this.setData({ 'forgeMinigame.cursor': Math.round(this._forgeState.cursor) });
     }, 60);
   },
@@ -773,13 +855,26 @@ Page({
     if (!meatId || (this._save.materials[meatId] || 0) <= 0) return;
     this.clearCampMinigameTimer();
     this._dissectState = CampMinigames.createDissectGame(meatId);
-    this.setData({ dissectMinigame: Object.assign({}, this._dissectState) });
+    this.setData({
+      dissectMinigame: Object.assign({}, this._dissectState, {
+        timeLeft: this._dissectState.timeLeft.toFixed(1)
+      })
+    });
+    this.runDissectMinigameLoop();
+  },
+
+  runDissectMinigameLoop() {
+    this.clearCampMinigameTimer();
+    this._minigameLastTickAt = Date.now();
     this._minigameTimer = setInterval(() => {
       if (!this._dissectState || !this._dissectState.active) {
         this.clearCampMinigameTimer();
         return;
       }
-      CampMinigames.stepDissectGame(this._dissectState, 0.1);
+      const now = Date.now();
+      const dtSec = Math.max(0.001, (now - (this._minigameLastTickAt || now)) / 1000);
+      this._minigameLastTickAt = now;
+      CampMinigames.stepDissectGame(this._dissectState, dtSec);
       if (this._dissectState.completed) {
         this.finishDissectMinigame(false);
       } else {
@@ -834,25 +929,51 @@ Page({
       showToast('开炉文武煎茶需16猎金');
       return;
     }
-    this._pendingBrewGold = 16;
     this.clearTeaQuizTimer();
     this.clearCampMinigameTimer();
     this._teaBrewState = CampMinigames.createTeaBrewGame();
     this.setData({
       'teaQuiz.active': false,
-      teaBrewMinigame: Object.assign({}, this._teaBrewState)
+      teaBrewMinigame: {
+        active: true,
+        fireMode: this._teaBrewState.fireMode,
+        boilPct: this._teaBrewState.boilPct,
+        timeLeft: this._teaBrewState.timeLeft,
+        stageKey: this._teaBrewState.stageKey,
+        stageTitle: this._teaBrewState.stageTitle,
+        stageHint: this._teaBrewState.stageHint,
+        completed: false
+      }
     });
-    this.refreshCampViewModel();
+    this.runTeaBrewMinigameLoop();
+  },
+
+  runTeaBrewMinigameLoop() {
+    this.clearCampMinigameTimer();
+    this._minigameLastTickAt = Date.now();
     this._minigameTimer = setInterval(() => {
       if (!this._teaBrewState || !this._teaBrewState.active) {
         this.clearCampMinigameTimer();
         return;
       }
-      CampMinigames.stepTeaBrewGame(this._teaBrewState, 0.1);
+      const now = Date.now();
+      const dtSec = Math.max(0.001, (now - (this._minigameLastTickAt || now)) / 1000);
+      this._minigameLastTickAt = now;
+      const prevStageKey = this._teaBrewState.stageKey;
+      CampMinigames.stepTeaBrewGame(this._teaBrewState, dtSec);
       if (this._teaBrewState.completed) {
         this.finishWenwuTeaBrew(false);
       } else {
-        this.setData({ teaBrewMinigame: Object.assign({}, this._teaBrewState) });
+        const patch = {
+          'teaBrewMinigame.boilPct': this._teaBrewState.boilPct,
+          'teaBrewMinigame.timeLeft': this._teaBrewState.timeLeft
+        };
+        if (this._teaBrewState.stageKey !== prevStageKey) {
+          patch['teaBrewMinigame.stageKey'] = this._teaBrewState.stageKey;
+          patch['teaBrewMinigame.stageTitle'] = this._teaBrewState.stageTitle;
+          patch['teaBrewMinigame.stageHint'] = this._teaBrewState.stageHint;
+        }
+        this.setData(patch);
       }
     }, 100);
   },
@@ -878,16 +999,14 @@ Page({
     const g = this._teaBrewState;
     this._teaBrewState = null;
     if (!g) return;
-    
-    if (this._pendingBrewGold > 0) {
-      this._save.gold -= this._pendingBrewGold;
-      this._pendingBrewGold = 0;
-      SaveContract.persistSave(this._save);
-    }
-    
+
     const out = CampMinigames.finalizeTeaBrew(this._save, g, Boolean(skipped));
     this.setData({ teaBrewMinigame: { active: false } });
     this.refreshCampViewModel();
+    if (!out.ok) {
+      showToast(out.message);
+      return;
+    }
     AudioManager.play(out.gradeLabel.indexOf('极品') !== -1 ? 'sky_beam' : 'hit_crit');
     showToast(out.message);
   },
@@ -962,6 +1081,7 @@ Page({
       const idx = Math.floor(Math.random() * bank.length);
       picked.push(bank.splice(idx, 1)[0]);
     }
+    this._teaQuizRemainSec = 15;
     this.setData({
       teaQuiz: {
         active: true,
@@ -971,21 +1091,32 @@ Page({
         currentQ: picked[0]
       }
     });
+    this.runTeaQuizLoop();
+  },
 
+  runTeaQuizLoop() {
+    this.clearTeaQuizTimer();
+    this._teaQuizLastTickAt = Date.now();
     this._teaTimer = setInterval(() => {
-      if (!this.data.teaQuiz.active) {
+      if (!this.data.teaQuiz || !this.data.teaQuiz.active) {
         this.clearTeaQuizTimer();
         return;
       }
-      const nextSec = this.data.teaQuiz.timeLeft - 1;
-      if (nextSec <= 0) {
+      const now = Date.now();
+      const dtSec = Math.max(0.001, (now - (this._teaQuizLastTickAt || now)) / 1000);
+      this._teaQuizLastTickAt = now;
+      this._teaQuizRemainSec = Math.max(0, (this._teaQuizRemainSec || 0) - dtSec);
+      if (this._teaQuizRemainSec <= 0) {
         this.clearTeaQuizTimer();
-        this.setData({ 'teaQuiz.active': false });
+        this.setData({ 'teaQuiz.active': false, 'teaQuiz.timeLeft': 0 });
         showToast('斗茶15秒已到，不妨再试一局！');
-      } else {
-        this.setData({ 'teaQuiz.timeLeft': nextSec });
+        return;
       }
-    }, 1000);
+      const dispSec = Math.ceil(this._teaQuizRemainSec);
+      if (dispSec !== this.data.teaQuiz.timeLeft) {
+        this.setData({ 'teaQuiz.timeLeft': dispSec });
+      }
+    }, 250);
   },
 
   onAnswerTeaQuiz(e) {
@@ -1180,36 +1311,46 @@ Page({
     const idx = Number(e.currentTarget.dataset.idx) || 0;
     const opt = (enc.options || [])[idx];
     if (opt) {
+      let overflowTip = '';
       if (opt.effectType === 'grant_charm_and_gold') {
         const bonusCharm = LootEngine.rollCharmDrop('hell', () => 0.01);
         if (bonusCharm) {
-          this._save.charms.stash.unshift(bonusCharm);
+          const chRes = SaveContract.addCharmToStash(this._save, bonusCharm);
+          if (chRes.notice) overflowTip = `（${chRes.notice}）`;
         }
         this._save.gold += opt.gold || 60;
       } else if (opt.effectType === 'next_round_mf') {
-        this._save.nextRoundBuff = {
-          teaId: 'enc_fox_mf',
-          teaName: '灵狐吉星(寻宝率+50%)',
-          swayMult: 1.0,
-          qiRegenBonus: 0,
-          critBonus: 0,
-          mfBonus: opt.mfBonus || 50,
-          atkBonus: 0,
-          armorPenBonus: 0
-        };
+        SaveContract.applyNextRoundBuff(
+          this._save,
+          {
+            teaId: 'enc_fox_mf',
+            teaName: '灵狐吉星(寻宝率+50%)',
+            swayMult: 1.0,
+            qiRegenBonus: 0,
+            critBonus: 0,
+            mfBonus: opt.mfBonus || 50,
+            atkBonus: 0,
+            armorPenBonus: 0
+          },
+          { skipPersist: true }
+        );
       } else if (opt.effectType === 'permanent_qi_cap') {
         this._save.qiCap = (this._save.qiCap || 100) + (opt.qiBonus || 15);
       } else if (opt.effectType === 'next_round_atk_pen') {
-        this._save.nextRoundBuff = {
-          teaId: 'enc_xiao_edge',
-          teaName: '萧寒衣剑意(+20伤/+10破甲)',
-          swayMult: 1.0,
-          qiRegenBonus: 0,
-          critBonus: 0,
-          mfBonus: 0,
-          atkBonus: opt.atkBonus || 20,
-          armorPenBonus: opt.armorPenBonus || 10
-        };
+        SaveContract.applyNextRoundBuff(
+          this._save,
+          {
+            teaId: 'enc_xiao_edge',
+            teaName: '萧寒衣剑意(+20伤/+10破甲)',
+            swayMult: 1.0,
+            qiRegenBonus: 0,
+            critBonus: 0,
+            mfBonus: 0,
+            atkBonus: opt.atkBonus || 20,
+            armorPenBonus: opt.armorPenBonus || 10
+          },
+          { skipPersist: true }
+        );
       } else if (opt.effectType === 'grant_essence_arrows') {
         this._save.essence = (this._save.essence || 0) + (opt.essence || 4);
         this._save.arrows += opt.arrows || 25;
@@ -1219,7 +1360,7 @@ Page({
       SaveContract.persistSave(this._save);
       this.refreshCampViewModel();
       AudioManager.play('sky_beam');
-      showToast(opt.toast);
+      showToast(`${opt.toast}${overflowTip}`);
     }
     this.setData({ modalType: '', activeEncounter: null });
   },
@@ -1236,9 +1377,8 @@ Page({
       return;
     }
 
-    // 消耗单局基础入场羽箭配额（最多带入 36 + extraArrows 支，剩余留存营地，射剩的结算退回营地）
-    const bringBase = Math.min(this._save.arrows, 36);
-    this._save.arrows -= bringBase;
+    // 开局预扣基础箭并同步写入 inFlightArrows 在途托管，防止局内落盘或异常中断丢箭
+    const bringBase = SaveContract.reserveHuntArrows(this._save, 36);
     const totalRoundArrows = bringBase + effStats.extraArrows;
 
     const w = this._metrics.windowWidth;
@@ -1337,7 +1477,9 @@ Page({
         this._combat.height = height;
         this._canvasNode = canvas;
         this._ctx = PlatformAdapter.setupCanvas2D(canvas, width, height, this._metrics.dpr);
-        this._lastTickMs = Date.now();
+        const now = Date.now();
+        this.lastTickAt = now;
+        this._lastTickMs = now;
         this.scheduleNextHuntFrame();
       });
   },
@@ -1349,11 +1491,15 @@ Page({
     });
   },
 
-  stopHuntLoop() {
+  pauseHuntLoop() {
     if (this._huntLoopId !== null) {
       PlatformAdapter.cancelFrame(this._canvasNode, this._huntLoopId);
       this._huntLoopId = null;
     }
+  },
+
+  stopHuntLoop() {
+    this.pauseHuntLoop();
     this._canvasNode = null;
     this._ctx = null;
   },
@@ -1363,7 +1509,9 @@ Page({
     if (!st || !this._ctx) return;
 
     const nowMs = Date.now();
-    const dtReal = Math.min(0.05, Math.max(0.001, (nowMs - this._lastTickMs) / 1000));
+    const prevTick = this.lastTickAt || this._lastTickMs || nowMs;
+    const dtReal = Math.min(0.05, Math.max(0.001, (nowMs - prevTick) / 1000));
+    this.lastTickAt = nowMs;
     this._lastTickMs = nowMs;
 
     if (!st.paused) {
@@ -1928,6 +2076,7 @@ Page({
     if (st.arrowsLeft > 0) {
       Ballistics.spawnArrowShot(st.pools.arrowPool, st.aim, st.width, st.height, st.env.windForce, st.playerStats);
       st.arrowsLeft -= 1;
+      SaveContract.consumeInFlightArrow(this._save);
       AudioManager.play('arrow_shot');
     }
     st.aim.isAiming = false;
@@ -1977,6 +2126,7 @@ Page({
       '猎场紧急补箭',
       (res) => {
         st.arrowsLeft += 18;
+        SaveContract.addInFlightArrows(this._save, 18);
         st.paused = false;
         SaveContract.persistSave(this._save);
         const assistState = AdGuard.ensureDailyAssistState(this._save);
@@ -2026,9 +2176,8 @@ Page({
       }
     }
 
-    // 退还未射完的自带基础羽箭（不含装备免费赠送的临时额外箭矢）
-    const refundableArrows = Math.max(0, st.arrowsLeft - (st.extraArrowsGranted || 0));
-    this._save.arrows += refundableArrows;
+    // 安全归还本局尚未消耗的在途托管羽箭并清零托管值（不含装备免费赠送的临时额外箭矢）
+    SaveContract.refundInFlightArrows(this._save, { skipPersist: true });
 
     // 满 330 分：猎肉与药材产物自动双倍（装备、图纸、护身符不翻倍）！
     const rules = this._allData.scenes.rules;
@@ -2051,20 +2200,36 @@ Page({
     const gearLines = [];
     for (let i = 0; i < st.lootBag.equipments.length; i += 1) {
       const eq = st.lootBag.equipments[i];
-      this._save.bagEquipment.unshift(eq);
-      gearLines.push({
-        rarity: eq.rarity,
-        label: `[器械] ${eq.name}（${formatStatsLine(eq.stats)}）`
-      });
+      const bagRes = SaveContract.addEquipmentToBag(this._save, eq);
+      if (bagRes.added) {
+        gearLines.push({
+          rarity: eq.rarity,
+          label: `[器械] ${eq.name}（${formatStatsLine(eq.stats)}）`
+        });
+      }
+      if (bagRes.notice) {
+        gearLines.push({
+          rarity: 'magic',
+          label: `[折算] ${bagRes.notice}`
+        });
+      }
     }
 
     for (let i = 0; i < st.lootBag.charms.length; i += 1) {
       const ch = st.lootBag.charms[i];
-      this._save.charms.stash.unshift(ch);
-      gearLines.push({
-        rarity: 'rare',
-        label: `[灵符] ${ch.name}`
-      });
+      const chRes = SaveContract.addCharmToStash(this._save, ch);
+      if (chRes.added) {
+        gearLines.push({
+          rarity: 'rare',
+          label: `[灵符] ${ch.name}`
+        });
+      }
+      if (chRes.notice) {
+        gearLines.push({
+          rarity: 'magic',
+          label: `[折算] ${chRes.notice}`
+        });
+      }
     }
 
     for (let i = 0; i < st.lootBag.blueprints.length; i += 1) {

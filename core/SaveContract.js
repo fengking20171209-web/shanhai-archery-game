@@ -4,6 +4,191 @@ const ReleaseConfig = require('./ReleaseConfig');
 const StoryEngine = require('./StoryEngine');
 
 const EQUIPMENT_SLOTS = ['mainHand', 'offHand', 'armor', 'helm', 'ring'];
+const MAX_BAG_EQUIPMENT = 40;
+const MAX_CHARM_STASH = 30;
+const PERSIST_WARN_COOLDOWN_MS = 4000;
+const RARITY_RANK = {
+  white: 1,
+  common: 1,
+  magic: 2,
+  rare: 3,
+  unique: 4
+};
+
+let lastPersistWarnAt = 0;
+
+function resetPersistWarnCooldown() {
+  lastPersistWarnAt = 0;
+}
+
+function showThrottledStorageToast(title) {
+  const now = Date.now();
+  if (now - lastPersistWarnAt < PERSIST_WARN_COOLDOWN_MS) {
+    return false;
+  }
+  lastPersistWarnAt = now;
+  if (PlatformAdapter.hasWx() && typeof wx.showToast === 'function') {
+    try {
+      wx.showToast({
+        title: String(title).slice(0, 64),
+        icon: 'none',
+        duration: 2400
+      });
+      return true;
+    } catch (err) {
+      return false;
+    }
+  }
+  return false;
+}
+
+function getEquipmentConvertValue(item) {
+  const r = item && item.rarity;
+  if (r === 'unique') return { gold: 45, essence: 12 };
+  if (r === 'rare') return { gold: 16, essence: 4 };
+  if (r === 'magic') return { gold: 8, essence: 2 };
+  return { gold: 4, essence: 1 };
+}
+
+function getCharmQualityScore(charm) {
+  if (!charm) return 0;
+  return (Number(charm.mf) || 0) * 2 + (Number(charm.atk) || 0) + (Number(charm.armorPen) || 0);
+}
+
+function getCharmConvertGold(charm) {
+  return Math.max(10, 8 + (Number(charm && charm.mf) || 0) * 2);
+}
+
+function findLowestOldestIndex(list, scoreFn) {
+  let victimIdx = list.length - 1;
+  let minVal = Infinity;
+  for (let i = list.length - 1; i >= 0; i -= 1) {
+    const val = scoreFn(list[i]);
+    if (val < minVal) {
+      minVal = val;
+      victimIdx = i;
+    }
+  }
+  return { victimIdx, minVal };
+}
+
+function getEquipmentRank(item) {
+  return RARITY_RANK[item && item.rarity] || 1;
+}
+
+function addEquipmentToBag(saveState, newItem) {
+  if (!saveState || !newItem) {
+    return { added: false, overflowConverted: null, goldGain: 0, essenceGain: 0, notice: '' };
+  }
+  if (!Array.isArray(saveState.bagEquipment)) {
+    saveState.bagEquipment = [];
+  }
+  if (saveState.bagEquipment.length < MAX_BAG_EQUIPMENT) {
+    saveState.bagEquipment.unshift(newItem);
+    return { added: true, overflowConverted: null, goldGain: 0, essenceGain: 0, notice: '' };
+  }
+
+  const { victimIdx, minVal } = findLowestOldestIndex(saveState.bagEquipment, getEquipmentRank);
+  if (getEquipmentRank(newItem) < minVal) {
+    const conv = getEquipmentConvertValue(newItem);
+    saveState.gold = (Number(saveState.gold) || 0) + conv.gold;
+    saveState.essence = (Number(saveState.essence) || 0) + conv.essence;
+    return {
+      added: false,
+      overflowConverted: newItem,
+      goldGain: conv.gold,
+      essenceGain: conv.essence,
+      notice: `随身行囊已满，低品器械【${newItem.name}】已自动折算猎金+${conv.gold}`
+    };
+  }
+
+  const evicted = saveState.bagEquipment.splice(victimIdx, 1)[0];
+  const conv = getEquipmentConvertValue(evicted);
+  saveState.gold = (Number(saveState.gold) || 0) + conv.gold;
+  saveState.essence = (Number(saveState.essence) || 0) + conv.essence;
+  saveState.bagEquipment.unshift(newItem);
+  return {
+    added: true,
+    overflowConverted: evicted,
+    goldGain: conv.gold,
+    essenceGain: conv.essence,
+    notice: `随身行囊已满，旧藏【${evicted.name}】已自动折算猎金+${conv.gold}`
+  };
+}
+
+function addCharmToStash(saveState, newCharm) {
+  if (!saveState || !newCharm) {
+    return { added: false, overflowConverted: null, goldGain: 0, notice: '' };
+  }
+  if (!saveState.charms || typeof saveState.charms !== 'object') {
+    saveState.charms = { smallEquipped: [], largeEquipped: [], stash: [] };
+  }
+  if (!Array.isArray(saveState.charms.stash)) {
+    saveState.charms.stash = [];
+  }
+  const stash = saveState.charms.stash;
+  if (stash.length < MAX_CHARM_STASH) {
+    stash.unshift(newCharm);
+    return { added: true, overflowConverted: null, goldGain: 0, notice: '' };
+  }
+
+  const { victimIdx, minVal } = findLowestOldestIndex(stash, getCharmQualityScore);
+  if (getCharmQualityScore(newCharm) < minVal) {
+    const goldGain = getCharmConvertGold(newCharm);
+    saveState.gold = (Number(saveState.gold) || 0) + goldGain;
+    return {
+      added: false,
+      overflowConverted: newCharm,
+      goldGain,
+      notice: `灵符备用袋已满，低品【${newCharm.name}】已自动折算猎金+${goldGain}`
+    };
+  }
+
+  const evicted = stash.splice(victimIdx, 1)[0];
+  const goldGain = getCharmConvertGold(evicted);
+  saveState.gold = (Number(saveState.gold) || 0) + goldGain;
+  stash.unshift(newCharm);
+  return {
+    added: true,
+    overflowConverted: evicted,
+    goldGain,
+    notice: `灵符备用袋已满，旧藏【${evicted.name}】已自动折算猎金+${goldGain}`
+  };
+}
+
+function enforceInventoryCaps(saveState) {
+  if (!saveState || typeof saveState !== 'object') {
+    return { convertedCount: 0, totalGoldGain: 0, notice: '' };
+  }
+  let convertedCount = 0;
+  let totalGoldGain = 0;
+  if (Array.isArray(saveState.bagEquipment)) {
+    while (saveState.bagEquipment.length > MAX_BAG_EQUIPMENT) {
+      const { victimIdx } = findLowestOldestIndex(saveState.bagEquipment, getEquipmentRank);
+      const evicted = saveState.bagEquipment.splice(victimIdx, 1)[0];
+      const conv = getEquipmentConvertValue(evicted);
+      saveState.gold = (Number(saveState.gold) || 0) + conv.gold;
+      saveState.essence = (Number(saveState.essence) || 0) + conv.essence;
+      convertedCount += 1;
+      totalGoldGain += conv.gold;
+    }
+  }
+  if (saveState.charms && Array.isArray(saveState.charms.stash)) {
+    const stash = saveState.charms.stash;
+    while (stash.length > MAX_CHARM_STASH) {
+      const { victimIdx } = findLowestOldestIndex(stash, getCharmQualityScore);
+      const evicted = stash.splice(victimIdx, 1)[0];
+      const goldGain = getCharmConvertGold(evicted);
+      saveState.gold = (Number(saveState.gold) || 0) + goldGain;
+      convertedCount += 1;
+      totalGoldGain += goldGain;
+    }
+  }
+  const notice = convertedCount > 0
+    ? `行囊超出容量上限，已自动折算 ${convertedCount} 件旧藏低品物，得猎金+${totalGoldGain}`
+    : '';
+  return { convertedCount, totalGoldGain, notice };
+}
 
 function createDefaultSave() {
   const nowMs = Date.now();
@@ -33,6 +218,7 @@ function createDefaultSave() {
     onboardingSeen: false,
     gold: 85,
     arrows: 38,
+    inFlightArrows: 0,
     essence: 2,
     qiCap: 100,
     equipped: {
@@ -123,16 +309,77 @@ function loadSave() {
     statsRecord: mergedStats,
     settings: Object.assign(def.settings, saved.settings || {})
   });
+  outSave.inFlightArrows = Math.max(0, Math.floor(Number(saved.inFlightArrows) || 0));
   StoryEngine.ensureBondSaveState(outSave);
+  const refundedArrows = refundInFlightArrows(outSave, { skipPersist: true });
+  const capSweep = enforceInventoryCaps(outSave);
+  if (refundedArrows > 0 || capSweep.convertedCount > 0) {
+    PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, outSave);
+  }
   return outSave;
 }
 
 function persistSave(saveState) {
+  const capSweep = enforceInventoryCaps(saveState);
   const success = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
   if (!success) {
-    console.error("Critical: Failed to persist save!");
+    console.error('Critical: Failed to persist save!');
+    showThrottledStorageToast('本地存储空间已满，存档写入失败，请清理闲置缓存');
+    return false;
   }
-  return success;
+  if (capSweep.convertedCount > 0 && PlatformAdapter.hasWx() && typeof wx.showToast === 'function') {
+    try {
+      wx.showToast({ title: capSweep.notice, icon: 'none', duration: 2200 });
+    } catch (err) {
+      // Ignore toast failure
+    }
+  }
+  return true;
+}
+
+function refundInFlightArrows(saveState, options) {
+  if (!saveState || typeof saveState !== 'object') return 0;
+  const pending = Math.max(0, Math.floor(Number(saveState.inFlightArrows) || 0));
+  if (pending <= 0) {
+    saveState.inFlightArrows = 0;
+    return 0;
+  }
+  saveState.arrows = Math.max(0, Math.floor(Number(saveState.arrows) || 0)) + pending;
+  saveState.inFlightArrows = 0;
+  if (!(options && options.skipPersist)) {
+    persistSave(saveState);
+  }
+  return pending;
+}
+
+function reserveHuntArrows(saveState, maxCount) {
+  if (!saveState || typeof saveState !== 'object') return 0;
+  refundInFlightArrows(saveState, { skipPersist: true });
+  const avail = Math.max(0, Math.floor(Number(saveState.arrows) || 0));
+  const cap = maxCount !== undefined ? Math.max(0, Math.floor(Number(maxCount) || 0)) : 36;
+  const locked = Math.min(avail, cap);
+  saveState.arrows = avail - locked;
+  saveState.inFlightArrows = locked;
+  persistSave(saveState);
+  return locked;
+}
+
+function consumeInFlightArrow(saveState) {
+  if (!saveState || typeof saveState !== 'object') return false;
+  const cur = Math.max(0, Math.floor(Number(saveState.inFlightArrows) || 0));
+  if (cur > 0) {
+    saveState.inFlightArrows = cur - 1;
+    return true;
+  }
+  saveState.inFlightArrows = 0;
+  return false;
+}
+
+function addInFlightArrows(saveState, count) {
+  if (!saveState || typeof saveState !== 'object') return 0;
+  const add = Math.max(0, Math.floor(Number(count) || 0));
+  saveState.inFlightArrows = Math.max(0, Math.floor(Number(saveState.inFlightArrows) || 0)) + add;
+  return saveState.inFlightArrows;
 }
 
 /**
@@ -208,6 +455,9 @@ function unequipSlot(saveState, slotName) {
   if (!EQUIPMENT_SLOTS.includes(slotName)) return false;
   const cur = saveState.equipped[slotName];
   if (!cur) return false;
+  if (Array.isArray(saveState.bagEquipment) && saveState.bagEquipment.length >= MAX_BAG_EQUIPMENT) {
+    return false;
+  }
   saveState.equipped[slotName] = null;
   saveState.bagEquipment.push(cur);
   // 若卸下主手单手轻弩，而副手还挂着第二把单手轻弩，则将副手轻弩自动移至主手
@@ -225,9 +475,18 @@ function unequipSlot(saveState, slotName) {
  * 1. 难度本身绝不白送 MF，全靠生效装备词缀 + 生效护身符 + 单局茶馆/奇遇临时 Buff
  * 2. 普通难度下，非白装（magic/rare/unique）全部标记封印不生效（仅给保底木弓攻击防止卡死，随机词缀与MF归零），护身符全部封印不生效，但原物完好保留
  */
-function applyNextRoundBuff(saveState, buffPayload) {
+function applyNextRoundBuff(saveState, buffPayload, options) {
   const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
-  const totalRounds = 1 + (bondTotals.teaBuffExtraRounds || 0);
+  const defaultRounds = 1 + (bondTotals.teaBuffExtraRounds || 0);
+  const prev = (saveState && saveState.nextRoundBuff) || {};
+  const hasActivePrev = Boolean(prev.teaName && (Number(prev.remainingRounds) || 0) > 0);
+  const finalRounds = (buffPayload && buffPayload.remainingRounds !== undefined)
+    ? Math.max(1, Number(buffPayload.remainingRounds) || defaultRounds)
+    : (hasActivePrev ? Math.max(defaultRounds, Number(prev.remainingRounds) || 0) : defaultRounds);
+  const finalExtraArrows = (buffPayload && buffPayload.extraArrows !== undefined)
+    ? (Number(buffPayload.extraArrows) || 0)
+    : (hasActivePrev ? (Number(prev.extraArrows) || 0) : 0);
+
   saveState.nextRoundBuff = Object.assign(
     {
       teaId: '',
@@ -241,9 +500,14 @@ function applyNextRoundBuff(saveState, buffPayload) {
       extraArrows: 0
     },
     buffPayload || {},
-    { remainingRounds: totalRounds }
+    {
+      extraArrows: finalExtraArrows,
+      remainingRounds: finalRounds
+    }
   );
-  persistSave(saveState);
+  if (!(options && options.skipPersist)) {
+    persistSave(saveState);
+  }
   return saveState.nextRoundBuff;
 }
 
@@ -382,6 +646,9 @@ function equipCharmFromStash(saveState, charmId) {
 }
 
 function unequipCharm(saveState, charmId) {
+  if (Array.isArray(saveState.charms.stash) && saveState.charms.stash.length >= MAX_CHARM_STASH) {
+    return false;
+  }
   let idx = saveState.charms.smallEquipped.findIndex((c) => c.charmId === charmId);
   if (idx !== -1) {
     const [removed] = saveState.charms.smallEquipped.splice(idx, 1);
@@ -717,13 +984,15 @@ function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
     stats: finalStats,
     forgedGrade: forgedTag
   };
-  saveState.bagEquipment.unshift(crafted);
+  const bagRes = addEquipmentToBag(saveState, crafted);
   persistSave(saveState);
+  const suffix = bagRes.notice ? `（${bagRes.notice}）` : '';
   return {
     ok: true,
     crafted,
     spentGold: effGoldCost,
-    message: `老胡重锤出炉：【${crafted.name}】已收入行囊！`
+    overflowNotice: bagRes.notice,
+    message: `老胡重锤出炉：【${crafted.name}】已收入行囊！${suffix}`
   };
 }
 
@@ -755,6 +1024,17 @@ function claimOfflineHerbGarden(saveState) {
 
 module.exports = {
   EQUIPMENT_SLOTS,
+  MAX_BAG_EQUIPMENT,
+  MAX_CHARM_STASH,
+  PERSIST_WARN_COOLDOWN_MS,
+  resetPersistWarnCooldown,
+  addEquipmentToBag,
+  addCharmToStash,
+  enforceInventoryCaps,
+  refundInFlightArrows,
+  reserveHuntArrows,
+  consumeInFlightArrow,
+  addInFlightArrows,
   createDefaultSave,
   loadSave,
   persistSave,

@@ -63,14 +63,16 @@ function createForgeGame(targetId, affixKey, mode) {
 
 function stepForgeGame(game, dtSec) {
   if (!game || !game.active || game.completed) return game;
-  const dt = Math.max(0.01, Math.min(0.12, Number(dtSec) || 0.05));
+  const dt = Math.max(0.001, Math.min(1.0, Number(dtSec) || 0.06));
   game.cursor += game.dir * game.speedPerSec * dt;
-  if (game.cursor >= 96) {
-    game.cursor = 96;
-    game.dir = -1;
-  } else if (game.cursor <= 4) {
-    game.cursor = 4;
-    game.dir = 1;
+  while (game.cursor > 96 || game.cursor < 4) {
+    if (game.cursor > 96) {
+      game.cursor = 96 - (game.cursor - 96);
+      game.dir = -1;
+    } else if (game.cursor < 4) {
+      game.cursor = 4 + (4 - game.cursor);
+      game.dir = 1;
+    }
   }
   return game;
 }
@@ -225,7 +227,9 @@ function createDissectGame(meatId) {
 
 function stepDissectGame(game, dtSec) {
   if (!game || !game.active || game.completed) return game;
-  game.timeLeft = Math.max(0, Math.round((game.timeLeft - (Number(dtSec) || 0.1)) * 10) / 10);
+  const dt = Math.max(0.001, Math.min(2.0, Number(dtSec) || 0.1));
+  const rawNext = (Number(game.timeLeft) || 0) - dt;
+  game.timeLeft = rawNext <= 0.0001 ? 0 : Math.round(rawNext * 1000) / 1000;
   if (game.timeLeft <= 0) {
     game.active = false;
     game.completed = true;
@@ -354,6 +358,8 @@ function createTeaBrewGame() {
     fireMode: 'wu',
     boilPct: 8,
     timeLeft: 10.0,
+    _rawBoilPct: 8,
+    _rawTimeLeft: 10.0,
     stageKey: initMeta.stageKey,
     stageTitle: initMeta.stageTitle,
     stageHint: initMeta.stageHint,
@@ -363,15 +369,23 @@ function createTeaBrewGame() {
 
 function stepTeaBrewGame(game, dtSec) {
   if (!game || !game.active || game.completed) return game;
-  const dt = Math.max(0.01, Math.min(0.2, Number(dtSec) || 0.1));
+  const dt = Math.max(0.001, Math.min(2.0, Number(dtSec) || 0.1));
   const rate = game.fireMode === 'wu' ? 16.5 : 8.5;
-  game.boilPct = Math.min(100, Math.round((game.boilPct + rate * dt) * 10) / 10);
-  game.timeLeft = Math.max(0, Math.round((game.timeLeft - dt) * 10) / 10);
+  const curBoil = (typeof game._rawBoilPct === 'number' && Math.abs(game._rawBoilPct - (Number(game.boilPct) || 0)) <= 0.15)
+    ? game._rawBoilPct
+    : (Number(game.boilPct) || 0);
+  const curTime = (typeof game._rawTimeLeft === 'number' && Math.abs(game._rawTimeLeft - (Number(game.timeLeft) || 0)) <= 0.15)
+    ? game._rawTimeLeft
+    : (Number(game.timeLeft) || 0);
+  game._rawBoilPct = Math.min(100, curBoil + rate * dt);
+  game._rawTimeLeft = Math.max(0, curTime - dt);
+  game.boilPct = Math.min(100, Math.round(game._rawBoilPct * 10) / 10);
+  game.timeLeft = Math.max(0, Math.round(game._rawTimeLeft * 10) / 10);
   const meta = describeTeaFoamStage(game.boilPct);
   game.stageKey = meta.stageKey;
   game.stageTitle = meta.stageTitle;
   game.stageHint = meta.stageHint;
-  if (game.boilPct >= 100 || game.timeLeft <= 0) {
+  if (game._rawBoilPct >= 100 || game._rawTimeLeft <= 0) {
     game.active = false;
     game.completed = true;
   }
@@ -390,6 +404,18 @@ function finalizeTeaBrew(saveState, game, skipped) {
     game.active = false;
     game.completed = true;
   }
+
+  // [#1] 严格按「校验 gold >= 16 -> 扣除 16 猎金 -> 发放茶韵 -> 单次 persistSave」原子顺序结算
+  if (!saveState || (Number(saveState.gold) || 0) < 16) {
+    return {
+      ok: false,
+      gradeLabel: '',
+      buff: null,
+      message: '猎金不足16，无法结算文武煎茶'
+    };
+  }
+
+  saveState.gold = (Number(saveState.gold) || 0) - 16;
 
   let buffPayload = null;
   let gradeLabel = '';
@@ -435,9 +461,11 @@ function finalizeTeaBrew(saveState, game, skipped) {
     };
   }
 
-  SaveContract.applyNextRoundBuff(saveState, buffPayload);
+  SaveContract.applyNextRoundBuff(saveState, buffPayload, { skipPersist: true });
+  SaveContract.persistSave(saveState);
   return {
     ok: true,
+    spentGold: 16,
     gradeLabel,
     buff: saveState.nextRoundBuff,
     message: `文武煎茶评定【${gradeLabel}】！获【${buffPayload.teaName}】（回气+${buffPayload.qiRegenBonus}/秒 · 羽箭+${buffPayload.extraArrows}）！`

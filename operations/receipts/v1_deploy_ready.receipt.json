@@ -8,8 +8,8 @@
   "save_contract_verified": true,
   "redlines_clean": true,
   "summary_metrics": {
-    "packagedKB": 638.41,
-    "packagedFileCount": 34,
+    "packagedKB": 571.37,
+    "packagedFileCount": 30,
     "totalSfxBytes": 151086,
     "unitTest": {
       "normalUniques": 0,
@@ -22,7 +22,7 @@
         "qty": 3,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-25T08:49:51+08:00"
+        "updatedAt": "2026-11-25T09:14:38+08:00"
       },
       "taotieStageVerified": 3,
       "riverBaitVerified": {
@@ -31,11 +31,16 @@
         "qty": 2,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-25T08:49:51+08:00"
+        "updatedAt": "2026-11-25T09:14:38+08:00"
       },
       "assetSlotCount": 32,
       "bondRosterVerified": true,
-      "campMinigamesVerified": true
+      "campMinigamesVerified": true,
+      "wenwuTeaAtomicVerified": true,
+      "inFlightArrowsEscrowVerified": true,
+      "encounterSuYueniangVerified": true,
+      "inventoryCapsAndPersistToastVerified": true,
+      "lifecycleAndRealTimersVerified": true
     }
   },
   "diagnostics": {
@@ -45,20 +50,20 @@
         "app.json": 16,
         "app.wxss": 25,
         "core/ReleaseConfig.js": 21,
-        "core/DataRegistry.js": 71,
+        "core/DataRegistry.js": 62,
         "core/PlatformAdapter.js": 206,
         "core/ObjectPool.js": 158,
         "core/Ballistics.js": 294,
         "core/BossAI.js": 592,
         "core/LootEngine.js": 363,
-        "core/SaveContract.js": 721,
+        "core/SaveContract.js": 981,
         "core/AudioManager.js": 179,
         "core/AdGuard.js": 108,
         "core/AssetManifest.js": 451,
         "core/StoryEngine.js": 343,
-        "core/CampMinigames.js": 579,
+        "core/CampMinigames.js": 605,
         "core/HuntingRenderer.js": 872,
-        "pages/index/index.js": 2002,
+        "pages/index/index.js": 2159,
         "pages/index/index.wxml": 910,
         "pages/index/index.wxss": 932,
         "pages/index/index.json": 5,
@@ -75,6 +80,10 @@
         "affixesCount": 7,
         "charactersCount": 10,
         "herbariumEntries": 8,
+        "dataBundleParity": {
+          "parityTablesVerified": 4,
+          "wxReadFileCount": 0
+        },
         "totalSfxBytes": 151086
       },
       "errors": []
@@ -83,9 +92,12 @@
       "violations": []
     },
     "package_budget": {
-      "packagedBytes": 653736,
-      "packagedKB": 638.41,
-      "packagedFileCount": 34,
+      "packagedBytes": 585079,
+      "packagedKB": 571.37,
+      "excludedDataJsonBytes": 85025,
+      "excludedDataJsonKB": 83.03,
+      "preSlimEstimatedKB": 654.4,
+      "packagedFileCount": 30,
       "errors": []
     },
     "save_contract": {
@@ -100,7 +112,7 @@
           "qty": 3,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-25T08:49:51+08:00"
+          "updatedAt": "2026-11-25T09:14:38+08:00"
         },
         "taotieStageVerified": 3,
         "riverBaitVerified": {
@@ -109,11 +121,16 @@
           "qty": 2,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-25T08:49:51+08:00"
+          "updatedAt": "2026-11-25T09:14:38+08:00"
         },
         "assetSlotCount": 32,
         "bondRosterVerified": true,
-        "campMinigamesVerified": true
+        "campMinigamesVerified": true,
+        "wenwuTeaAtomicVerified": true,
+        "inFlightArrowsEscrowVerified": true,
+        "encounterSuYueniangVerified": true,
+        "inventoryCapsAndPersistToastVerified": true,
+        "lifecycleAndRealTimersVerified": true
       }
     },
     "redlines": {
@@ -121,5 +138,5 @@
       "errors": []
     }
   },
-  "timestamp": "2026-11-25T08:49:51.318219+08:00"
+  "timestamp": "2026-11-25T09:14:39.027981+08:00"
 }

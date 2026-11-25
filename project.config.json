@@ -51,6 +51,10 @@
         "type": "glob"
       },
       {
+        "value": "data/*.json",
+        "type": "glob"
+      },
+      {
         "value": "audit_trail.log",
         "type": "file"
       },
