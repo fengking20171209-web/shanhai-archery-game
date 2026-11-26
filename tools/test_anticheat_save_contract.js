@@ -338,6 +338,7 @@ function runAllTests() {
   p4ReplaySave.tower = SaveContract.createDefaultTowerState(baseNow + 15000);
   p4ReplaySave.tower.dailyUsed = 1;
   SaveContract.persistSave(p4ReplaySave);
+  AdManager.registerIssuedAdProof({ rewarded: true, nonce: 'fixed_nonce_test_1', placementId: 'tower_early_slip_refund', mode: 'rewarded_video', elapsedMs: 5000 });
   const directFirst = SaveContract.applyTowerEarlySlipRefund(p4ReplaySave, 2, {
     nowMs: baseNow + 15100,
     goldToDeduct: 50,
@@ -376,7 +377,7 @@ function runAllTests() {
     adProof: { rewarded: true, nonce: 'bogus_mode_nonce_1', mode: 'bogus_bypass', isPreview: false, elapsedMs: 10 }
   });
   assert.strictEqual(bogusModeRes.ok, false, 'Bogus non-video mode in non-preview must reject');
-  assert.strictEqual(bogusModeRes.code, 'invalid_ad_mode');
+  assert.strictEqual(bogusModeRes.code, 'unverified_ad_proof');
 
   // 3e. P4 via 1004 share fallback must succeed atomically in 1 main + 1 shadow write with zero false rollback
   const store3e = {};
@@ -439,6 +440,7 @@ function runAllTests() {
   SaveContract.persistSave(p4FailSave);
   const sigBeforeFail = store3f[ReleaseConfig.SHADOW_SAVE_KEY].integritySig;
   failMainWrite = true;
+  AdManager.registerIssuedAdProof({ rewarded: true, nonce: 'persist_fail_nonce_1', placementId: 'tower_early_slip_refund', mode: 'rewarded_video', elapsedMs: 5100 });
   const persistFailRes = SaveContract.applyTowerEarlySlipRefund(p4FailSave, 2, {
     nowMs: baseNow + 17100,
     goldToDeduct: 80,

@@ -70,6 +70,38 @@ function normSigStr(val) {
   return String(val === undefined || val === null ? '' : val).replace(/[|:,;\n\r]/g, '_');
 }
 
+function canonicalizeEquipStats(stats) {
+  if (!stats || typeof stats !== 'object') return '';
+  const keys = Object.keys(stats).sort();
+  const parts = [];
+  for (let i = 0; i < keys.length; i += 1) {
+    const k = keys[i];
+    const v = stats[k];
+    if (typeof v === 'number' && Number.isFinite(v)) {
+      parts.push(`${normSigStr(k)}=${Math.round(v * 100)}`);
+    } else if (typeof v === 'boolean') {
+      parts.push(`${normSigStr(k)}=${v ? 1 : 0}`);
+    } else if (typeof v === 'string' && v.length > 0) {
+      parts.push(`${normSigStr(k)}=${normSigStr(v)}`);
+    }
+  }
+  return parts.join('&');
+}
+
+function canonicalizeEquipAffixes(affixes) {
+  if (!Array.isArray(affixes) || affixes.length === 0) return '';
+  const parts = [];
+  for (let i = 0; i < affixes.length; i += 1) {
+    const a = affixes[i];
+    if (!a || typeof a !== 'object') continue;
+    const rawVal = a.value !== undefined ? a.value : a.val;
+    const vNorm = typeof rawVal === 'number' && Number.isFinite(rawVal) ? Math.round(rawVal * 100) : normSigStr(rawVal);
+    parts.push(`${normSigStr(a.key || a.id || a.stat)}:${normSigStr(a.label || a.name)}:${vNorm}`);
+  }
+  parts.sort();
+  return parts.join('+');
+}
+
 function canonicalizePendingDrops(drops) {
   if (!Array.isArray(drops) || drops.length === 0) return '0';
   const rows = [];
@@ -79,8 +111,16 @@ function canonicalizePendingDrops(drops) {
     rows.push([
       normSigStr(it.instanceId),
       normSigStr(it.templateId || it.uniqueId),
+      normSigStr(it.uniqueId),
+      normSigStr(it.name),
       normSigStr(it.rarity),
-      normSigStr(it.slot)
+      normSigStr(it.slot),
+      normSigStr(it.subType),
+      normSigStr(it.legendaryEffectId),
+      normSigStr(it.legendaryEffectName),
+      normNonNegInt(it.itemLevel || it.level),
+      canonicalizeEquipStats(it.stats),
+      canonicalizeEquipAffixes(it.affixes)
     ].join('~'));
   }
   rows.sort();
@@ -1157,7 +1197,7 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
     return { ok: false, code: 'p4_daily_limit', message: '今日早夭折戟护符已使用，明日重置' };
   }
 
-  // L1 强制激励凭证校验（无跳过开关：必须携带有效 rewarded=true、一次性 nonce，且非预览态强制 >= 4500ms，仅合法 1004 分享兜底除外）
+  // L1 强制激励凭证核验：严格查验 AdManager 内部权威签发注册表，严禁信任调用方伪造 isPreview / mode / errCode
   const adProof = opts.adProof || null;
   if (!adProof || adProof.rewarded !== true) {
     return { ok: false, code: 'ad_not_rewarded', message: '未完成激励驿报观影，未触发折戟护符' };
@@ -1170,24 +1210,38 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
     return { ok: false, code: 'nonce_replayed', message: '该激励核验凭证已核销，禁止重复退票' };
   }
 
+  const AdManagerRef = require('./AdManager');
+  const issuedProof = AdManagerRef && typeof AdManagerRef.peekIssuedAdProof === 'function'
+    ? AdManagerRef.peekIssuedAdProof(nonce, 'tower_early_slip_refund')
+    : null;
+  if (!issuedProof) {
+    return { ok: false, code: 'unverified_ad_proof', message: '激励核验凭证未经权威通道签发，未触发折戟护符' };
+  }
+  if (issuedProof.consumed) {
+    return { ok: false, code: 'nonce_replayed', message: '该激励核验凭证已核销，禁止重复退票' };
+  }
+
   const isShareFallback1004 = Boolean(
-    adProof.mode === 'share_fallback_1004' &&
-    Number(adProof.errCode) === 1004
+    issuedProof.mode === 'share_fallback_1004' &&
+    Number(issuedProof.errCode) === 1004
   );
   const shareMax = Number(ReleaseConfig.SHARE_FALLBACK_DAILY_MAX) || 2;
-  const shareDateKey = String(adProof.shareFallbackDateKey || t.dateKey || getBeijingDateKeyFromMs(nowMs));
+  const shareDateKey = String(issuedProof.shareFallbackDateKey || t.dateKey || getBeijingDateKeyFromMs(nowMs));
   const currentShareUsed = t.shareFallbackDateKey === shareDateKey ? normNonNegInt(t.shareFallbackUsed) : 0;
-  const pendingShareDelta = isShareFallback1004 ? normNonNegInt(adProof.pendingShareFallbackDelta) : 0;
+  const pendingShareDelta = isShareFallback1004 ? normNonNegInt(issuedProof.pendingShareFallbackDelta) : 0;
 
   if (isShareFallback1004) {
-    if (pendingShareDelta > 0 && currentShareUsed + pendingShareDelta > shareMax) {
+    if (pendingShareDelta !== 1) {
+      return { ok: false, code: 'invalid_share_delta', message: '分享兜底事务增量异常，未触发折戟护符' };
+    }
+    if (currentShareUsed + pendingShareDelta > shareMax) {
       return { ok: false, code: 'share_fallback_exhausted', message: '今日无广告分享兜底次数已用尽' };
     }
-  } else if (adProof.isPreview !== true) {
-    if (adProof.mode !== 'rewarded_video') {
+  } else if (issuedProof.isPreview !== true) {
+    if (issuedProof.mode !== 'rewarded_video') {
       return { ok: false, code: 'invalid_ad_mode', message: '非法的激励核验通道，未触发折戟护符' };
     }
-    const elapsed = Number(adProof.elapsedMs);
+    const elapsed = Number(issuedProof.elapsedMs);
     if (!Number.isFinite(elapsed) || elapsed < 4500) {
       return { ok: false, code: 'too_fast_skip', message: '激励视频有效时长不足，未触发折戟护符' };
     }
@@ -1196,7 +1250,7 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   const goldDeduct = normNonNegInt(opts.goldToDeduct);
   const essenceDeduct = normNonNegInt(opts.essenceToDeduct);
 
-  // 落盘前快照：未发生回滚时取校验前落盘态，确保主档写入失败时主影完全零漂移
+  // 落盘前快照：未发生回滚时取校验前落盘态，确保主档或影档任一写入失败时双档完整回滚零漂移
   const prevTowerSnapshot = (check.rolledBack || !preVerifyTower)
     ? JSON.parse(JSON.stringify(t))
     : preVerifyTower;
@@ -1216,7 +1270,7 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   }
   t.dailyAdCounts.tower_early_slip_refund = p4DailyUsed + 1;
   t.p4DailyUsed = t.dailyAdCounts.tower_early_slip_refund;
-  if (isShareFallback1004 && pendingShareDelta > 0) {
+  if (isShareFallback1004) {
     t.shareFallbackDateKey = shareDateKey;
     t.shareFallbackUsed = currentShareUsed + pendingShareDelta;
   }
@@ -1224,9 +1278,13 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   saveState.essence = Math.max(0, normNonNegInt(saveState.essence) - essenceDeduct);
   t.activeRun = null;
 
-  // 单次落盘：先写主档再写影档并校验返回值，失败立即回滚内存态且不污染影档
-  const savedOk = persistSave(saveState);
-  if (!savedOk) {
+  // 单事务双档原子落盘：先写主档再写影档，任一失败均补偿回滚内存与磁盘主档，且绝不核销 nonce
+  enforceInventoryCaps(saveState);
+  prepareTowerSignature(saveState.tower);
+  const mainWriteOk = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
+  if (!mainWriteOk) {
+    console.error('Critical: Failed to persist save!');
+    showThrottledStorageToast('本地存储空间已满，存档写入失败，请清理闲置缓存');
     saveState.tower = prevTowerSnapshot;
     saveState.gold = prevGold;
     saveState.essence = prevEssence;
@@ -1236,6 +1294,21 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
       message: '本地存档写入失败，折戟护符未生效且未扣减资源'
     };
   }
+  const shadowWriteOk = writeTowerShadow(saveState.tower);
+  if (!shadowWriteOk) {
+    console.error('Critical: Failed to persist tower shadow!');
+    showThrottledStorageToast('本地存储空间已满，影档同步失败，请清理闲置缓存');
+    saveState.tower = prevTowerSnapshot;
+    saveState.gold = prevGold;
+    saveState.essence = prevEssence;
+    PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
+    return {
+      ok: false,
+      code: 'shadow_persist_failed',
+      message: '影档同步失败，已自动回滚折戟护符且未扣减资源'
+    };
+  }
+  AdManagerRef.consumeIssuedAdProof(nonce, 'tower_early_slip_refund');
   recordP4RefundNonce(nonce);
   return {
     ok: true,

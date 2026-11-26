@@ -54,7 +54,47 @@ let activeCleanupFn = null;
 let globalPreviewMode = false;
 let adNonceSeq = 0;
 const consumedAdNonces = new Set();
+const issuedAdProofs = new Map();
 let customSsvVerifier = null;
+
+function registerIssuedAdProof(payload) {
+  if (!payload || payload.rewarded !== true || !payload.nonce) return;
+  const key = String(payload.nonce);
+  if (issuedAdProofs.size >= MAX_TRACKED_NONCES) {
+    const oldest = issuedAdProofs.keys().next().value;
+    if (oldest !== undefined) issuedAdProofs.delete(oldest);
+  }
+  issuedAdProofs.set(key, {
+    nonce: key,
+    placementId: String(payload.placementId || ''),
+    mode: String(payload.mode || 'rewarded_video'),
+    errCode: payload.errCode !== undefined ? Number(payload.errCode) : undefined,
+    isPreview: Boolean(payload.isPreview),
+    elapsedMs: Math.max(0, Number(payload.elapsedMs) || 0),
+    shareFallbackDateKey: payload.shareFallbackDateKey ? String(payload.shareFallbackDateKey) : '',
+    pendingShareFallbackDelta: Math.max(0, Math.floor(Number(payload.pendingShareFallbackDelta) || 0)),
+    consumed: false
+  });
+}
+
+function peekIssuedAdProof(nonce, expectedPlacementId) {
+  const key = typeof nonce === 'string' ? nonce.trim() : '';
+  if (!key || !issuedAdProofs.has(key)) return null;
+  const rec = issuedAdProofs.get(key);
+  if (expectedPlacementId && rec.placementId !== expectedPlacementId) return null;
+  return Object.assign({}, rec);
+}
+
+function consumeIssuedAdProof(nonce, expectedPlacementId) {
+  const key = typeof nonce === 'string' ? nonce.trim() : '';
+  if (!key || !issuedAdProofs.has(key)) return false;
+  const rec = issuedAdProofs.get(key);
+  if (expectedPlacementId && rec.placementId !== expectedPlacementId) return false;
+  if (rec.consumed) return false;
+  rec.consumed = true;
+  recordConsumedNonce(key);
+  return true;
+}
 
 function getMonotonicNowMs() {
   if (typeof performance !== 'undefined' && performance && typeof performance.now === 'function') {
@@ -267,7 +307,7 @@ function showRewardedPlacement(placementId, options, onResult) {
       elapsedMs: minWatchMs,
       saveState: opts.saveState
     });
-    callback({
+    const auditPayload = {
       rewarded: true,
       placementId: placementId || '',
       mode: 'audit_safe_assist',
@@ -277,7 +317,9 @@ function showRewardedPlacement(placementId, options, onResult) {
       elapsedMs: minWatchMs,
       ssvPayload,
       message: `${reasonLabel}已送达，补给立刻生效！`
-    });
+    };
+    registerIssuedAdProof(auditPayload);
+    callback(auditPayload);
     return true;
   }
 
@@ -319,6 +361,9 @@ function showRewardedPlacement(placementId, options, onResult) {
     if (settled) return;
     settled = true;
     cleanup();
+    if (payload && payload.rewarded === true && payload.nonce) {
+      registerIssuedAdProof(payload);
+    }
     callback(payload);
   };
 
@@ -652,6 +697,7 @@ function resetInstanceForTest() {
   globalPreviewMode = false;
   customSsvVerifier = null;
   consumedAdNonces.clear();
+  issuedAdProofs.clear();
 }
 
 module.exports = {
@@ -662,6 +708,9 @@ module.exports = {
   TOWER_AD_PLACEMENTS,
   getMonotonicNowMs,
   verifyAndConsumeAdProof,
+  peekIssuedAdProof,
+  consumeIssuedAdProof,
+  registerIssuedAdProof,
   buildSsvPayload,
   setSsvVerifier,
   setPreviewMode,
