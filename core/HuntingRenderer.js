@@ -12,7 +12,8 @@ const _parallaxCompositeCache = {
   h: 0,
   themeId: '',
   bucketShift: 9999,
-  layersReadyMask: 0
+  layersReadyMask: 0,
+  failedSizeKey: ''
 };
 
 function clamp(v, lo, hi) {
@@ -79,15 +80,24 @@ function renderSceneBackground(ctx, actCfg, envState, w, h, canvasNode, aimState
     const cw = Math.max(64, Math.round(w));
     const ch = Math.max(64, Math.round(h));
     let comp = _parallaxCompositeCache;
-    if (!comp.canvas || comp.w !== cw || comp.h !== ch) {
+    const sizeKey = `${cw}x${ch}`;
+    if ((!comp.canvas || comp.w !== cw || comp.h !== ch) && comp.failedSizeKey !== sizeKey) {
       const oc = PlatformAdapter.createOffscreenCanvas(cw, ch);
-      if (oc && typeof oc.getContext === 'function') {
+      const octx = oc && typeof oc.getContext === 'function' ? oc.getContext('2d') : null;
+      if (oc && octx) {
         comp.canvas = oc;
-        comp.ctx = oc.getContext('2d');
+        comp.ctx = octx;
         comp.w = cw;
         comp.h = ch;
         comp.themeId = '';
         comp.bucketShift = 9999;
+        comp.failedSizeKey = '';
+      } else {
+        comp.canvas = null;
+        comp.ctx = null;
+        comp.w = cw;
+        comp.h = ch;
+        comp.failedSizeKey = sizeKey;
       }
     }
 

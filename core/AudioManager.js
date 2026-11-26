@@ -282,7 +282,7 @@ const AudioManager = {
     const restore = () => {
       if (!this._muted && this._currentBgmKey && !this._bgmStopped) {
         this._resumeActiveBgmSlot();
-        if (this._crossfadeState || this._duckState.active) {
+        if (this._crossfadeState || this._duckState.active || this._stingerDucking) {
           this._ensureMixLoop();
         }
       }
@@ -439,7 +439,7 @@ const AudioManager = {
   },
 
   _stopMixLoopIfIdle() {
-    if (!this._crossfadeState && !this._duckState.active) {
+    if (!this._crossfadeState && !this._duckState.active && !this._stingerDucking) {
       if (this._mixTimer) {
         clearInterval(this._mixTimer);
         this._mixTimer = null;
@@ -679,6 +679,7 @@ const AudioManager = {
   stopStinger() {
     this._stingerPlaying = false;
     this._stingerDucking = false;
+    this._stingerStartedAtMs = 0;
     if (this._stingerCtx) {
       try {
         this._stingerCtx.stop();
