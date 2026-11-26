@@ -360,6 +360,106 @@ function runAllTests() {
   assert.strictEqual(directReplay.ok, false, 'Replayed nonce must be rejected');
   assert.strictEqual(directReplay.code, 'nonce_replayed');
   assert.strictEqual(p4ReplaySave.gold, 150, 'Gold must not be deducted again on replayed nonce');
+
+  // 3d. Direct call without adProof or with bogus non-video mode must be unconditionally rejected
+  const noProofRes = SaveContract.applyTowerEarlySlipRefund(p4ReplaySave, 2, {
+    nowMs: baseNow + 15300,
+    goldToDeduct: 50,
+    essenceToDeduct: 0
+  });
+  assert.strictEqual(noProofRes.ok, false, 'Direct call without adProof must reject');
+  assert.strictEqual(noProofRes.code, 'ad_not_rewarded');
+  const bogusModeRes = SaveContract.applyTowerEarlySlipRefund(p4ReplaySave, 2, {
+    nowMs: baseNow + 15350,
+    goldToDeduct: 50,
+    essenceToDeduct: 0,
+    adProof: { rewarded: true, nonce: 'bogus_mode_nonce_1', mode: 'bogus_bypass', isPreview: false, elapsedMs: 10 }
+  });
+  assert.strictEqual(bogusModeRes.ok, false, 'Bogus non-video mode in non-preview must reject');
+  assert.strictEqual(bogusModeRes.code, 'invalid_ad_mode');
+
+  // 3e. P4 via 1004 share fallback must succeed atomically in 1 main + 1 shadow write with zero false rollback
+  const store3e = {};
+  const writes3e = { main: 0, shadow: 0 };
+  let errCb3e = null;
+  let share3e = 0;
+  global.wx = makeMockWx(store3e, {
+    onWrite(k) {
+      if (k === ReleaseConfig.LOCAL_SAVE_KEY) writes3e.main += 1;
+      if (k === ReleaseConfig.SHADOW_SAVE_KEY) writes3e.shadow += 1;
+    },
+    onBindError(cb) { errCb3e = cb; },
+    onShare() { share3e += 1; }
+  });
+  AdManager.resetInstanceForTest();
+  const p4ShareSave = SaveContract.createDefaultSave();
+  p4ShareSave.gold = 300;
+  p4ShareSave.essence = 18;
+  p4ShareSave.tower = SaveContract.createDefaultTowerState(baseNow + 16000);
+  p4ShareSave.tower.dailyUsed = 1;
+  SaveContract.persistSave(p4ShareSave);
+  writes3e.main = 0;
+  writes3e.shadow = 0;
+  let p4ShareRes = null;
+  TowerController.claimP4EarlySlipRefund(
+    p4ShareSave,
+    { floorReached: 2, earlySlipRefundClaimed: false, canEarlySlipRefundP4: true, earlySlipGoldAdded: 70, earlySlipEssenceAdded: 5 },
+    { isPreviewMode: false, nowEpochMs: baseNow + 16000 },
+    (r) => { p4ShareRes = r; }
+  );
+  errCb3e({ errCode: 1004, errMsg: 'no ad 1004' });
+  assert.strictEqual(p4ShareRes && p4ShareRes.ok, true, 'P4 via 1004 share fallback must succeed cleanly');
+  assert.strictEqual(share3e, 1, '1004 share fallback must invoke shareAppMessage once');
+  assert.strictEqual(p4ShareSave.tower.shareFallbackUsed, 1, 'shareFallbackUsed must persist as 1');
+  assert.strictEqual(p4ShareSave.tower.dailyUsed, 0, 'dailyUsed refunded via 1004 fallback');
+  assert.strictEqual(p4ShareSave.tower.p4DailyUsed, 1, 'p4DailyUsed incremented via 1004 fallback');
+  assert.strictEqual(p4ShareSave.gold, 230, 'Gold deducted atomically via 1004 fallback');
+  assert.strictEqual(p4ShareSave.essence, 13, 'Essence deducted atomically via 1004 fallback');
+  assert.strictEqual(writes3e.main, 1, `P4 1004 fallback must perform strictly 1 main write, got ${writes3e.main}`);
+  assert.strictEqual(writes3e.shadow, 1, `P4 1004 fallback must perform strictly 1 shadow write, got ${writes3e.shadow}`);
+
+  // 3f. Persist failure during P4 must roll back memory state & keep shadow consistent without consuming nonce
+  const store3f = {};
+  let failMainWrite = false;
+  global.wx = {
+    __isPreviewShim: true,
+    getStorageSync(k) { return Object.prototype.hasOwnProperty.call(store3f, k) ? JSON.parse(JSON.stringify(store3f[k])) : ''; },
+    setStorageSync(k, v) {
+      if (failMainWrite && k === ReleaseConfig.LOCAL_SAVE_KEY) {
+        throw new Error('ENOSPC: storage full');
+      }
+      store3f[k] = JSON.parse(JSON.stringify(v));
+    }
+  };
+  const p4FailSave = SaveContract.createDefaultSave();
+  p4FailSave.gold = 400;
+  p4FailSave.essence = 25;
+  p4FailSave.tower = SaveContract.createDefaultTowerState(baseNow + 17000);
+  p4FailSave.tower.dailyUsed = 1;
+  SaveContract.persistSave(p4FailSave);
+  const sigBeforeFail = store3f[ReleaseConfig.SHADOW_SAVE_KEY].integritySig;
+  failMainWrite = true;
+  const persistFailRes = SaveContract.applyTowerEarlySlipRefund(p4FailSave, 2, {
+    nowMs: baseNow + 17100,
+    goldToDeduct: 80,
+    essenceToDeduct: 6,
+    adProof: { rewarded: true, nonce: 'persist_fail_nonce_1', mode: 'rewarded_video', isPreview: false, elapsedMs: 5100 }
+  });
+  assert.strictEqual(persistFailRes.ok, false, 'Storage write failure must return ok: false');
+  assert.strictEqual(persistFailRes.code, 'persist_failed');
+  assert.strictEqual(p4FailSave.gold, 400, 'Gold must roll back on storage failure');
+  assert.strictEqual(p4FailSave.essence, 25, 'Essence must roll back on storage failure');
+  assert.strictEqual(p4FailSave.tower.dailyUsed, 1, 'dailyUsed must roll back on storage failure');
+  assert.strictEqual(p4FailSave.tower.p4DailyUsed, 0, 'p4DailyUsed must roll back on storage failure');
+  assert.strictEqual(store3f[ReleaseConfig.SHADOW_SAVE_KEY].integritySig, sigBeforeFail, 'Shadow must remain unchanged on main write failure');
+  failMainWrite = false;
+  const retryAfterFailRes = SaveContract.applyTowerEarlySlipRefund(p4FailSave, 2, {
+    nowMs: baseNow + 17200,
+    goldToDeduct: 80,
+    essenceToDeduct: 6,
+    adProof: { rewarded: true, nonce: 'persist_fail_nonce_1', mode: 'rewarded_video', isPreview: false, elapsedMs: 5100 }
+  });
+  assert.strictEqual(retryAfterFailRes.ok, true, 'Unconsumed nonce must succeed once storage recovers');
   console.log('TEST_3_5C3_P4_SINGLE_ATOMIC_PERSIST_AND_NONCE: PASS');
 
   // =========================================================================

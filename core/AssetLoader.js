@@ -309,11 +309,21 @@ function getVignetteOverlay(width, height, edgeAlpha) {
     return hit;
   }
 
+  const cacheVignette = (val) => {
+    while (vignetteCache.size >= VIGNETTE_CACHE_MAX) {
+      const oldestKey = vignetteCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      vignetteCache.delete(oldestKey);
+    }
+    vignetteCache.set(key, val);
+    return val;
+  };
+
   const oc = PlatformAdapter.createOffscreenCanvas(w, h);
-  if (!oc || typeof oc.getContext !== 'function') return null;
+  if (!oc || typeof oc.getContext !== 'function') return cacheVignette(null);
   try {
     const octx = oc.getContext('2d');
-    if (!octx) return null;
+    if (!octx) return cacheVignette(null);
     const cx = w * 0.5;
     const cy = h * 0.46;
     const innerR = Math.min(w, h) * 0.28;
@@ -324,15 +334,9 @@ function getVignetteOverlay(width, height, edgeAlpha) {
     grad.addColorStop(1, `rgba(4, 5, 8, ${alpha.toFixed(3)})`);
     octx.fillStyle = grad;
     octx.fillRect(0, 0, w, h);
-    while (vignetteCache.size >= VIGNETTE_CACHE_MAX) {
-      const oldestKey = vignetteCache.keys().next().value;
-      if (oldestKey === undefined) break;
-      vignetteCache.delete(oldestKey);
-    }
-    vignetteCache.set(key, oc);
-    return oc;
+    return cacheVignette(oc);
   } catch (err) {
-    return null;
+    return cacheVignette(null);
   }
 }
 

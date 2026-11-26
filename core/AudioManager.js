@@ -10,6 +10,7 @@ const DUCK_HOLD_MS = 250;
 const DUCK_RECOVERY_MS = 600;
 const DUCK_RATIO_L1 = 0.60;
 const DUCK_RATIO_L3 = 0.72;
+const STINGER_MAX_DUCK_MS = 6000;
 
 const BUS_VOLUMES = Object.freeze({
   L1: 0.95,
@@ -296,6 +297,9 @@ const AudioManager = {
     try {
       if (typeof wx.onHide === 'function') {
         wx.onHide(() => {
+          this._stingerPlaying = false;
+          this._stingerDucking = false;
+          this._stingerStartedAtMs = 0;
           if (this._mixTimer) {
             clearInterval(this._mixTimer);
             this._mixTimer = null;
@@ -308,6 +312,9 @@ const AudioManager = {
     try {
       if (typeof wx.onAudioInterruptionBegin === 'function') {
         wx.onAudioInterruptionBegin(() => {
+          this._stingerPlaying = false;
+          this._stingerDucking = false;
+          this._stingerStartedAtMs = 0;
           if (this._mixTimer) {
             clearInterval(this._mixTimer);
             this._mixTimer = null;
@@ -481,7 +488,13 @@ const AudioManager = {
       ds.factor = round3(factor);
     }
     if (this._stingerDucking) {
-      factor = Math.min(factor, DUCK_RATIO_L3);
+      if (this._stingerStartedAtMs && (nowMs - this._stingerStartedAtMs) >= STINGER_MAX_DUCK_MS) {
+        this._stingerPlaying = false;
+        this._stingerDucking = false;
+        this._stingerStartedAtMs = 0;
+      } else {
+        factor = Math.min(factor, DUCK_RATIO_L3);
+      }
     }
     return factor;
   },
@@ -649,12 +662,15 @@ const AudioManager = {
       this._stingerCtx.play();
       this._stingerPlaying = true;
       this._stingerDucking = true;
+      this._stingerStartedAtMs = Date.now();
       this._applySlotEffectiveVolumes();
+      this._ensureMixLoop();
       this._recordInstancePeak();
       return true;
     } catch (err) {
       this._stingerPlaying = false;
       this._stingerDucking = false;
+      this._stingerStartedAtMs = 0;
       this._applySlotEffectiveVolumes();
       return false;
     }
@@ -792,6 +808,12 @@ const AudioManager = {
     const targetSrc = this._resolveEffectiveBgmSrc(cfg, cdnUrl);
     const targetBaseVol = cfg.volume;
 
+    const prevSceneTrack = this._currentSceneTrack;
+    const prevBgmKey = this._currentBgmKey;
+    const prevBgmSrc = this._currentBgmSrc;
+    const prevTargetBaseVol = this._bgmTargetBaseVolume;
+    const prevBgmVol = this._bgmVolume;
+
     this._currentSceneTrack = key;
     this._currentBgmKey = key;
     this._currentBgmSrc = targetSrc;
@@ -900,6 +922,11 @@ const AudioManager = {
       nextSlot.gain = 0;
       this._activeBgmSlotIndex = curIdx;
       this._activeBgmSrc = curSlot.src || '';
+      this._currentSceneTrack = prevSceneTrack;
+      this._currentBgmKey = prevBgmKey;
+      this._currentBgmSrc = prevBgmSrc;
+      this._bgmTargetBaseVolume = prevTargetBaseVol;
+      this._bgmVolume = prevBgmVol;
       this._crossfadeState = null;
       this._applySlotEffectiveVolumes();
       return false;

@@ -404,11 +404,9 @@ function showRewardedPlacement(placementId, options, onResult) {
     const t = opts.saveState && opts.saveState.tower;
     const todayKey = getTodayBeijingKey(opts.nowEpochMs);
     if (t) {
-      if (t.shareFallbackDateKey !== todayKey) {
-        t.shareFallbackDateKey = todayKey;
-        t.shareFallbackUsed = 0;
-      }
-      const used = Math.max(0, Math.floor(Number(t.shareFallbackUsed) || 0));
+      const used = t.shareFallbackDateKey === todayKey
+        ? Math.max(0, Math.floor(Number(t.shareFallbackUsed) || 0))
+        : 0;
       if (used >= SHARE_FALLBACK_DAILY_MAX) {
         finish({
           rewarded: false,
@@ -449,9 +447,10 @@ function showRewardedPlacement(placementId, options, onResult) {
         });
         return true;
       }
-      t.shareFallbackDateKey = todayKey;
-      t.shareFallbackUsed = used + 1;
+      const nextUsed = used + 1;
       if (!opts.deferSharePersist) {
+        t.shareFallbackDateKey = todayKey;
+        t.shareFallbackUsed = nextUsed;
         try {
           const SaveContractRef = require('./SaveContract');
           if (SaveContractRef && typeof SaveContractRef.persistSave === 'function') {
@@ -468,9 +467,11 @@ function showRewardedPlacement(placementId, options, onResult) {
         reason: 'share_fallback_1004',
         errCode: 1004,
         elapsedMs: Math.max(0, nowFn() - startedAtMs),
-        shareFallbackUsed: t.shareFallbackUsed,
-        shareFallbackRemaining: Math.max(0, SHARE_FALLBACK_DAILY_MAX - t.shareFallbackUsed),
-        message: `驿报暂缺，已通过同门分享兜底送达${reasonLabel}（今日分享兜底 ${t.shareFallbackUsed}/${SHARE_FALLBACK_DAILY_MAX}）`
+        shareFallbackDateKey: todayKey,
+        pendingShareFallbackDelta: opts.deferSharePersist ? 1 : 0,
+        shareFallbackUsed: nextUsed,
+        shareFallbackRemaining: Math.max(0, SHARE_FALLBACK_DAILY_MAX - nextUsed),
+        message: `驿报暂缺，已通过同门分享兜底送达${reasonLabel}（今日分享兜底 ${nextUsed}/${SHARE_FALLBACK_DAILY_MAX}）`
       });
       return true;
     }

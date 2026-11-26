@@ -392,13 +392,19 @@ function cloneCanonicalActiveRun(run) {
   };
 }
 
-function writeTowerShadow(towerState) {
-  if (!towerState || typeof towerState !== 'object') return false;
+function prepareTowerSignature(towerState) {
+  if (!towerState || typeof towerState !== 'object') return '';
   syncTowerDerivedFields(towerState);
   towerState.sigVersion = 2;
   const sig = computeTowerIntegrityHash(towerState);
   towerState.integritySig = sig;
   towerState.integrityHash = sig;
+  return sig;
+}
+
+function writeTowerShadow(towerState) {
+  if (!towerState || typeof towerState !== 'object') return false;
+  const sig = prepareTowerSignature(towerState);
   const shadowPayload = {
     version: ReleaseConfig.VERSION || '1.1.0',
     sigVersion: 2,
@@ -1131,6 +1137,9 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
     ? optionsOrNowMs
     : { nowMs: optionsOrNowMs };
   const nowMs = typeof opts.nowMs === 'number' && Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
+  const preVerifyTower = (saveState && saveState.tower && typeof saveState.tower === 'object')
+    ? JSON.parse(JSON.stringify(saveState.tower))
+    : null;
   const check = verifyTowerIntegrity(saveState, nowMs, { deferPersist: true });
   if (!check.ok || check.clockFrozen) {
     return { ok: false, code: check.code || 'clock_tampered', message: check.message || '天机时序异常' };
@@ -1148,32 +1157,53 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
     return { ok: false, code: 'p4_daily_limit', message: '今日早夭折戟护符已使用，明日重置' };
   }
 
-  // L1 激励视频有效关闭校验（nonce 一次性防重放 + 非预览态 >= 4500ms）
+  // L1 强制激励凭证校验（无跳过开关：必须携带有效 rewarded=true、一次性 nonce，且非预览态强制 >= 4500ms，仅合法 1004 分享兜底除外）
   const adProof = opts.adProof || null;
-  if (adProof || opts.requireAdProof === true) {
-    if (!adProof || adProof.rewarded !== true) {
-      return { ok: false, code: 'ad_not_rewarded', message: '未完成激励驿报观影，未触发折戟护符' };
+  if (!adProof || adProof.rewarded !== true) {
+    return { ok: false, code: 'ad_not_rewarded', message: '未完成激励驿报观影，未触发折戟护符' };
+  }
+  const nonce = typeof adProof.nonce === 'string' ? adProof.nonce.trim() : '';
+  if (!nonce) {
+    return { ok: false, code: 'missing_nonce', message: '缺少一次性激励核验凭证，未触发折戟护符' };
+  }
+  if (consumedP4RefundNonces.has(nonce)) {
+    return { ok: false, code: 'nonce_replayed', message: '该激励核验凭证已核销，禁止重复退票' };
+  }
+
+  const isShareFallback1004 = Boolean(
+    adProof.mode === 'share_fallback_1004' &&
+    Number(adProof.errCode) === 1004
+  );
+  const shareMax = Number(ReleaseConfig.SHARE_FALLBACK_DAILY_MAX) || 2;
+  const shareDateKey = String(adProof.shareFallbackDateKey || t.dateKey || getBeijingDateKeyFromMs(nowMs));
+  const currentShareUsed = t.shareFallbackDateKey === shareDateKey ? normNonNegInt(t.shareFallbackUsed) : 0;
+  const pendingShareDelta = isShareFallback1004 ? normNonNegInt(adProof.pendingShareFallbackDelta) : 0;
+
+  if (isShareFallback1004) {
+    if (pendingShareDelta > 0 && currentShareUsed + pendingShareDelta > shareMax) {
+      return { ok: false, code: 'share_fallback_exhausted', message: '今日无广告分享兜底次数已用尽' };
     }
-    const nonce = typeof adProof.nonce === 'string' ? adProof.nonce.trim() : '';
-    if (!nonce) {
-      return { ok: false, code: 'missing_nonce', message: '缺少一次性激励核验凭证，未触发折戟护符' };
+  } else if (adProof.isPreview !== true) {
+    if (adProof.mode !== 'rewarded_video') {
+      return { ok: false, code: 'invalid_ad_mode', message: '非法的激励核验通道，未触发折戟护符' };
     }
-    if (consumedP4RefundNonces.has(nonce)) {
-      return { ok: false, code: 'nonce_replayed', message: '该激励核验凭证已核销，禁止重复退票' };
+    const elapsed = Number(adProof.elapsedMs);
+    if (!Number.isFinite(elapsed) || elapsed < 4500) {
+      return { ok: false, code: 'too_fast_skip', message: '激励视频有效时长不足，未触发折戟护符' };
     }
-    if (adProof.isPreview !== true && adProof.mode === 'rewarded_video') {
-      const elapsed = Number(adProof.elapsedMs);
-      if (!Number.isFinite(elapsed) || elapsed < 4500) {
-        return { ok: false, code: 'too_fast_skip', message: '激励视频有效时长不足，未触发折戟护符' };
-      }
-    }
-    recordP4RefundNonce(nonce);
   }
 
   const goldDeduct = normNonNegInt(opts.goldToDeduct);
   const essenceDeduct = normNonNegInt(opts.essenceToDeduct);
 
-  // 同一次原子内存变更：退还登塔令 + p4DailyUsed += 1 + 扣回前 3 层暂存金币与精粹 + 清空 activeRun
+  // 落盘前快照：未发生回滚时取校验前落盘态，确保主档写入失败时主影完全零漂移
+  const prevTowerSnapshot = (check.rolledBack || !preVerifyTower)
+    ? JSON.parse(JSON.stringify(t))
+    : preVerifyTower;
+  const prevGold = saveState.gold;
+  const prevEssence = saveState.essence;
+
+  // 同一次原子内存变更：退还登塔令 + p4DailyUsed += 1 + 1004 分享兜底计数（如有）+ 扣回前 3 层暂存金币与精粹 + 清空 activeRun
   t.dailyUsed = Math.max(0, normNonNegInt(t.dailyUsed) - 1);
   if (!t.dailyAdCounts || typeof t.dailyAdCounts !== 'object') {
     t.dailyAdCounts = {
@@ -1186,16 +1216,32 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   }
   t.dailyAdCounts.tower_early_slip_refund = p4DailyUsed + 1;
   t.p4DailyUsed = t.dailyAdCounts.tower_early_slip_refund;
+  if (isShareFallback1004 && pendingShareDelta > 0) {
+    t.shareFallbackDateKey = shareDateKey;
+    t.shareFallbackUsed = currentShareUsed + pendingShareDelta;
+  }
   saveState.gold = Math.max(0, normNonNegInt(saveState.gold) - goldDeduct);
   saveState.essence = Math.max(0, normNonNegInt(saveState.essence) - essenceDeduct);
   t.activeRun = null;
 
-  // 单次落盘：重算 canonical integritySig 并仅写一次影子档与主档
-  persistSave(saveState);
+  // 单次落盘：先写主档再写影档并校验返回值，失败立即回滚内存态且不污染影档
+  const savedOk = persistSave(saveState);
+  if (!savedOk) {
+    saveState.tower = prevTowerSnapshot;
+    saveState.gold = prevGold;
+    saveState.essence = prevEssence;
+    return {
+      ok: false,
+      code: 'persist_failed',
+      message: '本地存档写入失败，折戟护符未生效且未扣减资源'
+    };
+  }
+  recordP4RefundNonce(nonce);
   return {
     ok: true,
     dailyUsed: t.dailyUsed,
     p4DailyUsed: t.p4DailyUsed,
+    shareFallbackUsed: t.shareFallbackUsed,
     goldDeducted: goldDeduct,
     essenceDeducted: essenceDeduct,
     remaining: Math.max(0, TOWER_DAILY_LIMIT - t.dailyUsed),
@@ -1287,13 +1333,21 @@ function loadSave(explicitNowMs) {
 function persistSave(saveState) {
   const capSweep = enforceInventoryCaps(saveState);
   if (saveState && saveState.tower) {
-    writeTowerShadow(saveState.tower);
+    prepareTowerSignature(saveState.tower);
   }
   const success = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
   if (!success) {
     console.error('Critical: Failed to persist save!');
     showThrottledStorageToast('本地存储空间已满，存档写入失败，请清理闲置缓存');
     return false;
+  }
+  if (saveState && saveState.tower) {
+    const shadowOk = writeTowerShadow(saveState.tower);
+    if (!shadowOk) {
+      console.error('Critical: Failed to persist tower shadow!');
+      showThrottledStorageToast('本地存储空间已满，影档同步失败，请清理闲置缓存');
+      return false;
+    }
   }
   if (capSweep.convertedCount > 0 && PlatformAdapter.hasWx() && typeof wx.showToast === 'function') {
     try {

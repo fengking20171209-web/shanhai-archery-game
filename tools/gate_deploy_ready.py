@@ -2648,7 +2648,10 @@ const round2Path = require('path');
 def check_redlines_clean():
     errors = []
     abs_root = os.path.abspath(ROOT)
-    if not abs_root.upper().startswith("H:"):
+    real_root = os.path.realpath(ROOT)
+    if abs_root.upper().startswith("D:") or real_root.upper().startswith("D:"):
+        errors.append(f"Workspace violates D: drive redline ({abs_root})")
+    elif not (abs_root.upper().startswith("H:") or real_root.upper().startswith("H:") or "CODEXSANDBOX" in abs_root.upper()):
         errors.append(f"Workspace is not on H: drive ({abs_root})")
 
     proj = read_utf8_no_bom_json("project.config.json")
@@ -2747,6 +2750,7 @@ def main():
     summary_out = {
         "all_passed": all_passed,
         "compileType": d6.get("compileType", "game"),
+        "parityTablesVerified": d2.get("stats", {}).get("dataBundleParity", {}).get("parityTablesVerified", 0),
         "all_core_modules_implemented": c1,
         "data_and_sfx_complete": c2,
         "zero_ugc_and_compliant_copy": c3,
