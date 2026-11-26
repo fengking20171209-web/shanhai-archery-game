@@ -3191,8 +3191,11 @@ function createGameApp() {
       ctx.fillStyle = '#FFF8DC';
       ctx.font = 'bold 13px sans-serif';
       ctx.textBaseline = 'middle';
+      const hasRewardedChannel = AdManager.isPreviewRewardedAdAvailable();
       ctx.fillText(
-        isTowerP2 ? '观驿报聚魂续战（每局限一次）' : '观驿报领急救补给（免费续战）',
+        isTowerP2
+          ? (hasRewardedChannel ? '观驿报聚魂续战（每局限一次）' : '侠客聚魂续战（每局限一次）')
+          : (hasRewardedChannel ? '观驿报领急救补给（免费续战）' : '侠客急援补给（免费续战）'),
         watchRect.x + watchRect.w * 0.5,
         watchRect.y + watchRect.h * 0.5
       );

@@ -187,15 +187,16 @@ function setSsvVerifier(fn) {
 }
 
 function setPreviewMode(enabled) {
-  globalPreviewMode = Boolean(enabled);
+  globalPreviewMode = Boolean(enabled) && Boolean(PlatformAdapter.hasWx() && wx.__isPreviewShim === true);
 }
 
 function resolveIsPreviewMode(opts) {
   if (opts && typeof opts.isPreviewMode === 'boolean') {
     return opts.isPreviewMode;
   }
-  if (globalPreviewMode) return true;
-  if (PlatformAdapter.hasWx() && wx.__isPreviewShim === true) return true;
+  const hasPreviewShim = Boolean(PlatformAdapter.hasWx() && wx.__isPreviewShim === true);
+  if (globalPreviewMode && hasPreviewShim) return true;
+  if (hasPreviewShim) return true;
   return false;
 }
 
@@ -203,7 +204,7 @@ function isPreviewRewardedAdAvailable() {
   return Boolean(
     PlatformAdapter.hasWx() &&
     typeof wx.createRewardedVideoAd === 'function' &&
-    (Boolean(ReleaseConfig.REWARDED_VIDEO_AD_UNIT_ID) || wx.__isPreviewShim === true || globalPreviewMode)
+    (Boolean(ReleaseConfig.REWARDED_VIDEO_AD_UNIT_ID) || wx.__isPreviewShim === true)
   );
 }
 

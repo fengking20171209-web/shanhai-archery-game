@@ -1965,7 +1965,11 @@ function createHuntController(deps) {
       st.aim.chargeRatio = 0;
 
       return AdManager.showBossSupplyAd(
-        { reasonLabel: fromDesperate ? '观驿报领急救补给' : '侠客急援·补给包' },
+        {
+          reasonLabel: fromDesperate
+            ? (AdManager.isPreviewRewardedAdAvailable() ? '观驿报领急救补给' : '侠客急援·急救补给')
+            : '侠客急援·补给包'
+        },
         (res) => {
           if (!this.combat || this.combat !== st) return;
           if (!res || res.rewarded !== true) {

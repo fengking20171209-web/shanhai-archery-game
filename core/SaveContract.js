@@ -1230,6 +1230,12 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   const currentShareUsed = t.shareFallbackDateKey === shareDateKey ? normNonNegInt(t.shareFallbackUsed) : 0;
   const pendingShareDelta = isShareFallback1004 ? normNonNegInt(issuedProof.pendingShareFallbackDelta) : 0;
 
+  const isAuditSafeAssist = Boolean(
+    issuedProof.mode === 'audit_safe_assist' &&
+    ReleaseConfig.AUDIT_SAFE_MODE === true &&
+    !ReleaseConfig.REWARDED_VIDEO_AD_UNIT_ID
+  );
+
   if (isShareFallback1004) {
     if (pendingShareDelta !== 1) {
       return { ok: false, code: 'invalid_share_delta', message: '分享兜底事务增量异常，未触发折戟护符' };
@@ -1237,6 +1243,8 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
     if (currentShareUsed + pendingShareDelta > shareMax) {
       return { ok: false, code: 'share_fallback_exhausted', message: '今日无广告分享兜底次数已用尽' };
     }
+  } else if (isAuditSafeAssist) {
+    // 提审纯净模式且未配置流量主广告位时，允许经由 AdManager 权威签发的一次性 audit_safe_assist 凭证生效
   } else if (issuedProof.isPreview !== true) {
     if (issuedProof.mode !== 'rewarded_video') {
       return { ok: false, code: 'invalid_ad_mode', message: '非法的激励核验通道，未触发折戟护符' };

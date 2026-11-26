@@ -47,6 +47,10 @@
         "type": "folder"
       },
       {
+        "value": ".agents/**",
+        "type": "glob"
+      },
+      {
         "value": "docs",
         "type": "folder"
       },

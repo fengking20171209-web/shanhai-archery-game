@@ -604,6 +604,49 @@ function runAllTests() {
   assert.strictEqual(matrixRows[0].sourceGame, 'shanhai_archery');
   console.log('TEST_5_V102_MIGRATION_AND_MATRIX_COMPAT: PASS');
 
+  // =========================================================================
+  // 6. Real-device no-ad-unit safety (globalPreviewMode cannot activate fake adUnitId; P4 audit_safe_assist succeeds atomically)
+  // =========================================================================
+  const store6 = {};
+  let realDeviceCreateAdCalls = 0;
+  global.wx = {
+    getStorageSync(k) { return Object.prototype.hasOwnProperty.call(store6, k) ? JSON.parse(JSON.stringify(store6[k])) : ''; },
+    setStorageSync(k, v) { store6[k] = JSON.parse(JSON.stringify(v)); },
+    removeStorageSync(k) { delete store6[k]; },
+    createRewardedVideoAd() {
+      realDeviceCreateAdCalls += 1;
+      throw new Error('Real device without adUnitId must never invoke createRewardedVideoAd with preview id');
+    }
+  };
+  AdManager.resetInstanceForTest();
+  AdManager.setPreviewMode(true);
+  assert.strictEqual(AdManager.isPreviewRewardedAdAvailable(), false, 'Real device without adUnitId must ignore setPreviewMode(true)');
+  const realSave = SaveContract.createDefaultSave();
+  realSave.gold = 220;
+  realSave.essence = 14;
+  realSave.tower = SaveContract.createDefaultTowerState(baseNow + 40000);
+  realSave.tower.dailyUsed = 1;
+  SaveContract.persistSave(realSave);
+  let realP4Res = null;
+  TowerController.claimP4EarlySlipRefund(
+    realSave,
+    { floorReached: 2, earlySlipRefundClaimed: false, canEarlySlipRefundP4: true, earlySlipGoldAdded: 40, earlySlipEssenceAdded: 4 },
+    { nowMs: baseNow + 40500 },
+    (r) => { realP4Res = r; }
+  );
+  assert.strictEqual(realDeviceCreateAdCalls, 0, 'Must never call wx.createRewardedVideoAd on real device without adUnitId');
+  assert.strictEqual(realP4Res && realP4Res.ok, true, 'Real-device P4 audit_safe_assist must succeed cleanly without silent error');
+  assert.strictEqual(realSave.tower.dailyUsed, 0);
+  assert.strictEqual(realSave.tower.p4DailyUsed, 1);
+  const forgedAuditRes = SaveContract.applyTowerEarlySlipRefund(realSave, 2, {
+    nowMs: baseNow + 40600,
+    goldToDeduct: 10,
+    essenceToDeduct: 0,
+    adProof: { rewarded: true, nonce: 'forged_audit_nonce_999', mode: 'audit_safe_assist', isPreview: false, elapsedMs: 0 }
+  });
+  assert.strictEqual(forgedAuditRes.ok, false, 'Forged audit_safe_assist proof not issued by AdManager must be rejected');
+  console.log('TEST_6_REAL_DEVICE_AD_FALLBACK_AND_P4_AUDIT_SAFE: PASS');
+
   AdManager.resetInstanceForTest();
   delete global.wx;
   console.log('ALL_ANTICHEAT_SAVE_CONTRACT_TESTS_PASS');
