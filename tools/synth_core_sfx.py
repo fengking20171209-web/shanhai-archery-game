@@ -164,6 +164,32 @@ def synth_sky_beam():
     return out
 
 
+def synth_quiver_pickup():
+    """拾取箭袋与破盾灵鸣：0.28s 清脆竹木箭矢入囊 + 双音灵玉叮咚"""
+    dur = 0.28
+    n = int(SAMPLE_RATE * dur)
+    rng = random.Random(707)
+    out = []
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        # 第一拍：清脆竹木入筒声
+        clack = (rng.random() * 2.0 - 1.0) * math.exp(-t * 58.0) * 0.26
+        tone1 = (
+            0.48 * math.sin(2.0 * math.pi * 659.25 * t)
+            + 0.24 * math.sin(2.0 * math.pi * 1318.5 * t)
+        ) * math.exp(-t * 14.0)
+        # 第二拍（0.075s 后）：清亮高音玉鸣
+        tone2 = 0.0
+        if t >= 0.075:
+            dt2 = t - 0.075
+            tone2 = (
+                0.52 * math.sin(2.0 * math.pi * 987.77 * dt2)
+                + 0.26 * math.sin(2.0 * math.pi * 1975.53 * dt2)
+            ) * math.exp(-dt2 * 13.0)
+        out.append(math.tanh((clack + tone1 + tone2) * 0.95) * 0.86)
+    return out
+
+
 def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     out_dir = os.path.join(root, "assets_main", "sfx")
@@ -174,6 +200,7 @@ def main():
         ("hit_crit.wav", synth_hit_crit),
         ("boss_roar.wav", synth_boss_roar),
         ("sky_beam.wav", synth_sky_beam),
+        ("quiver_pickup.wav", synth_quiver_pickup),
     ]
     total_bytes = 0
     for filename, fn in tasks:

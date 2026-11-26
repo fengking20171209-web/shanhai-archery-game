@@ -1,6 +1,43 @@
 const DataRegistry = require('./DataRegistry');
 const ReleaseConfig = require('./ReleaseConfig');
 
+const RARITY_META = Object.freeze({
+  common: { id: 'common', label: '凡品', color: '#E6E2D8', borderColor: '#E6E2D8', rank: 1 },
+  white: { id: 'common', label: '凡品', color: '#E6E2D8', borderColor: '#E6E2D8', rank: 1 },
+  magic: { id: 'magic', label: '灵品', color: '#59B2FF', borderColor: '#59B2FF', rank: 2 },
+  rare: { id: 'rare', label: '珍品', color: '#FFD84D', borderColor: '#FFD84D', rank: 3 },
+  legendary: { id: 'legendary', label: '古宝传奇', color: '#D49B38', borderColor: '#D49B38', rank: 4 },
+  unique: { id: 'legendary', label: '古宝传奇', color: '#D49B38', borderColor: '#D49B38', rank: 4 }
+});
+
+const BOSS_LEGENDARY_PITY_THRESHOLD = 5;
+
+function getRarityMeta(rarity) {
+  return RARITY_META[rarity] || RARITY_META.common;
+}
+
+function isLegendaryRarity(rarity) {
+  return rarity === 'legendary' || rarity === 'unique';
+}
+
+function isCommonRarity(rarity) {
+  return !rarity || rarity === 'common' || rarity === 'white';
+}
+
+function formatAffixText(af, val) {
+  if (!af) return '';
+  if (af.key === 'bossTimeSave') {
+    return `${af.label}${val}秒`;
+  }
+  if (af.isFloat) {
+    return `${af.label}+${Math.round(val * 100)}%`;
+  }
+  if (af.key === 'mf') {
+    return `${af.label}+${val}%`;
+  }
+  return `${af.label}+${val}`;
+}
+
 /**
  * 基础成色掉率表（0 MF 基准，严格对齐暗黑2寻宝模型定论）
  * 普通难度：100% 白装，0% 魔法/精品/暗金，0% 护身符与图纸
@@ -38,7 +75,12 @@ const DIFFICULTY_DROP_TABLE = {
 };
 
 let seqCounter = 1;
-function makeItemId(prefix) {
+function makeItemId(prefix, rngFn) {
+  if (typeof rngFn === 'function') {
+    const a = Math.floor(rngFn() * 0x100000000) >>> 0;
+    const b = Math.floor(rngFn() * 0x100000000) >>> 0;
+    return `${prefix}_${a.toString(36)}_${b.toString(36)}`;
+  }
   seqCounter += 1;
   return `${prefix}_${Date.now().toString(36)}_${seqCounter.toString(36)}`;
 }
@@ -107,25 +149,59 @@ function randRange(min, max, isFloat, rngFn) {
 }
 
 function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn) {
-  const rand = typeof rngFn === 'function' ? rngFn : Math.random;
+  const explicitRng = typeof rngFn === 'function' ? rngFn : null;
+  const rand = explicitRng || Math.random;
   const seed = DataRegistry.getEquipmentSeed();
 
-  if (rarity === 'unique') {
+  if (rarity === 'legendary' || rarity === 'unique') {
+    const legendaries = seed.legendaries || [];
     const uniques = seed.uniques || [];
     let chosen = null;
-    if (preferredUniqueId && rand() < 0.48) {
-      chosen = uniques.find((u) => u.uniqueId === preferredUniqueId) || null;
+
+    if (rarity === 'legendary' && legendaries.length > 0) {
+      if (preferredUniqueId) {
+        chosen = legendaries.find((u) => u.uniqueId === preferredUniqueId) || null;
+      }
+      if (!chosen) {
+        chosen = legendaries[Math.floor(rand() * legendaries.length)];
+      }
+    } else {
+      const combined = legendaries.concat(uniques);
+      if (preferredUniqueId && rand() < 0.48) {
+        chosen = combined.find((u) => u.uniqueId === preferredUniqueId) || null;
+      }
+      if (!chosen && uniques.length > 0) {
+        chosen = uniques[Math.floor(rand() * uniques.length)];
+      }
+      if (!chosen && legendaries.length > 0) {
+        chosen = legendaries[Math.floor(rand() * legendaries.length)];
+      }
     }
-    if (!chosen) {
-      chosen = uniques[Math.floor(rand() * uniques.length)];
-    }
+
+    const outRarity = rarity === 'legendary' ? 'legendary' : 'unique';
+    const effectAffix = chosen.legendaryEffectId
+      ? [{
+        key: chosen.legendaryEffectId,
+        label: chosen.legendaryEffectName || '古宝特效',
+        value: 1,
+        text: chosen.legendaryEffectDesc || ''
+      }]
+      : [];
+
     return {
-      instanceId: makeItemId('eq_u'),
+      instanceId: makeItemId(outRarity === 'legendary' ? 'eq_l' : 'eq_u', explicitRng),
       templateId: chosen.uniqueId,
       name: chosen.name,
       slot: chosen.slot,
       subType: chosen.subType,
-      rarity: 'unique',
+      slotLabel: chosen.slotLabel || '',
+      rarity: outRarity,
+      rarityTier: 'legendary',
+      qualityLabel: '古宝传奇',
+      legendaryEffectId: chosen.legendaryEffectId || '',
+      legendaryEffectName: chosen.legendaryEffectName || '',
+      legendaryEffectDesc: chosen.legendaryEffectDesc || '',
+      affixes: effectAffix,
       stats: Object.assign({}, chosen.stats),
       lore: chosen.lore || ''
     };
@@ -135,27 +211,48 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
   const base = bases[Math.floor(rand() * bases.length)];
   const stats = Object.assign({}, base.baseStats);
 
-  if (rarity === 'white') {
+  if (rarity === 'white' || rarity === 'common') {
     return {
-      instanceId: makeItemId('eq_w'),
+      instanceId: makeItemId('eq_w', explicitRng),
       templateId: base.baseId,
       name: base.name,
       slot: base.slot,
       subType: base.subType,
-      rarity: 'white',
+      rarity: rarity === 'common' ? 'common' : 'white',
+      rarityTier: 'common',
+      qualityLabel: '凡品',
+      affixes: [],
       stats
     };
   }
 
-  const affixPool = (seed.affixPool || []).slice();
-  const affixCount = rarity === 'rare' ? (rand() < 0.5 ? 3 : 4) : (rand() < 0.5 ? 1 : 2);
-  const picked = [];
-  while (picked.length < affixCount && affixPool.length > 0) {
-    const idx = Math.floor(rand() * affixPool.length);
-    picked.push(affixPool.splice(idx, 1)[0]);
+  // 蓝装/亮黄精英装按品阶抬升基础攻击属性
+  if (stats.atk) {
+    stats.atk = Math.round(stats.atk * (rarity === 'rare' ? 1.32 : 1.15));
   }
 
-  const diffScale = difficulty === 'hell' ? 1.0 : 0.82;
+  const baseAffixPool = (seed.affixPool || []).slice();
+  const rareAffixPool = (seed.rareAffixPool || []).slice();
+  const affixCount = rarity === 'rare' ? (rand() < 0.5 ? 3 : 4) : (rand() < 0.5 ? 1 : 2);
+  const picked = [];
+
+  if (rarity === 'rare' && rareAffixPool.length > 0) {
+    // 亮黄色精英装（珍品）必含 1~2 条首领增伤 / 弱点暴伤 / 箭矢回收复合词条
+    const rareTake = Math.min(rareAffixPool.length, rand() < 0.45 ? 2 : 1);
+    for (let r = 0; r < rareTake; r += 1) {
+      const rIdx = Math.floor(rand() * rareAffixPool.length);
+      picked.push(rareAffixPool.splice(rIdx, 1)[0]);
+    }
+  }
+
+  const remainingPool = rarity === 'rare' ? baseAffixPool.concat(rareAffixPool) : baseAffixPool;
+  while (picked.length < affixCount && remainingPool.length > 0) {
+    const idx = Math.floor(rand() * remainingPool.length);
+    picked.push(remainingPool.splice(idx, 1)[0]);
+  }
+
+  const diffScale = difficulty === 'hell' ? 1.0 : (difficulty === 'nightmare' ? 0.88 : 0.80);
+  const affixes = [];
   for (let i = 0; i < picked.length; i += 1) {
     const af = picked[i];
     const maxScaled = af.isFloat
@@ -163,6 +260,12 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       : Math.max(af.min, Math.round(af.max * diffScale));
     const rolled = randRange(af.min, maxScaled, af.isFloat, rand);
     stats[af.key] = Math.round(((stats[af.key] || 0) + rolled) * 100) / 100;
+    affixes.push({
+      key: af.key,
+      label: af.label,
+      value: rolled,
+      text: formatAffixText(af, rolled)
+    });
   }
 
   const firstAf = picked[0];
@@ -175,18 +278,22 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
   }
 
   return {
-    instanceId: makeItemId(rarity === 'rare' ? 'eq_r' : 'eq_m'),
+    instanceId: makeItemId(rarity === 'rare' ? 'eq_r' : 'eq_m', explicitRng),
     templateId: base.baseId,
     name: itemName,
     slot: base.slot,
     subType: base.subType,
     rarity,
+    rarityTier: rarity,
+    qualityLabel: rarity === 'rare' ? '珍品' : '灵品',
+    affixes,
     stats
   };
 }
 
 function rollCharmDrop(difficulty, rngFn) {
-  const rand = typeof rngFn === 'function' ? rngFn : Math.random;
+  const explicitRng = typeof rngFn === 'function' ? rngFn : null;
+  const rand = explicitRng || Math.random;
   const diffKey = DIFFICULTY_DROP_TABLE[difficulty] ? difficulty : 'normal';
   if (diffKey === 'normal') return null;
 
@@ -200,7 +307,7 @@ function rollCharmDrop(difficulty, rngFn) {
     const mfVal = randRange(range[0], range[1], false, rand);
     const atkVal = randRange(sc.subBonusAtkRange[0], sc.subBonusAtkRange[1], false, rand);
     return {
-      charmId: makeItemId('sc'),
+      charmId: makeItemId('sc', explicitRng),
       charmType: 'small_charm',
       name: isHell ? `太古小符 (寻宝率+${mfVal}%)` : `山海小符 (寻宝率+${mfVal}%)`,
       mf: mfVal,
@@ -215,7 +322,7 @@ function rollCharmDrop(difficulty, rngFn) {
     const mfVal = randRange(range[0], range[1], false, rand);
     const penVal = randRange(bc.subBonusArmorPenRange[0], bc.subBonusArmorPenRange[1], false, rand);
     return {
-      charmId: makeItemId('bc'),
+      charmId: makeItemId('bc', explicitRng),
       charmType: 'large_charm',
       name: isHell ? `天命大符 (寻宝率+${mfVal}%)` : `太古大符 (寻宝率+${mfVal}%)`,
       mf: mfVal,
@@ -255,6 +362,9 @@ function rollKillDrops(params) {
     difficulty,
     totalMF,
     unlockedBlueprints,
+    isAct1Stage3FirstClear,
+    enableBossLegendaryPity,
+    bossKillsSinceLegendary,
     rngFn
   } = params;
   const rand = typeof rngFn === 'function' ? rngFn : Math.random;
@@ -277,19 +387,45 @@ function rollKillDrops(params) {
   let equipment = null;
   let charm = null;
   let blueprint = null;
+  let guaranteedAct1Stage3Rare = false;
+  let pityLegendaryTriggered = false;
 
   if (isBoss || target.isElite) {
     const worldBossBonusMF = (difficulty !== 'normal' && isBoss && target && target.bonusBossMF)
       ? Number(target.bonusBossMF)
       : 0;
     const effectiveTotalMF = (Number(totalMF) || 0) + worldBossBonusMF;
-    const rarity = rollEquipmentRarity(difficulty, effectiveTotalMF, rand);
-    equipment = generateEquipmentByRarity(
-      rarity,
-      difficulty,
-      isBoss ? target.preferredUniqueId : null,
-      rand
-    );
+
+    if (isBoss && isAct1Stage3FirstClear) {
+      guaranteedAct1Stage3Rare = true;
+      equipment = generateEquipmentByRarity('rare', difficulty || 'normal', null, rand);
+    } else if (isBoss && enableBossLegendaryPity) {
+      const streak = Math.max(0, Math.floor(Number(bossKillsSinceLegendary) || 0));
+      if (streak >= BOSS_LEGENDARY_PITY_THRESHOLD - 1) {
+        pityLegendaryTriggered = true;
+        equipment = generateEquipmentByRarity('legendary', difficulty || 'hell', null, rand);
+      } else {
+        const eff = computeEffectiveMF(effectiveTotalMF);
+        const bossLegChance = Math.min(0.42, 0.12 * (1 + eff.uniqueMF / 100));
+        if (rand() < bossLegChance) {
+          equipment = generateEquipmentByRarity('legendary', difficulty || 'hell', null, rand);
+        } else if (rand() < 0.65) {
+          equipment = generateEquipmentByRarity('rare', difficulty || 'nightmare', null, rand);
+        } else {
+          const fallbackRarity = difficulty === 'normal' ? 'magic' : rollEquipmentRarity(difficulty, effectiveTotalMF, rand);
+          equipment = generateEquipmentByRarity(fallbackRarity, difficulty, target.preferredUniqueId, rand);
+        }
+      }
+    } else {
+      const rarity = rollEquipmentRarity(difficulty, effectiveTotalMF, rand);
+      equipment = generateEquipmentByRarity(
+        rarity,
+        difficulty,
+        isBoss ? target.preferredUniqueId : null,
+        rand
+      );
+    }
+
     charm = rollCharmDrop(difficulty, rand);
     if (!charm && worldBossBonusMF > 0 && difficulty !== 'normal') {
       charm = rollCharmDrop(difficulty, () => 0.01);
@@ -302,7 +438,9 @@ function rollKillDrops(params) {
     equipment,
     charm,
     blueprint,
-    spawnSkyBeam: Boolean(equipment && equipment.rarity === 'unique')
+    guaranteedAct1Stage3Rare,
+    pityLegendaryTriggered,
+    spawnSkyBeam: Boolean(equipment && isLegendaryRarity(equipment.rarity))
   };
 }
 
@@ -395,14 +533,208 @@ function tryCollectSkyBeamAt(activeBeams, tapX, tapY) {
   return null;
 }
 
+function createMulberry32Local(seed) {
+  let a = (Number(seed) >>> 0) || 1;
+  return function nextRand() {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/**
+ * 主线三幕【兽皮箭袋】掉落判定：
+ * 普通怪 22%、精英怪 60%、弱点必杀额外 +15%，残弹 < 6 支时普通怪基础率动态翻倍至 45%
+ */
+function rollMainlineLeatherQuiverDrop(monster, isWeakspotKill, arrowsLeft, rngFn) {
+  const rand = typeof rngFn === 'function' ? rngFn : Math.random;
+  const isElite = Boolean(monster && (monster.isElite || monster.isTreasure));
+  let prob = isElite ? 0.60 : 0.22;
+  if (!isElite && Number(arrowsLeft) < 6) {
+    prob = 0.45;
+  }
+  if (isWeakspotKill) {
+    prob += 0.15;
+  }
+  prob = Math.min(0.98, prob);
+  return {
+    dropped: rand() < prob,
+    probability: Math.round(prob * 1000) / 1000,
+    kind: 'leather',
+    name: '兽皮箭袋',
+    ironArrowsGain: 5,
+    armorPierceGain: 2
+  };
+}
+
+/**
+ * 通天塔【玄灵箭袋】掉落判定：
+ * 小怪 30%、车轮战护卫 75%、幽冥触须 45%、魔神幻身 100%
+ */
+function rollTowerSpiritQuiverDrop(sourceKind, rngFn) {
+  const rand = typeof rngFn === 'function' ? rngFn : Math.random;
+  const map = {
+    minion: 0.30,
+    gauntlet_guard: 0.75,
+    tentacle: 0.45,
+    clone: 1.0
+  };
+  const prob = map[sourceKind] !== undefined ? map[sourceKind] : 0.30;
+  return {
+    dropped: prob >= 1.0 ? true : (rand() < prob),
+    probability: prob,
+    kind: 'spirit',
+    name: '玄灵箭袋',
+    armorPierceGain: 6,
+    tripleVolleyDurationSec: 5.0
+  };
+}
+
+/**
+ * 构造确定性 4 词条珍品（供 P3 太虚双倍鉴定匣保底）
+ */
+function generateRareWithMinAffixes(minAffixes, difficulty, rngFn) {
+  const explicitRng = typeof rngFn === 'function' ? rngFn : null;
+  const rand = explicitRng || Math.random;
+  const seed = DataRegistry.getEquipmentSeed();
+  const bases = seed.whiteBases || [];
+  const base = bases[Math.floor(rand() * bases.length)];
+  const stats = Object.assign({}, base.baseStats);
+  const pool = (seed.affixPool || []).concat(seed.rareAffixPool || []).slice();
+  const targetCount = Math.max(3, Math.min(pool.length, Number(minAffixes) || 4));
+  const affixes = [];
+  for (let i = 0; i < targetCount && pool.length > 0; i += 1) {
+    const idx = Math.floor(rand() * pool.length);
+    const af = pool.splice(idx, 1)[0];
+    const lo = difficulty === 'hell' ? af.min + (af.max - af.min) * 0.45 : af.min;
+    const val = randRange(lo, af.max, af.isFloat, rand);
+    stats[af.key] = af.isFloat
+      ? Math.round(((stats[af.key] || 0) + val) * 100) / 100
+      : (stats[af.key] || 0) + val;
+    affixes.push({ key: af.key, label: af.label, value: val, text: formatAffixText(af, val) });
+  }
+  const prefix = (affixes[0] && affixes[0].label) ? `${affixes[0].label.slice(0, 2)}·` : '太虚·';
+  return {
+    instanceId: makeItemId('eq_r4', explicitRng),
+    templateId: base.baseId,
+    name: `${prefix}${base.name}`,
+    slot: base.slot,
+    subType: base.subType,
+    rarity: 'rare',
+    rarityTier: 'rare',
+    qualityLabel: '珍品',
+    affixes,
+    stats,
+    lore: '太虚秘匣鉴定所出的极品四词条山海珍械。'
+  };
+}
+
+/**
+ * 通天塔确定性结算与 P3 太虚双倍鉴定匣掉落计算（Mulberry32 锁种防 S/L）
+ */
+function rollTowerSettlementLoot(options) {
+  const opts = options || {};
+  const floorReached = Math.max(1, Math.min(10, Math.floor(Number(opts.floorReached) || 1)));
+  const floor10Cleared = Boolean(opts.floor10Cleared);
+  const isDoubleAppraisal = Boolean(opts.isDoubleAppraisal);
+  const runSeed = (Number(opts.runSeed) >>> 0) || 1337;
+  const subSeed = isDoubleAppraisal ? ((runSeed ^ 0x9E3779B9) >>> 0) : ((runSeed ^ (floorReached * 2654435761)) >>> 0);
+  const rand = createMulberry32Local(subSeed);
+
+  const seedData = DataRegistry.getEquipmentSeed();
+  const allLegendaries = seedData.legendaries || [];
+  const ownedSet = new Set(Array.isArray(opts.ownedLegendaryIds) ? opts.ownedLegendaryIds : []);
+  let currentPity = Math.max(0, Number(opts.towerBossPity) || 0);
+  let pityDelta = 0;
+  let pityReset = false;
+  let legendaryItem = null;
+  let guaranteedReason = '';
+
+  const baseEssence = Math.round(floorReached * 4 + (floor10Cleared ? 24 : 0));
+  const essenceGain = isDoubleAppraisal ? baseEssence * 2 : baseEssence;
+  const goldGain = Math.round(floorReached * 42 + (floor10Cleared ? 220 : 0));
+
+  // 第 10 层首通 100% 必出 1 件未拥有暗金古宝
+  if (floor10Cleared && !isDoubleAppraisal && !opts.floor10FirstCleared && allLegendaries.length > 0) {
+    const unowned = allLegendaries.filter((l) => !ownedSet.has(l.uniqueId));
+    const pickPool = unowned.length > 0 ? unowned : allLegendaries;
+    const chosen = pickPool[Math.floor(rand() * pickPool.length)];
+    legendaryItem = generateEquipmentByRarity('legendary', 'hell', chosen.uniqueId, rand);
+    guaranteedReason = '第十层太虚真身首通必出未拥有暗金古宝';
+    pityReset = true;
+  } else {
+    const addPity = isDoubleAppraisal ? 0.5 : (floor10Cleared ? 1.0 : (floorReached >= 6 ? 0.5 : 0));
+    pityDelta = addPity;
+    const nextPity = currentPity + addPity;
+
+    if (nextPity >= 3.0) {
+      const unowned = allLegendaries.filter((l) => !ownedSet.has(l.uniqueId));
+      const pickPool = unowned.length > 0 ? unowned : allLegendaries;
+      const chosen = pickPool[Math.floor(rand() * pickPool.length)];
+      legendaryItem = generateEquipmentByRarity('legendary', 'hell', chosen ? chosen.uniqueId : null, rand);
+      guaranteedReason = '通天塔满三点独立暗金保底触发';
+      pityReset = true;
+    } else {
+      const legRate = isDoubleAppraisal
+        ? (floorReached >= 10 ? 0.35 : 0.16)
+        : (floor10Cleared ? 0.25 : (floorReached >= 6 ? 0.08 : 0.02));
+      if (rand() < legRate) {
+        const chosen = allLegendaries[Math.floor(rand() * allLegendaries.length)];
+        legendaryItem = generateEquipmentByRarity('legendary', 'hell', chosen ? chosen.uniqueId : null, rand);
+        guaranteedReason = isDoubleAppraisal ? '太虚双倍鉴定匣出金' : '通天塔天机暗金掉落';
+        pityReset = true;
+      }
+    }
+  }
+
+  const equipments = [];
+  if (legendaryItem) {
+    equipments.push(legendaryItem);
+  }
+  if (isDoubleAppraisal) {
+    // P3 太虚双倍鉴定匣保底 4 词条珍品
+    equipments.push(generateRareWithMinAffixes(4, 'hell', rand));
+  } else if (floorReached >= 6 || floor10Cleared) {
+    equipments.push(generateRareWithMinAffixes(floor10Cleared ? 4 : 3, 'hell', rand));
+  } else {
+    equipments.push(generateEquipmentByRarity(floorReached >= 4 ? 'rare' : 'magic', 'nightmare', null, rand));
+  }
+
+  return {
+    subSeed,
+    floorReached,
+    floor10Cleared,
+    isDoubleAppraisal,
+    essenceGain,
+    goldGain,
+    pityDelta,
+    pityReset,
+    guaranteedReason,
+    equipments,
+    hasLegendary: Boolean(legendaryItem)
+  };
+}
+
 module.exports = {
+  RARITY_META,
+  BOSS_LEGENDARY_PITY_THRESHOLD,
   DIFFICULTY_DROP_TABLE,
+  getRarityMeta,
+  isLegendaryRarity,
+  isCommonRarity,
+  formatAffixText,
   computeEffectiveMF,
   rollEquipmentRarity,
   generateEquipmentByRarity,
+  generateRareWithMinAffixes,
   rollCharmDrop,
   rollBlueprintDrop,
   rollKillDrops,
+  rollMainlineLeatherQuiverDrop,
+  rollTowerSpiritQuiverDrop,
+  rollTowerSettlementLoot,
   renderSkyBeams,
   tryCollectSkyBeamAt
 };

@@ -1,0 +1,876 @@
+{
+  "schemaVersion": "1.1.0",
+  "sourceZip": "webp_backup.zip",
+  "sourceManifest": "webp_backup_manifest.md",
+  "sourceVerifiedCount": 41,
+  "sourceExpectedCount": 41,
+  "mastersIsolatedCount": 13,
+  "singlesSplitCount": 28,
+  "migratedLegacyPngCount": 0,
+  "allMd5Matched": true,
+  "sourceVerification": [
+    {
+      "group": "masters",
+      "filename": "beasts_sheet_1.webp",
+      "bytes": 283248,
+      "width": 1672,
+      "height": 941,
+      "md5": "8f7c749da6fb7352211b97d1ef0e00bc",
+      "verified": true,
+      "destination": "assets_source/masters/beasts_sheet_1.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "beasts_sheet_2.webp",
+      "bytes": 176080,
+      "width": 1671,
+      "height": 941,
+      "md5": "eb18ec8d78d5f5a61bac0901fa905404",
+      "verified": true,
+      "destination": "assets_source/masters/beasts_sheet_2.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "boss_taotie.webp",
+      "bytes": 314290,
+      "width": 1254,
+      "height": 1254,
+      "md5": "f6d36a96244d17c224e8d3b9b64b15af",
+      "verified": true,
+      "destination": "assets_source/masters/boss_taotie.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "bow_first_person.webp",
+      "bytes": 94128,
+      "width": 941,
+      "height": 1672,
+      "md5": "1fb139179f300baa34d5ffa6a7d85b73",
+      "verified": true,
+      "destination": "assets_source/masters/bow_first_person.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "crossbow_first_person.webp",
+      "bytes": 144398,
+      "width": 941,
+      "height": 1672,
+      "md5": "83d77a09fd14a6f29507b9d04abf2cab",
+      "verified": true,
+      "destination": "assets_source/masters/crossbow_first_person.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "hero_hunter.webp",
+      "bytes": 211920,
+      "width": 1254,
+      "height": 1254,
+      "md5": "57e2071a1693e2221c2c4900e94f48a6",
+      "verified": true,
+      "destination": "assets_source/masters/hero_hunter.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "hero_hunter_alt.webp",
+      "bytes": 167160,
+      "width": 941,
+      "height": 1672,
+      "md5": "55e8e831019dd051c9ecb9579d026897",
+      "verified": true,
+      "destination": "assets_source/masters/hero_hunter_alt.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "heroes_male_grid.webp",
+      "bytes": 226614,
+      "width": 1254,
+      "height": 1254,
+      "md5": "6ad80582512e573bbb857d791ebcc594",
+      "verified": true,
+      "destination": "assets_source/masters/heroes_male_grid.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "heroines_grid_1.webp",
+      "bytes": 196314,
+      "width": 1254,
+      "height": 1254,
+      "md5": "88a110e167d562fc3d3debcd107416df",
+      "verified": true,
+      "destination": "assets_source/masters/heroines_grid_1.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "heroines_grid_1_alt.webp",
+      "bytes": 206630,
+      "width": 1254,
+      "height": 1254,
+      "md5": "97b90f58e22f9424260e269c78cea9cb",
+      "verified": true,
+      "destination": "assets_source/masters/heroines_grid_1_alt.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "npcs_pair.webp",
+      "bytes": 184548,
+      "width": 1672,
+      "height": 941,
+      "md5": "a66a7603ea92da7482d536a2ad36bf7b",
+      "verified": true,
+      "destination": "assets_source/masters/npcs_pair.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "scenes_3acts_bg.webp",
+      "bytes": 308102,
+      "width": 1672,
+      "height": 941,
+      "md5": "fe00c1dcd22450ef48a8e2f16b2f2549",
+      "verified": true,
+      "destination": "assets_source/masters/scenes_3acts_bg.webp"
+    },
+    {
+      "group": "masters",
+      "filename": "stage_bosses_3.webp",
+      "bytes": 251596,
+      "width": 1672,
+      "height": 941,
+      "md5": "ee8a241e50001a781b0bc7eba6ed16d2",
+      "verified": true,
+      "destination": "assets_source/masters/stage_bosses_3.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_bifang.webp",
+      "bytes": 226450,
+      "width": 1254,
+      "height": 1254,
+      "md5": "c2079e25943fcfd966f8a4f2d94efd05",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/beast_bifang.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_chili.webp",
+      "bytes": 40296,
+      "width": 469,
+      "height": 467,
+      "md5": "df61a930cc587bf37e4b8e4a17f209a2",
+      "verified": true,
+      "destination": "assets_main/art/beast_chili.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_linglu.webp",
+      "bytes": 49562,
+      "width": 492,
+      "height": 461,
+      "md5": "b9c5cc075e2148ef9075aaf36f97d729",
+      "verified": true,
+      "destination": "assets_main/art/beast_linglu.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_mingshe.webp",
+      "bytes": 46982,
+      "width": 590,
+      "height": 457,
+      "md5": "9638090b4b8a883022207b525b29375b",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/beast_mingshe.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_muke.webp",
+      "bytes": 51964,
+      "width": 520,
+      "height": 486,
+      "md5": "02cbd010da8c386b9cab3374efadfedc",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/beast_muke.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_qingshe.webp",
+      "bytes": 36396,
+      "width": 548,
+      "height": 474,
+      "md5": "a5efa3f83df8b757a9467d3318eda42d",
+      "verified": true,
+      "destination": "assets_main/art/beast_qingshe.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_shanxiao.webp",
+      "bytes": 42908,
+      "width": 539,
+      "height": 473,
+      "md5": "27c28e5320f0520a970008638307fc23",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/beast_shanxiao.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_shikui.webp",
+      "bytes": 49740,
+      "width": 588,
+      "height": 486,
+      "md5": "30f8ea15abf697d6949120c80c38620e",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/beast_shikui.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_shuanglang.webp",
+      "bytes": 32958,
+      "width": 567,
+      "height": 470,
+      "md5": "85f2956e660a3d00e048c1b526781e09",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/beast_shuanglang.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_yezhu.webp",
+      "bytes": 37724,
+      "width": 582,
+      "height": 433,
+      "md5": "6e9dc40482501a6c276c4395b00816f6",
+      "verified": true,
+      "destination": "assets_main/art/beast_yezhu.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "beast_yutu.webp",
+      "bytes": 19014,
+      "width": 522,
+      "height": 430,
+      "md5": "b6bea8d596b0753c432d703f0fd5ff7f",
+      "verified": true,
+      "destination": "assets_main/art/beast_yutu.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "boss_diao.webp",
+      "bytes": 80326,
+      "width": 570,
+      "height": 903,
+      "md5": "4c5b5b3769d0cfdb5e577951922371d3",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/boss_diao.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "boss_taotie.webp",
+      "bytes": 314290,
+      "width": 1254,
+      "height": 1254,
+      "md5": "f6d36a96244d17c224e8d3b9b64b15af",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/boss_taotie.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "boss_xiong.webp",
+      "bytes": 81590,
+      "width": 568,
+      "height": 834,
+      "md5": "35b1aaff8a728129100e2680ee15fd15",
+      "verified": true,
+      "destination": "assets_main/art/boss_xiong.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "boss_yerenwang.webp",
+      "bytes": 92570,
+      "width": 574,
+      "height": 791,
+      "md5": "f7584431654176f6261a40511c7a5b0d",
+      "verified": true,
+      "destination": "subpackages/pkg_art_hd/art/boss_yerenwang.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "bow_first_person.webp",
+      "bytes": 94128,
+      "width": 941,
+      "height": 1672,
+      "md5": "1fb139179f300baa34d5ffa6a7d85b73",
+      "verified": true,
+      "destination": "assets_main/art/bow_first_person.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "crossbow_first_person.webp",
+      "bytes": 144398,
+      "width": 941,
+      "height": 1672,
+      "md5": "83d77a09fd14a6f29507b9d04abf2cab",
+      "verified": true,
+      "destination": "assets_main/art/crossbow_first_person.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "hero_hunter.webp",
+      "bytes": 211920,
+      "width": 1254,
+      "height": 1254,
+      "md5": "57e2071a1693e2221c2c4900e94f48a6",
+      "verified": true,
+      "destination": "assets_main/art/hero_hunter.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "hero_lao_hu.webp",
+      "bytes": 48772,
+      "width": 637,
+      "height": 640,
+      "md5": "d8bb30761fe3239a2a7d12f466ee9fb5",
+      "verified": true,
+      "destination": "assets_main/art/hero_lao_hu.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "hero_lu_qingzhou.webp",
+      "bytes": 54396,
+      "width": 635,
+      "height": 634,
+      "md5": "4b83ec3ec73fe5031511d5fbae3389e6",
+      "verified": true,
+      "destination": "assets_main/art/hero_lu_qingzhou.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "hero_xiao_hanyi.webp",
+      "bytes": 56518,
+      "width": 636,
+      "height": 634,
+      "md5": "e69c17b600fe21514afcd6d6d1dfe901",
+      "verified": true,
+      "destination": "assets_main/art/hero_xiao_hanyi.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "hero_yu_weng.webp",
+      "bytes": 69874,
+      "width": 637,
+      "height": 640,
+      "md5": "7fdef5c232398d95786087cfb22162d5",
+      "verified": true,
+      "destination": "assets_main/art/hero_yu_weng.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "heroine_jinghong.webp",
+      "bytes": 65302,
+      "width": 610,
+      "height": 627,
+      "md5": "76939a1547beff305485d6590735b7dd",
+      "verified": true,
+      "destination": "assets_main/art/heroine_jinghong.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "heroine_linghu.webp",
+      "bytes": 45440,
+      "width": 602,
+      "height": 633,
+      "md5": "e205e079e41dbbd927f90b1dc89f33e5",
+      "verified": true,
+      "destination": "assets_main/art/heroine_linghu.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "heroine_su_xiaochu.webp",
+      "bytes": 44590,
+      "width": 503,
+      "height": 633,
+      "md5": "3a181758b3a2ab79e63827200e988aad",
+      "verified": true,
+      "destination": "assets_main/art/heroine_su_xiaochu.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "heroine_yixian.webp",
+      "bytes": 42752,
+      "width": 582,
+      "height": 640,
+      "md5": "e7cc3dc034cbd1c0d1b295e20fca807a",
+      "verified": true,
+      "destination": "assets_main/art/heroine_yixian.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "npc_qinji.webp",
+      "bytes": 110832,
+      "width": 820,
+      "height": 830,
+      "md5": "fa76612b89b785a7def07bad034c3a87",
+      "verified": true,
+      "destination": "assets_main/art/npc_qinji.webp"
+    },
+    {
+      "group": "singles",
+      "filename": "npc_zheng_paoding.webp",
+      "bytes": 73768,
+      "width": 841,
+      "height": 941,
+      "md5": "a6074001c2c65024163a4a6c45abf368",
+      "verified": true,
+      "destination": "assets_main/art/npc_zheng_paoding.webp"
+    }
+  ],
+  "packages": {
+    "mainArt": {
+      "count": 26,
+      "bytes": 595174,
+      "kb": 581.22,
+      "assets": {
+        "beast_chili": {
+          "path": "assets_main/art/beast_chili.webp",
+          "width": 320,
+          "height": 317,
+          "bytes": 29902
+        },
+        "beast_linglu": {
+          "path": "assets_main/art/beast_linglu.webp",
+          "width": 340,
+          "height": 317,
+          "bytes": 43798
+        },
+        "beast_qingshe": {
+          "path": "assets_main/art/beast_qingshe.webp",
+          "width": 340,
+          "height": 295,
+          "bytes": 26100
+        },
+        "beast_yezhu": {
+          "path": "assets_main/art/beast_yezhu.webp",
+          "width": 340,
+          "height": 251,
+          "bytes": 26038
+        },
+        "beast_yutu": {
+          "path": "assets_main/art/beast_yutu.webp",
+          "width": 320,
+          "height": 262,
+          "bytes": 21414
+        },
+        "boss_xiong": {
+          "path": "assets_main/art/boss_xiong.webp",
+          "width": 304,
+          "height": 440,
+          "bytes": 44508
+        },
+        "bow_first_person": {
+          "path": "assets_main/art/bow_first_person.webp",
+          "width": 270,
+          "height": 480,
+          "bytes": 27204
+        },
+        "crossbow_first_person": {
+          "path": "assets_main/art/crossbow_first_person.webp",
+          "width": 333,
+          "height": 480,
+          "bytes": 43506
+        },
+        "hero_hunter": {
+          "path": "assets_main/art/hero_hunter.webp",
+          "width": 420,
+          "height": 420,
+          "bytes": 47546
+        },
+        "hero_lao_hu": {
+          "path": "assets_main/art/hero_lao_hu.webp",
+          "width": 253,
+          "height": 256,
+          "bytes": 15468
+        },
+        "hero_lu_qingzhou": {
+          "path": "assets_main/art/hero_lu_qingzhou.webp",
+          "width": 256,
+          "height": 256,
+          "bytes": 16598
+        },
+        "hero_xiao_hanyi": {
+          "path": "assets_main/art/hero_xiao_hanyi.webp",
+          "width": 256,
+          "height": 255,
+          "bytes": 17556
+        },
+        "hero_yu_weng": {
+          "path": "assets_main/art/hero_yu_weng.webp",
+          "width": 255,
+          "height": 256,
+          "bytes": 20910
+        },
+        "heroine_jinghong": {
+          "path": "assets_main/art/heroine_jinghong.webp",
+          "width": 249,
+          "height": 256,
+          "bytes": 20564
+        },
+        "heroine_linghu": {
+          "path": "assets_main/art/heroine_linghu.webp",
+          "width": 242,
+          "height": 256,
+          "bytes": 16674
+        },
+        "heroine_su_xiaochu": {
+          "path": "assets_main/art/heroine_su_xiaochu.webp",
+          "width": 200,
+          "height": 256,
+          "bytes": 14296
+        },
+        "heroine_yixian": {
+          "path": "assets_main/art/heroine_yixian.webp",
+          "width": 229,
+          "height": 256,
+          "bytes": 15454
+        },
+        "npc_qinji": {
+          "path": "assets_main/art/npc_qinji.webp",
+          "width": 254,
+          "height": 256,
+          "bytes": 19978
+        },
+        "npc_zheng_paoding": {
+          "path": "assets_main/art/npc_zheng_paoding.webp",
+          "width": 227,
+          "height": 256,
+          "bytes": 13426
+        },
+        "bg_camp": {
+          "path": "assets_main/art/bg_camp.webp",
+          "width": 460,
+          "height": 780,
+          "bytes": 52458
+        },
+        "bg_act1_far": {
+          "path": "assets_main/art/bg_act1_far.webp",
+          "width": 540,
+          "height": 880,
+          "bytes": 42074
+        },
+        "bg_act1_mid": {
+          "path": "assets_main/art/bg_act1_mid.webp",
+          "width": 540,
+          "height": 880,
+          "bytes": 4030
+        },
+        "bg_act1_near": {
+          "path": "assets_main/art/bg_act1_near.webp",
+          "width": 540,
+          "height": 880,
+          "bytes": 3068
+        },
+        "ui_panel_9slice": {
+          "path": "assets_main/art/ui_panel_9slice.webp",
+          "width": 192,
+          "height": 192,
+          "bytes": 1888
+        },
+        "icon_quiver_leather": {
+          "path": "assets_main/art/icon_quiver_leather.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 4154
+        },
+        "icon_quiver_spirit": {
+          "path": "assets_main/art/icon_quiver_spirit.webp",
+          "width": 160,
+          "height": 160,
+          "bytes": 6562
+        }
+      }
+    },
+    "mainBgm": {
+      "count": 2,
+      "bytes": 337056,
+      "kb": 329.16,
+      "tracks": {
+        "camp": {
+          "path": "assets_main/bgm/bgm_camp.mp3",
+          "source": "Campfire Whispers in the Valley.wav",
+          "durationSec": 28.0,
+          "bitrateKbps": 48,
+          "bytes": 168528,
+          "volume": 0.28
+        },
+        "act1": {
+          "path": "assets_main/bgm/bgm_act1.mp3",
+          "source": "Pipa Strike in the Shadows.wav",
+          "durationSec": 28.0,
+          "bitrateKbps": 48,
+          "bytes": 168528,
+          "volume": 0.32
+        }
+      }
+    },
+    "pkgArtHd": {
+      "count": 28,
+      "bytes": 1802048,
+      "kb": 1759.81,
+      "mb": 1.719,
+      "assets": {
+        "beast_bifang": {
+          "path": "subpackages/pkg_art_hd/art/beast_bifang.webp",
+          "width": 780,
+          "height": 780,
+          "bytes": 176620
+        },
+        "beast_mingshe": {
+          "path": "subpackages/pkg_art_hd/art/beast_mingshe.webp",
+          "width": 560,
+          "height": 436,
+          "bytes": 74116
+        },
+        "beast_muke": {
+          "path": "subpackages/pkg_art_hd/art/beast_muke.webp",
+          "width": 513,
+          "height": 486,
+          "bytes": 62488
+        },
+        "beast_shanxiao": {
+          "path": "subpackages/pkg_art_hd/art/beast_shanxiao.webp",
+          "width": 526,
+          "height": 473,
+          "bytes": 56294
+        },
+        "beast_shikui": {
+          "path": "subpackages/pkg_art_hd/art/beast_shikui.webp",
+          "width": 574,
+          "height": 475,
+          "bytes": 61890
+        },
+        "beast_shuanglang": {
+          "path": "subpackages/pkg_art_hd/art/beast_shuanglang.webp",
+          "width": 560,
+          "height": 458,
+          "bytes": 58112
+        },
+        "boss_diao": {
+          "path": "subpackages/pkg_art_hd/art/boss_diao.webp",
+          "width": 472,
+          "height": 740,
+          "bytes": 87730
+        },
+        "boss_taotie": {
+          "path": "subpackages/pkg_art_hd/art/boss_taotie.webp",
+          "width": 900,
+          "height": 896,
+          "bytes": 264266
+        },
+        "boss_yerenwang": {
+          "path": "subpackages/pkg_art_hd/art/boss_yerenwang.webp",
+          "width": 574,
+          "height": 613,
+          "bytes": 110182
+        },
+        "bg_act2_far": {
+          "path": "subpackages/pkg_art_hd/art/bg_act2_far.webp",
+          "width": 720,
+          "height": 1180,
+          "bytes": 78752
+        },
+        "bg_act2_mid": {
+          "path": "subpackages/pkg_art_hd/art/bg_act2_mid.webp",
+          "width": 720,
+          "height": 1180,
+          "bytes": 6566
+        },
+        "bg_act2_near": {
+          "path": "subpackages/pkg_art_hd/art/bg_act2_near.webp",
+          "width": 720,
+          "height": 1180,
+          "bytes": 4392
+        },
+        "bg_act3_far": {
+          "path": "subpackages/pkg_art_hd/art/bg_act3_far.webp",
+          "width": 720,
+          "height": 1180,
+          "bytes": 84312
+        },
+        "bg_act3_mid": {
+          "path": "subpackages/pkg_art_hd/art/bg_act3_mid.webp",
+          "width": 720,
+          "height": 1180,
+          "bytes": 2996
+        },
+        "bg_act3_near": {
+          "path": "subpackages/pkg_art_hd/art/bg_act3_near.webp",
+          "width": 720,
+          "height": 1180,
+          "bytes": 4496
+        },
+        "bg_tower_far": {
+          "path": "subpackages/pkg_art_hd/art/bg_tower_far.webp",
+          "width": 760,
+          "height": 1240,
+          "bytes": 83672
+        },
+        "bg_tower_mid": {
+          "path": "subpackages/pkg_art_hd/art/bg_tower_mid.webp",
+          "width": 760,
+          "height": 1240,
+          "bytes": 11760
+        },
+        "bg_tower_near": {
+          "path": "subpackages/pkg_art_hd/art/bg_tower_near.webp",
+          "width": 760,
+          "height": 1240,
+          "bytes": 5018
+        },
+        "boss_xiong_berserk": {
+          "path": "subpackages/pkg_art_hd/art/boss_xiong_berserk.webp",
+          "width": 304,
+          "height": 440,
+          "bytes": 38018
+        },
+        "boss_diao_bone": {
+          "path": "subpackages/pkg_art_hd/art/boss_diao_bone.webp",
+          "width": 459,
+          "height": 720,
+          "bytes": 84220
+        },
+        "boss_tiger_thunder": {
+          "path": "subpackages/pkg_art_hd/art/boss_tiger_thunder.webp",
+          "width": 560,
+          "height": 458,
+          "bytes": 60356
+        },
+        "boss_huodou_flame": {
+          "path": "subpackages/pkg_art_hd/art/boss_huodou_flame.webp",
+          "width": 720,
+          "height": 720,
+          "bytes": 168970
+        },
+        "boss_xingtian_berserk": {
+          "path": "subpackages/pkg_art_hd/art/boss_xingtian_berserk.webp",
+          "width": 574,
+          "height": 613,
+          "bytes": 95778
+        },
+        "leg_houyi_sun_bow": {
+          "path": "subpackages/pkg_art_hd/art/leg_houyi_sun_bow.webp",
+          "width": 420,
+          "height": 420,
+          "bytes": 28734
+        },
+        "leg_kunlun_frost_xbow": {
+          "path": "subpackages/pkg_art_hd/art/leg_kunlun_frost_xbow.webp",
+          "width": 420,
+          "height": 420,
+          "bytes": 34680
+        },
+        "bow_xingtian_earthbreaker": {
+          "path": "subpackages/pkg_art_hd/art/bow_xingtian_earthbreaker.webp",
+          "width": 420,
+          "height": 420,
+          "bytes": 28000
+        },
+        "leg_baibu_quiver": {
+          "path": "subpackages/pkg_art_hd/art/leg_baibu_quiver.webp",
+          "width": 420,
+          "height": 420,
+          "bytes": 13022
+        },
+        "leg_qingqiu_nine_tail_pendant": {
+          "path": "subpackages/pkg_art_hd/art/leg_qingqiu_nine_tail_pendant.webp",
+          "width": 420,
+          "height": 420,
+          "bytes": 16608
+        }
+      }
+    },
+    "pkgAudio": {
+      "count": 9,
+      "bytes": 1045704,
+      "kb": 1021.2,
+      "mb": 0.997,
+      "tracks": {
+        "act2": {
+          "path": "subpackages/pkg_audio/bgm_act2.mp3",
+          "source": "Glacier Ridge Swordplay.wav",
+          "durationSec": 26.0,
+          "bitrateKbps": 48,
+          "bytes": 156576,
+          "volume": 0.33,
+          "kind": "bgm"
+        },
+        "act3": {
+          "path": "subpackages/pkg_audio/bgm_act3.mp3",
+          "source": "Ancient Canyon Battle.wav",
+          "durationSec": 26.0,
+          "bitrateKbps": 48,
+          "bytes": 156576,
+          "volume": 0.34,
+          "kind": "bgm"
+        },
+        "boss": {
+          "path": "subpackages/pkg_audio/bgm_boss.mp3",
+          "source": "Awakening of the Ancient Guardian.wav",
+          "durationSec": 26.0,
+          "bitrateKbps": 48,
+          "bytes": 156576,
+          "volume": 0.36,
+          "kind": "bgm"
+        },
+        "tower_climb": {
+          "path": "subpackages/pkg_audio/bgm_tower_climb.mp3",
+          "source": "Clash at the Misty Pass.wav",
+          "durationSec": 26.0,
+          "bitrateKbps": 48,
+          "bytes": 156576,
+          "volume": 0.34,
+          "kind": "bgm"
+        },
+        "tower_gauntlet": {
+          "path": "subpackages/pkg_audio/bgm_tower_gauntlet.mp3",
+          "source": "Arrival of the Ancient Sovereign.wav",
+          "durationSec": 26.0,
+          "bitrateKbps": 48,
+          "bytes": 156576,
+          "volume": 0.36,
+          "kind": "bgm"
+        },
+        "tower_baal": {
+          "path": "subpackages/pkg_audio/bgm_tower_baal.mp3",
+          "source": "Frenzy of the Dragon God.wav",
+          "durationSec": 28.0,
+          "bitrateKbps": 56,
+          "bytes": 196584,
+          "volume": 0.38,
+          "kind": "bgm"
+        },
+        "stinger_boss_drum": {
+          "path": "subpackages/pkg_audio/stinger_boss_drum.mp3",
+          "source": "TR_02_row23_35s.wav",
+          "durationSec": 3.6,
+          "bitrateKbps": 48,
+          "bytes": 22080,
+          "volume": 0.62,
+          "kind": "stinger"
+        },
+        "stinger_tower_clear": {
+          "path": "subpackages/pkg_audio/stinger_tower_clear.mp3",
+          "source": "TR_04_row27_62s.wav",
+          "durationSec": 3.6,
+          "bitrateKbps": 48,
+          "bytes": 22080,
+          "volume": 0.62,
+          "kind": "stinger"
+        },
+        "stinger_settlement": {
+          "path": "subpackages/pkg_audio/stinger_settlement.mp3",
+          "source": "TR_05_row28_61s.wav",
+          "durationSec": 3.6,
+          "bitrateKbps": 48,
+          "bytes": 22080,
+          "volume": 0.62,
+          "kind": "stinger"
+        }
+      }
+    }
+  }
+}

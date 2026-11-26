@@ -91,18 +91,19 @@ ALL_DIRECT_SLOTS = {
 } | {"lantern_muke_elite"}
 
 
-def is_near_white_pixel(r, g, b, lum_floor=238, chroma_ceil=22):
+def is_near_white_pixel(r, g, b, lum_floor=240, min_rgb=232, chroma_ceil=24):
     hi = max(r, g, b)
     lo = min(r, g, b)
-    return lo >= lum_floor and (hi - lo) <= chroma_ceil
+    lum = (r * 299 + g * 587 + b * 114) / 1000.0
+    return lum >= lum_floor and lo >= min_rgb and (hi - lo) <= chroma_ceil
 
 
-def remove_white_background_feathered(pil_img):
+def remove_white_background_feathered(pil_img, remove_inner_holes=False):
     """
-    针对 #FFFFFF 纯白底原图的边缘漫水填充 + 封闭纯白孔洞清理 + 羽化抗锯齿透明抠图：
-    1. 从四边种子发起漫水填充识别背景连通纯白区，保护角色眼白、雪兔白毛等内部亮部
-    2. 额外清除面积 >= 48 像素的内部纯白镂空区（如弓弦与弓臂之间的白底夹角）
-    3. 对前景交界 2 像素邻域按亮度平滑计算羽化 Alpha 并做去白边色彩还原，杜绝白边锯齿
+    针对纯白底 (#FFFFFF) 原图及 JPEG 压缩振铃噪点 (RGB 240~254) 的边缘漫水填充 + 1~2px 羽化去白边抠图：
+    1. 仅从四边与四角向内发起连通泛洪（Edge/Corner Flood-Fill，亮度 >= 240），杜绝误伤白衣、雪兔白毛、眼白等内部亮部
+    2. 仅在 remove_inner_holes=True（如第一人称持弓 bow_fp 弓弦与弓臂之间的封闭白底镂空）时清理大块封闭纯白孔洞
+    3. 对前景交界 1~2px 邻域平滑羽化 Alpha 并反算去白边前景色，彻底消除 JPEG 振铃灰白晕边
     """
     rgba = pil_img.convert("RGBA")
     w, h = rgba.size
@@ -116,7 +117,7 @@ def remove_white_background_feathered(pil_img):
         if bg_mask[idx]:
             return
         r, g, b, a = px[x, y]
-        if a == 0 or is_near_white_pixel(r, g, b, 236, 24):
+        if a == 0 or is_near_white_pixel(r, g, b, lum_floor=238, min_rgb=228, chroma_ceil=26):
             bg_mask[idx] = 1
             q.append((x, y))
 
@@ -134,39 +135,76 @@ def remove_white_background_feathered(pil_img):
                 nidx = ny * w + nx
                 if not bg_mask[nidx]:
                     r, g, b, a = px[nx, ny]
-                    if a == 0 or is_near_white_pixel(r, g, b, 238, 22):
+                    if a == 0 or is_near_white_pixel(r, g, b, lum_floor=240, min_rgb=232, chroma_ceil=24):
                         bg_mask[nidx] = 1
                         q.append((nx, ny))
 
-    # 检测内部大块纯白镂空孔洞（>= 48 像素且纯白 >= 250）
-    visited_inner = bytearray(w * h)
-    for y in range(1, h - 1):
-        row_off = y * w
-        for x in range(1, w - 1):
-            idx = row_off + x
-            if bg_mask[idx] or visited_inner[idx]:
-                continue
-            r, g, b, _ = px[x, y]
-            if r >= 250 and g >= 250 and b >= 250:
-                comp = [(x, y)]
-                visited_inner[idx] = 1
-                cq = deque([(x, y)])
-                while cq:
-                    ux, uy = cq.popleft()
-                    for vx, vy in ((ux - 1, uy), (ux + 1, uy), (ux, uy - 1), (ux, uy + 1)):
-                        if 0 <= vx < w and 0 <= vy < h:
-                            vidx = vy * w + vx
-                            if not bg_mask[vidx] and not visited_inner[vidx]:
-                                vr, vg, vb, _ = px[vx, vy]
-                                if vr >= 249 and vg >= 249 and vb >= 249:
-                                    visited_inner[vidx] = 1
-                                    comp.append((vx, vy))
-                                    cq.append((vx, vy))
-                if len(comp) >= 48:
-                    for ux, uy in comp:
-                        bg_mask[uy * w + ux] = 1
+    # 仅在显式开启时（如 bow_fp 弓弦封闭区）清除大块纯白镂空，避免击穿人物白衣/眼白
+    if remove_inner_holes:
+        visited_inner = bytearray(w * h)
+        for y in range(1, h - 1):
+            row_off = y * w
+            for x in range(1, w - 1):
+                idx = row_off + x
+                if bg_mask[idx] or visited_inner[idx]:
+                    continue
+                r, g, b, _ = px[x, y]
+                if is_near_white_pixel(r, g, b, lum_floor=245, min_rgb=240, chroma_ceil=16):
+                    comp = [(x, y)]
+                    visited_inner[idx] = 1
+                    cq = deque([(x, y)])
+                    while cq:
+                        ux, uy = cq.popleft()
+                        for vx, vy in ((ux - 1, uy), (ux + 1, uy), (ux, uy - 1), (ux, uy + 1)):
+                            if 0 <= vx < w and 0 <= vy < h:
+                                vidx = vy * w + vx
+                                if not bg_mask[vidx] and not visited_inner[vidx]:
+                                    vr, vg, vb, _ = px[vx, vy]
+                                    if is_near_white_pixel(vr, vg, vb, lum_floor=244, min_rgb=238, chroma_ceil=18):
+                                        visited_inner[vidx] = 1
+                                        comp.append((vx, vy))
+                                        cq.append((vx, vy))
+                    if len(comp) >= 120:
+                        for ux, uy in comp:
+                            bg_mask[uy * w + ux] = 1
 
-    # 计算距离背景 1~2 像素边界的柔和羽化 Alpha
+    # 预计算前景像素距背景的 1px / 2px 边界距离，消除 JPEG 振铃灰白晕边
+    dist_map = bytearray(w * h)
+    for y in range(h):
+        row_off = y * w
+        for x in range(w):
+            idx = row_off + x
+            if bg_mask[idx]:
+                continue
+            hit1 = False
+            for dy in (-1, 0, 1):
+                ny = y + dy
+                if ny < 0 or ny >= h:
+                    continue
+                nrow = ny * w
+                for dx in (-1, 0, 1):
+                    if dx == 0 and dy == 0:
+                        continue
+                    nx = x + dx
+                    if 0 <= nx < w and bg_mask[nrow + nx]:
+                        hit1 = True
+                        break
+                if hit1:
+                    break
+            if hit1:
+                dist_map[idx] = 1
+
+    for y in range(h):
+        row_off = y * w
+        for x in range(w):
+            idx = row_off + x
+            if bg_mask[idx] or dist_map[idx] == 1:
+                continue
+            for nx, ny in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                if 0 <= nx < w and 0 <= ny < h and dist_map[ny * w + nx] == 1:
+                    dist_map[idx] = 2
+                    break
+
     out = Image.new("RGBA", (w, h))
     out_px = out.load()
 
@@ -179,30 +217,26 @@ def remove_white_background_feathered(pil_img):
                 out_px[x, y] = (0, 0, 0, 0)
                 continue
 
-            # 检查 8 邻域是否紧邻已抠除的纯白背景
-            near_bg_dist = 0
-            for dy in (-1, 0, 1):
-                ny = y + dy
-                if ny < 0 or ny >= h:
-                    continue
-                for dx in (-1, 0, 1):
-                    nx = x + dx
-                    if nx < 0 or nx >= w or (dx == 0 and dy == 0):
-                        continue
-                    if bg_mask[ny * w + nx]:
-                        near_bg_dist = 1
-                        break
-                if near_bg_dist:
-                    break
-
-            if near_bg_dist == 1:
+            d = dist_map[idx]
+            if d == 1:
                 lum = (r * 299 + g * 587 + b * 114) / 1000.0
                 chroma = max(r, g, b) - min(r, g, b)
-                if lum > 205 and chroma < 48:
-                    ratio = max(0.08, min(0.92, (252.0 - lum) / 52.0 + chroma / 90.0))
+                if lum > 195 and chroma < 56:
+                    ratio = max(0.06, min(0.92, (250.0 - lum) / 58.0 + chroma / 96.0))
                     new_a = int(round(a * ratio))
-                    # 去白边反算前景色，消除浅灰白晕
                     inv = max(0.25, ratio)
+                    nr = max(0, min(255, int(round((r - 255 * (1.0 - inv)) / inv))))
+                    ng = max(0, min(255, int(round((g - 255 * (1.0 - inv)) / inv))))
+                    nb = max(0, min(255, int(round((b - 255 * (1.0 - inv)) / inv))))
+                    out_px[x, y] = (nr, ng, nb, new_a)
+                    continue
+            elif d == 2:
+                lum = (r * 299 + g * 587 + b * 114) / 1000.0
+                chroma = max(r, g, b) - min(r, g, b)
+                if lum > 226 and chroma < 30:
+                    ratio = max(0.45, min(0.94, (254.0 - lum) / 30.0 + chroma / 72.0))
+                    new_a = int(round(a * ratio))
+                    inv = max(0.45, ratio)
                     nr = max(0, min(255, int(round((r - 255 * (1.0 - inv)) / inv))))
                     ng = max(0, min(255, int(round((g - 255 * (1.0 - inv)) / inv))))
                     nb = max(0, min(255, int(round((b - 255 * (1.0 - inv)) / inv))))
@@ -231,8 +265,56 @@ def slice_grid_cells(img, rows, cols, inset_pct=0.015):
     return cells
 
 
-def fit_and_save_webp(cell_img, out_path, strip_white=True, max_size=256, quality=80):
-    work = remove_white_background_feathered(cell_img) if strip_white else cell_img.convert("RGB")
+def quantize_to_8bit_png(pil_img, has_alpha=True, max_colors=256):
+    """
+    将 RGBA / RGB 图像量化压缩为 8-bit 索引色 PNG（mode='P'）：
+    - 透明图（strip_white=True）优先尝试 LIBIMAGEQUANT，默认回退 Pillow 内置 FASTOCTREE，
+      完整保留 PNG tRNS 多级半透明羽化通道，100% 兼容微信小游戏代码包后缀白名单与真机 Canvas 2D。
+    - 全幅背景图（strip_white=False）采用 MEDIANCUT + 抖动量化至 256 色 8-bit PNG。
+    """
+    if has_alpha:
+        rgba = pil_img.convert("RGBA")
+        try:
+            if hasattr(Image.Quantize, "LIBIMAGEQUANT"):
+                return rgba.quantize(
+                    colors=max_colors,
+                    method=Image.Quantize.LIBIMAGEQUANT,
+                    dither=Image.Dither.FLOYDSTEINBERG,
+                )
+        except (ValueError, RuntimeError):
+            pass
+        return rgba.quantize(
+            colors=max_colors,
+            method=Image.Quantize.FASTOCTREE,
+            dither=Image.Dither.FLOYDSTEINBERG,
+        )
+
+    rgb = pil_img.convert("RGB")
+    return rgb.quantize(
+        colors=max_colors,
+        method=Image.Quantize.MEDIANCUT,
+        dither=Image.Dither.FLOYDSTEINBERG,
+    )
+
+
+BOSS_SLOTS = {"iron_bear_king", "sky_eagle_king", "flame_yeti_king", "boss_taotie"}
+
+
+def fit_and_save_png(
+    cell_img,
+    out_path,
+    strip_white=True,
+    max_size=256,
+    max_colors=256,
+    remove_inner_holes=False,
+    target_box=None,
+    align_bottom=False,
+):
+    work = (
+        remove_white_background_feathered(cell_img, remove_inner_holes=remove_inner_holes)
+        if strip_white
+        else cell_img.convert("RGB")
+    )
     if strip_white:
         bbox = work.getbbox()
         if bbox:
@@ -242,16 +324,29 @@ def fit_and_save_webp(cell_img, out_path, strip_white=True, max_size=256, qualit
             bx1 = min(work.width, bbox[2] + pad)
             by1 = min(work.height, bbox[3] + pad)
             cropped = work.crop((bx0, by0, bx1, by1))
-            side = max(cropped.width, cropped.height)
-            canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
-            canvas.paste(cropped, ((side - cropped.width) // 2, (side - cropped.height) // 2))
-            work = canvas
+            if target_box:
+                tw, th = target_box
+                scale = min((tw - 8) / max(1, cropped.width), (th - 8) / max(1, cropped.height))
+                nw = max(1, int(round(cropped.width * scale)))
+                nh = max(1, int(round(cropped.height * scale)))
+                resized = cropped.resize((nw, nh), Image.Resampling.LANCZOS)
+                canvas = Image.new("RGBA", (tw, th), (0, 0, 0, 0))
+                ox = (tw - nw) // 2
+                oy = (th - nh - 4) if align_bottom else (th - nh) // 2
+                canvas.paste(resized, (ox, max(0, oy)))
+                work = canvas
+            else:
+                side = max(cropped.width, cropped.height)
+                canvas = Image.new("RGBA", (side, side), (0, 0, 0, 0))
+                canvas.paste(cropped, ((side - cropped.width) // 2, (side - cropped.height) // 2))
+                work = canvas
 
-    if max(work.size) > max_size:
+    if not target_box and max(work.size) > max_size:
         work.thumbnail((max_size, max_size), Image.Resampling.LANCZOS)
 
+    indexed = quantize_to_8bit_png(work, has_alpha=strip_white, max_colors=max_colors)
     os.makedirs(os.path.dirname(out_path), exist_ok=True)
-    work.save(out_path, format="WEBP", quality=quality, method=6)
+    indexed.save(out_path, format="PNG", optimize=True, compress_level=9)
     return os.path.getsize(out_path)
 
 
@@ -259,7 +354,7 @@ def sync_manifest_ready_flags(out_dir, manifest_js_path, sprite_manifest_json_pa
     ready_keys = []
     if os.path.isdir(out_dir):
         for fname in sorted(os.listdir(out_dir)):
-            if fname.endswith(".webp") and os.path.getsize(os.path.join(out_dir, fname)) > 0:
+            if fname.endswith(".png") and os.path.getsize(os.path.join(out_dir, fname)) > 0:
                 ready_keys.append(os.path.splitext(fname)[0])
 
     if manifest_js_path and os.path.isfile(manifest_js_path):
@@ -285,12 +380,12 @@ def sync_manifest_ready_flags(out_dir, manifest_js_path, sprite_manifest_json_pa
             sdata = json.load(sf)
         sprites = sdata.setdefault("sprites", {})
         for k in ready_keys:
-            wpath = os.path.join(out_dir, f"{k}.webp")
-            with open(wpath, "rb") as bf:
+            ppath = os.path.join(out_dir, f"{k}.png")
+            with open(ppath, "rb") as bf:
                 raw = bf.read()
             sprites[k] = {
-                "localPath": f"/assets/art/{k}.webp",
-                "cdnKey": f"sprites/art/{k}.webp",
+                "localPath": f"assets/art/{k}.png",
+                "cdnKey": f"sprites/art/{k}.png",
                 "sha256": hashlib.sha256(raw).hexdigest(),
                 "bytes": len(raw),
             }
@@ -330,16 +425,29 @@ def build_art_assets(raw_dir, out_dir, update_repo_manifests=True):
             stem = os.path.splitext(fname)[0]
             full_in = os.path.join(raw_dir, fname)
 
-            # 1. 若文件名直接等于槽位名（如 hero_hunter.png / bg_forest_mist.png）
+            # 1. 若文件名直接等于槽位名（如 hero_hunter.jpg / bow_fp.jpg / bg_forest_mist.jpg）
             if stem in ALL_DIRECT_SLOTS:
+                if stem in generated:
+                    continue
                 is_bg = stem.startswith("bg_")
-                out_p = os.path.join(out_dir, f"{stem}.webp")
-                sz = fit_and_save_webp(
+                is_bow = stem == "bow_fp"
+                is_boss = stem in BOSS_SLOTS
+                out_p = os.path.join(out_dir, f"{stem}.png")
+                if is_bg:
+                    slot_max_size, slot_colors = 600, 192
+                elif is_boss:
+                    slot_max_size, slot_colors = 288, 224
+                else:
+                    slot_max_size, slot_colors = 224, 192
+                sz = fit_and_save_png(
                     Image.open(full_in),
                     out_p,
                     strip_white=not is_bg,
-                    max_size=720 if is_bg else 320,
-                    quality=76 if is_bg else 80,
+                    max_size=slot_max_size,
+                    max_colors=slot_colors,
+                    remove_inner_holes=is_bow,
+                    target_box=(248, 192) if is_bow else None,
+                    align_bottom=False,
                 )
                 generated[stem] = sz
                 continue
@@ -361,13 +469,13 @@ def build_art_assets(raw_dir, out_dir, update_repo_manifests=True):
                 for slot_key, cell in zip(rule["slots"], cells):
                     if not slot_key:
                         continue
-                    out_p = os.path.join(out_dir, f"{slot_key}.webp")
-                    sz = fit_and_save_webp(
+                    out_p = os.path.join(out_dir, f"{slot_key}.png")
+                    sz = fit_and_save_png(
                         cell,
                         out_p,
                         strip_white=bool(rule.get("strip_white", True)),
                         max_size=int(rule.get("max_size", 256)),
-                        quality=76 if not rule.get("strip_white", True) else 80,
+                        max_colors=256,
                     )
                     generated[slot_key] = sz
             else:
@@ -381,13 +489,13 @@ def build_art_assets(raw_dir, out_dir, update_repo_manifests=True):
             for slot_key, cell in zip(rule["slots"], cells):
                 if not slot_key or slot_key in generated:
                     continue
-                out_p = os.path.join(out_dir, f"{slot_key}.webp")
-                sz = fit_and_save_webp(
+                out_p = os.path.join(out_dir, f"{slot_key}.png")
+                sz = fit_and_save_png(
                     cell,
                     out_p,
                     strip_white=bool(rule.get("strip_white", True)),
                     max_size=int(rule.get("max_size", 256)),
-                    quality=76 if not rule.get("strip_white", True) else 80,
+                    max_colors=256,
                 )
                 generated[slot_key] = sz
 
@@ -401,7 +509,7 @@ def build_art_assets(raw_dir, out_dir, update_repo_manifests=True):
 
     return {
         "generatedCount": len(generated),
-        "totalWebpBytes": sum(generated.values()),
+        "totalPngBytes": sum(generated.values()),
         "readySlots": ready_keys,
     }
 
@@ -434,24 +542,50 @@ def run_self_test():
                         spx[x, y] = (232, 212, 208, 255)
 
         sheet.save(os.path.join(raw_d, "01_beauties_grid.png"), format="PNG")
-        res = build_art_assets(raw_d, out_d, update_repo_manifests=False)
-        assert res["generatedCount"] == 4, f"Expected 4 sliced sprites, got {res['generatedCount']}"
+        # 额外构造 JPEG 压缩白底单图（模拟 gflow nano2 输出的 .jpg 振铃噪点）验证边缘连通泛洪不误伤白衣/眼白
+        jpg_sample = Image.new("RGB", (180, 180), (255, 255, 255))
+        jpx = jpg_sample.load()
+        for y in range(40, 140):
+            for x in range(40, 140):
+                dist = ((x - 90) ** 2 + (y - 90) ** 2) ** 0.5
+                if dist <= 40:
+                    # 深色描边 + 大块内部纯白衣襟
+                    if dist >= 36:
+                        jpx[x, y] = (32, 26, 24)
+                    elif abs(x - 90) <= 14 and abs(y - 90) <= 14:
+                        jpx[x, y] = (254, 254, 254)
+                    else:
+                        jpx[x, y] = (176, 68, 48)
+        jpg_sample.save(os.path.join(raw_d, "wild_hare.jpg"), format="JPEG", quality=85)
 
-        sample_webp = os.path.join(out_d, "heroine_archer.webp")
-        assert os.path.isfile(sample_webp), "Missing sliced heroine_archer.webp"
-        out_img = Image.open(sample_webp).convert("RGBA")
+        res = build_art_assets(raw_d, out_d, update_repo_manifests=False)
+        assert res["generatedCount"] == 5, f"Expected 5 sprites (4 grid + 1 jpg direct), got {res['generatedCount']}"
+
+        sample_png = os.path.join(out_d, "heroine_archer.png")
+        assert os.path.isfile(sample_png), "Missing sliced heroine_archer.png"
+        raw_out = Image.open(sample_png)
+        assert raw_out.mode == "P", f"Expected 8-bit indexed PNG (mode 'P'), got {raw_out.mode}"
+        out_img = raw_out.convert("RGBA")
         w, h = out_img.size
         opx = out_img.load()
         assert opx[0, 0][3] == 0, "Corner #FFFFFF background must be transparent (alpha == 0)"
         assert opx[w // 2, h // 2][3] >= 240, "Interior highlight must remain opaque"
-        print(json.dumps({"selfTest": "ok", "generated": res["generatedCount"]}, ensure_ascii=False))
+
+        jpg_out = Image.open(os.path.join(out_d, "wild_hare.png"))
+        assert jpg_out.mode == "P", f"Expected 8-bit indexed PNG for JPEG source, got {jpg_out.mode}"
+        j_rgba = jpg_out.convert("RGBA")
+        jw, jh = j_rgba.size
+        jopx = j_rgba.load()
+        assert jopx[0, 0][3] == 0, "JPEG white corner must be transparent"
+        assert jopx[jw // 2, jh // 2][3] >= 240, "JPEG interior white garment must NOT be punched through"
+        print(json.dumps({"selfTest": "ok", "format": "8bit-png", "mode": raw_out.mode, "generated": res["generatedCount"]}, ensure_ascii=False))
     finally:
         if os.path.exists(tmp_root):
             shutil.rmtree(tmp_root)
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Shanhai Archery Art Grid Slicer & WebP Matting Builder")
+    parser = argparse.ArgumentParser(description="Shanhai Archery Art Grid Slicer & 8-bit Transparent PNG Builder")
     parser.add_argument("--raw-dir", default=os.path.join(ROOT, "raw_art"))
     parser.add_argument("--out-dir", default=os.path.join(ROOT, "assets", "art"))
     parser.add_argument("--self-test", action="store_true")

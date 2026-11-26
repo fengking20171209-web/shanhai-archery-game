@@ -121,7 +121,28 @@ function createBossInstance(bossCfg, difficulty, canvasWidth, canvasHeight) {
     vortexOffsetX: 36,
     vortexOffsetY: 18,
     vortexPullStrength: 1.0,
-    vortexPhase: 0
+    vortexPhase: 0,
+
+    // 传奇装备实时异常状态：昆仑寒霜弩减速（35%持续2秒）与后羿落日弓灼烧穿透
+    frostSlowTimer: 0,
+    frostSlowFactor: 0.65,
+    burnTimer: 0,
+    burnTickTimer: 0,
+    burnTickDmg: 0,
+
+    // v1.1.0 视觉受击白闪/挤压 + 通天塔护盾、幻身与反噬僵直状态
+    artKey: bossCfg.artKey || bossCfg.id,
+    hitFlashTimer: 0,
+    hitSquashTimer: 0,
+    hitSquashDuration: 0.16,
+    breathOmega: 2.4,
+    breathPhase: 0,
+    shieldMaxHp: Math.max(0, Number(bossCfg.shieldHp) || 0),
+    shieldHp: Math.max(0, Number(bossCfg.shieldHp) || 0),
+    isClone: Boolean(bossCfg.isClone),
+    damageTakenMult: typeof bossCfg.damageTakenMult === 'number' ? bossCfg.damageTakenMult : 1.0,
+    canSummonClone: bossCfg.isClone ? false : Boolean(bossCfg.canSummonClone),
+    backlashStaggerTimer: 0
   };
 }
 
@@ -129,7 +150,7 @@ function createBossInstance(bossCfg, difficulty, canvasWidth, canvasHeight) {
  * 每帧推进三大镇关王差异化 AI 与破招机制
  * 返回事件对象：{ counterAttackTriggered, timePenaltySec, windImpulse, eventBanner, evadeTriggered }
  */
-function updateBossAI(boss, dt, context) {
+function updateBossAI(boss, rawDt, context) {
   const result = {
     counterAttackTriggered: false,
     timePenaltySec: 0,
@@ -138,6 +159,33 @@ function updateBossAI(boss, dt, context) {
     evadeTriggered: false
   };
   if (!boss || !boss.active) return result;
+
+  if (boss.hitFlashTimer > 0) {
+    boss.hitFlashTimer = Math.max(0, boss.hitFlashTimer - rawDt);
+  }
+  if (boss.hitSquashTimer > 0) {
+    boss.hitSquashTimer = Math.max(0, boss.hitSquashTimer - rawDt);
+  }
+  if (boss.backlashStaggerTimer > 0) {
+    boss.backlashStaggerTimer = Math.max(0, boss.backlashStaggerTimer - rawDt);
+    boss.phase = 'staggered';
+    boss.weakspotBonusMult = 1.45;
+    boss.warningLabel = `幻身破碎·真身反噬僵直 ${boss.backlashStaggerTimer.toFixed(1)}秒`;
+    if (boss.backlashStaggerTimer <= 0) {
+      boss.phase = 'patrol';
+      boss.weakspotBonusMult = 1.0;
+      boss.warningLabel = '';
+    }
+    return result;
+  }
+
+  // 昆仑寒霜弩减速：移速与攻击前摇减速 35%（持续 2 秒）
+  let dt = rawDt;
+  if (boss.frostSlowTimer > 0) {
+    boss.frostSlowTimer = Math.max(0, boss.frostSlowTimer - rawDt);
+    const factor = typeof boss.frostSlowFactor === 'number' ? boss.frostSlowFactor : 0.65;
+    dt = rawDt * factor;
+  }
 
   const { canvasWidth, canvasHeight, aimState, playerStats } = context;
   const rules = DataRegistry.getScenes().rules;
@@ -593,11 +641,46 @@ function updateBossAI(boss, dt, context) {
 }
 
 /**
- * 处理镇关王受击与破招硬直转换
+ * 处理镇关王/通天塔首领/魔神幻身受击与护盾/破招硬直转换
+ * options 可选：{ hasXingtianBow: boolean }
  */
-function applyBossHit(boss, damage, isCrit) {
-  if (!boss || !boss.active) return { defeated: false, brokeSkill: false };
-  boss.hp = Math.max(0, boss.hp - damage);
+function applyBossHit(boss, damage, isCrit, options) {
+  if (!boss || !boss.active) {
+    return { defeated: false, brokeSkill: false, shieldBroken: false, finalDamage: 0 };
+  }
+  const opts = options || {};
+  let dmg = Math.max(1, Number(damage) || 1);
+
+  // 幻身承受 220%（2.20）易伤
+  if (boss.isClone) {
+    dmg = Math.round(dmg * (boss.damageTakenMult || 2.20));
+  }
+
+  // 第 5 件暗金古宝【刑天断岳弓】：命中魔神幻身与护盾造成 2.0 倍双倍破甲伤害
+  if (opts.hasXingtianBow && (boss.isClone || boss.shieldHp > 0)) {
+    dmg = Math.round(dmg * 2.0);
+  }
+
+  boss.hitFlashTimer = 0.075;
+  boss.hitSquashTimer = boss.hitSquashDuration || 0.16;
+
+  let shieldBroken = false;
+  if (boss.shieldHp > 0) {
+    const absorb = Math.min(boss.shieldHp, dmg);
+    boss.shieldHp = Math.max(0, boss.shieldHp - absorb);
+    const overflow = Math.max(0, dmg - absorb);
+    if (boss.shieldHp <= 0) {
+      shieldBroken = true;
+      boss.phase = 'staggered';
+      boss.phaseTimer = Math.max(boss.phaseTimer || 0, 2.2);
+      boss.warningLabel = '烈焰护盾破碎！破甲重击！';
+    }
+    if (overflow > 0) {
+      boss.hp = Math.max(0, boss.hp - overflow);
+    }
+  } else {
+    boss.hp = Math.max(0, boss.hp - dmg);
+  }
 
   let brokeSkill = false;
   if (boss.hp > 0 && isCrit && boss.phase === 'telegraph' && boss.aiPattern !== 'yeti_evade_boulder') {
@@ -617,10 +700,55 @@ function applyBossHit(boss, damage, isCrit) {
     boss.active = false;
     boss.boulder.active = false;
     boss.vortexActive = false;
-    return { defeated: true, brokeSkill };
+    return { defeated: true, brokeSkill, shieldBroken, finalDamage: dmg };
   }
 
-  return { defeated: false, brokeSkill };
+  return { defeated: false, brokeSkill, shieldBroken, finalDamage: dmg };
+}
+
+/**
+ * 构造通天塔第十层阶段二【吞天饕餮·太虚真身】（2680 气血）与【吞天饕餮·太虚幻身】（220% 易伤、不可再招分身）
+ */
+function createTowerTaotiePairBoss(isClone, canvasWidth, canvasHeight, towerCfg) {
+  const f10 = towerCfg && Array.isArray(towerCfg.floors)
+    ? towerCfg.floors.find((f) => f.floor === 10)
+    : null;
+  const p2 = (f10 && f10.phase2) || {};
+  const trueCfg = p2.trueBoss || { id: 'tower_taotie_true', artKey: 'boss_taotie', name: '吞天饕餮·太虚真身', hp: 2680, armor: 20, bodyRadius: 62, weakspotRadius: 20 };
+  const cloneCfg = p2.clone || { id: 'tower_taotie_clone', artKey: 'boss_taotie', name: '吞天饕餮·太虚幻身', hpRatio: 0.24, minHp: 480, damageTakenMult: 2.20 };
+
+  const baseHp = isClone
+    ? Math.max(cloneCfg.minHp || 480, Math.round((trueCfg.hp || 2680) * (cloneCfg.hpRatio || 0.24)))
+    : (trueCfg.hp || 2680);
+
+  const inst = createBossInstance({
+    id: isClone ? (cloneCfg.id || 'tower_taotie_clone') : (trueCfg.id || 'tower_taotie_true'),
+    artKey: 'boss_taotie',
+    name: isClone ? (cloneCfg.name || '吞天饕餮·太虚幻身') : (trueCfg.name || '吞天饕餮·太虚真身'),
+    title: isClone ? '太虚幻影' : '太虚真身',
+    rankLabel: isClone ? '幻身' : '不周魔神',
+    aiPattern: 'taotie_tri_phase',
+    hp: baseHp,
+    armor: isClone ? 8 : (trueCfg.armor || 20),
+    speed: isClone ? 86 : 74,
+    bodyRadius: isClone ? 54 : (trueCfg.bodyRadius || 62),
+    weakspotRadius: isClone ? 22 : (trueCfg.weakspotRadius || 20),
+    isClone,
+    damageTakenMult: isClone ? (cloneCfg.damageTakenMult || 2.20) : 1.0,
+    canSummonClone: !isClone,
+    score: isClone ? 180 : 600
+  }, 'normal', canvasWidth, canvasHeight);
+
+  // 严格锁定真身 2680 气血不受普通难度倍率偏移
+  inst.maxHp = baseHp;
+  inst.hp = baseHp;
+  inst.phase = 'patrol';
+  inst.x = isClone ? canvasWidth * 0.72 : canvasWidth * 0.34;
+  inst.y = canvasHeight * (isClone ? 0.42 : 0.40);
+  inst.dir = isClone ? -1 : 1;
+  inst.alpha = isClone ? 0.88 : 1.0;
+  inst.outlineColor = isClone ? '#9B6BFF' : '';
+  return inst;
 }
 
 /**
@@ -643,6 +771,7 @@ module.exports = {
   hasDefeatedThreeKings,
   shouldTriggerTaotie,
   createBossInstance,
+  createTowerTaotiePairBoss,
   updateBossAI,
   applyBossHit,
   shatterBossBoulder

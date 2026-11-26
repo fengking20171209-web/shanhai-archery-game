@@ -7,13 +7,504 @@ const EQUIPMENT_SLOTS = ['mainHand', 'offHand', 'armor', 'helm', 'ring'];
 const MAX_BAG_EQUIPMENT = 40;
 const MAX_CHARM_STASH = 30;
 const PERSIST_WARN_COOLDOWN_MS = 4000;
+const TOWER_DAILY_LIMIT = 3;
+const CLOCK_BACKWARD_TOLERANCE_MS = 60 * 1000;
+const SHADOW_SALT = 'shanhai_buzhou_shadow_v110';
 const RARITY_RANK = {
   white: 1,
   common: 1,
   magic: 2,
   rare: 3,
-  unique: 4
+  unique: 4,
+  legendary: 4
 };
+
+function fnv1aUint32(str) {
+  let h = 2166136261;
+  const s = String(str || '');
+  for (let i = 0; i < s.length; i += 1) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function murmur3Mix32(h) {
+  let x = h >>> 0;
+  x ^= x >>> 16;
+  x = Math.imul(x, 0x85ebca6b) >>> 0;
+  x ^= x >>> 13;
+  x = Math.imul(x, 0xc2b2ae35) >>> 0;
+  x ^= x >>> 16;
+  return x >>> 0;
+}
+
+function fnv1aHash32(str) {
+  return fnv1aUint32(str).toString(16).padStart(8, '0');
+}
+
+function fnv1aMurmur3Sig(str) {
+  const s = String(str || '');
+  const laneA = murmur3Mix32(fnv1aUint32(s));
+  const laneB = murmur3Mix32(fnv1aUint32(`${SHADOW_SALT}#${s.length}#${s}`));
+  return laneA.toString(16).padStart(8, '0') + laneB.toString(16).padStart(8, '0');
+}
+
+function normNonNegInt(val) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.floor(n);
+}
+
+function normFixedInt(val, scale) {
+  const n = Number(val);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.round(n * scale);
+}
+
+function normBoolBit(val) {
+  return val ? 1 : 0;
+}
+
+function normSigStr(val) {
+  return String(val === undefined || val === null ? '' : val).replace(/[|:,;\n\r]/g, '_');
+}
+
+function canonicalizePendingDrops(drops) {
+  if (!Array.isArray(drops) || drops.length === 0) return '0';
+  const rows = [];
+  for (let i = 0; i < drops.length; i += 1) {
+    const it = drops[i];
+    if (!it || typeof it !== 'object') continue;
+    rows.push([
+      normSigStr(it.instanceId),
+      normSigStr(it.templateId || it.uniqueId),
+      normSigStr(it.rarity),
+      normSigStr(it.slot)
+    ].join('~'));
+  }
+  rows.sort();
+  return `${rows.length}:${rows.join(';')}`;
+}
+
+/**
+ * 确定性 32 位 Mulberry32 伪随机数生成器（通天塔锁种防 S/L 核心，附带步进状态追踪）
+ */
+function createMulberry32(seed, initialStep) {
+  let a = (Number(seed) >>> 0) || 1;
+  let step = 0;
+  function nextRand() {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    step += 1;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  }
+  const skip = normNonNegInt(initialStep);
+  for (let i = 0; i < skip; i += 1) {
+    nextRand();
+  }
+  nextRand.getStep = () => step;
+  return nextRand;
+}
+
+function getBeijingDateKeyFromMs(epochMs) {
+  const ms = typeof epochMs === 'number' && Number.isFinite(epochMs) ? epochMs : Date.now();
+  const bj = new Date(ms + 8 * 3600000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${bj.getUTCFullYear()}-${pad(bj.getUTCMonth() + 1)}-${pad(bj.getUTCDate())}`;
+}
+
+function syncTowerDerivedFields(towerState) {
+  if (!towerState || typeof towerState !== 'object') return;
+  const resetKey = String(towerState.dateKey || towerState.dailyResetKey || getBeijingDateKeyFromMs(Date.now()));
+  towerState.dateKey = resetKey;
+  towerState.dailyResetKey = resetKey;
+  if (!towerState.dailyAdCounts || typeof towerState.dailyAdCounts !== 'object') {
+    towerState.dailyAdCounts = {
+      dateKey: resetKey,
+      tower_wave_resupply: 0,
+      tower_last_stand_revive: 0,
+      tower_double_appraisal: 0,
+      tower_early_slip_refund: 0
+    };
+  }
+  if (!towerState.dailyAdCounts.dateKey) {
+    towerState.dailyAdCounts.dateKey = resetKey;
+  }
+  towerState.dailyAdCounts.tower_wave_resupply = normNonNegInt(towerState.dailyAdCounts.tower_wave_resupply);
+  towerState.dailyAdCounts.tower_last_stand_revive = normNonNegInt(towerState.dailyAdCounts.tower_last_stand_revive);
+  towerState.dailyAdCounts.tower_double_appraisal = normNonNegInt(towerState.dailyAdCounts.tower_double_appraisal);
+  towerState.dailyAdCounts.tower_early_slip_refund = normNonNegInt(towerState.dailyAdCounts.tower_early_slip_refund);
+  towerState.p3DailyUsed = towerState.dailyAdCounts.tower_double_appraisal;
+  towerState.p4DailyUsed = towerState.dailyAdCounts.tower_early_slip_refund;
+  if (!towerState.shareFallbackDateKey) {
+    towerState.shareFallbackDateKey = resetKey;
+  }
+  towerState.shareFallbackUsed = normNonNegInt(towerState.shareFallbackUsed);
+
+  if (towerState.activeRun && typeof towerState.activeRun === 'object') {
+    const run = towerState.activeRun;
+    const fl = normNonNegInt(run.floor !== undefined ? run.floor : run.currentFloor);
+    run.floor = fl;
+    run.currentFloor = fl;
+    run.wave = normNonNegInt(run.wave);
+    run.rngStep = normNonNegInt(run.rngStep);
+    run.hp = normNonNegInt(run.hp);
+    run.maxHp = normNonNegInt(run.maxHp);
+    run.apArrows = normNonNegInt(run.apArrows);
+    if (!run.buffs || typeof run.buffs !== 'object') {
+      run.buffs = {
+        jinwuBuffTimer: 0,
+        jinwuCritBonus: 0,
+        jinwuChillImmuneCharges: 0,
+        tripleVolleyTimer: 0,
+        chillSlowTimer: 0
+      };
+    }
+    if (!run.pendingLoot || typeof run.pendingLoot !== 'object') {
+      run.pendingLoot = { gold: 0, essence: 0, equipments: [] };
+    }
+    if (!Array.isArray(run.pendingLoot.equipments)) {
+      run.pendingLoot.equipments = [];
+    }
+    if (!run.adUsed || typeof run.adUsed !== 'object') {
+      run.adUsed = {
+        tower_wave_resupply: false,
+        tower_last_stand_revive: false,
+        tower_double_appraisal: false,
+        tower_early_slip_refund: false
+      };
+    }
+    run.p1Used = Boolean(run.adUsed.tower_wave_resupply || run.p1Used);
+    run.p2Used = Boolean(run.adUsed.tower_last_stand_revive || run.p2Used);
+    run.adUsed.tower_wave_resupply = run.p1Used;
+    run.adUsed.tower_last_stand_revive = run.p2Used;
+    run.p3Count = Math.max(normNonNegInt(run.p3Count), run.adUsed.tower_double_appraisal ? 1 : 0);
+    run.p4Eligible = run.p4Eligible !== undefined
+      ? Boolean(run.p4Eligible)
+      : (fl >= 1 && fl <= 3 && !run.settled);
+  }
+}
+
+function createDefaultTowerState(nowMs) {
+  const ts = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  const dateKey = getBeijingDateKeyFromMs(ts);
+  return {
+    sigVersion: 2,
+    dateKey,
+    dailyResetKey: dateKey,
+    dailyLimit: TOWER_DAILY_LIMIT,
+    dailyUsed: 0,
+    maxObservedEpochMs: ts,
+    clockFrozen: false,
+    clockFrozenReason: '',
+    towerBossPity: 0,
+    floor10FirstCleared: false,
+    highestFloorCleared: 0,
+    lastRunSeed: 0,
+    p3DailyUsed: 0,
+    p4DailyUsed: 0,
+    shareFallbackDateKey: dateKey,
+    shareFallbackUsed: 0,
+    activeRun: null,
+    dailyAdCounts: {
+      dateKey,
+      tower_wave_resupply: 0,
+      tower_last_stand_revive: 0,
+      tower_double_appraisal: 0,
+      tower_early_slip_refund: 0
+    },
+    integritySig: '',
+    integrityHash: ''
+  };
+}
+
+/**
+ * 兼容旧版 v1 8位 FNV 哈希（仅用于 v1.0.2 / 早期 RC 平滑升级迁移校验，不用于新签名）
+ */
+function computeLegacyTowerIntegrityHash(towerState) {
+  if (!towerState || typeof towerState !== 'object') return '';
+  const ad = towerState.dailyAdCounts || {};
+  const run = towerState.activeRun || null;
+  const runAd = (run && run.adUsed) || {};
+  const runSig = run
+    ? [
+      run.runId || '',
+      Number(run.runSeed) >>> 0,
+      normNonNegInt(run.currentFloor),
+      run.settled ? 1 : 0,
+      runAd.tower_wave_resupply ? 1 : 0,
+      runAd.tower_last_stand_revive ? 1 : 0,
+      runAd.tower_double_appraisal ? 1 : 0,
+      runAd.tower_early_slip_refund ? 1 : 0
+    ].join(':')
+    : 'none';
+  const payload = [
+    SHADOW_SALT,
+    towerState.dateKey || '',
+    normNonNegInt(towerState.dailyUsed),
+    normNonNegInt(towerState.maxObservedEpochMs),
+    towerState.clockFrozen ? 1 : 0,
+    normFixedInt(towerState.towerBossPity, 100),
+    towerState.floor10FirstCleared ? 1 : 0,
+    normNonNegInt(towerState.highestFloorCleared),
+    ad.dateKey || '',
+    normNonNegInt(ad.tower_wave_resupply),
+    normNonNegInt(ad.tower_last_stand_revive),
+    normNonNegInt(ad.tower_double_appraisal),
+    normNonNegInt(ad.tower_early_slip_refund),
+    runSig
+  ].join('|');
+  return fnv1aHash32(payload);
+}
+
+/**
+ * 显式字段白名单 + 固定键序（canonical key order）+ 整数/定点归一化签名载体
+ * 严禁对未排序对象、浮点抖动或临时引用直接 JSON.stringify
+ */
+function buildCanonicalTowerSigPayload(towerState) {
+  if (!towerState || typeof towerState !== 'object') return '';
+  const ad = (towerState.dailyAdCounts && typeof towerState.dailyAdCounts === 'object') ? towerState.dailyAdCounts : {};
+  const run = (towerState.activeRun && typeof towerState.activeRun === 'object') ? towerState.activeRun : null;
+  const runAd = (run && run.adUsed && typeof run.adUsed === 'object') ? run.adUsed : {};
+  const runBuffs = (run && run.buffs && typeof run.buffs === 'object') ? run.buffs : {};
+  const runPending = (run && run.pendingLoot && typeof run.pendingLoot === 'object') ? run.pendingLoot : {};
+
+  const resetKey = normSigStr(towerState.dailyResetKey || towerState.dateKey);
+  const dateKey = normSigStr(towerState.dateKey || towerState.dailyResetKey);
+  const adP3 = normNonNegInt(ad.tower_double_appraisal);
+  const adP4 = normNonNegInt(ad.tower_early_slip_refund);
+  const topP3 = towerState.p3DailyUsed !== undefined ? normNonNegInt(towerState.p3DailyUsed) : adP3;
+  const topP4 = towerState.p4DailyUsed !== undefined ? normNonNegInt(towerState.p4DailyUsed) : adP4;
+
+  const runCanonical = run
+    ? [
+      `runId=${normSigStr(run.runId)}`,
+      `runSeed=${Number(run.runSeed) >>> 0}`,
+      `rngStep=${normNonNegInt(run.rngStep)}`,
+      `floor=${normNonNegInt(run.floor !== undefined ? run.floor : run.currentFloor)}`,
+      `currentFloor=${normNonNegInt(run.currentFloor !== undefined ? run.currentFloor : run.floor)}`,
+      `wave=${normNonNegInt(run.wave)}`,
+      `phase=${normSigStr(run.phase)}`,
+      `hp=${normFixedInt(run.hp, 1)}`,
+      `maxHp=${normFixedInt(run.maxHp, 1)}`,
+      `apArrows=${normNonNegInt(run.apArrows)}`,
+      `buffJinwu=${normFixedInt(runBuffs.jinwuBuffTimer, 10)}`,
+      `buffJinwuCrit=${normFixedInt(runBuffs.jinwuCritBonus, 100)}`,
+      `buffChillImm=${normNonNegInt(runBuffs.jinwuChillImmuneCharges)}`,
+      `buffTriple=${normFixedInt(runBuffs.tripleVolleyTimer, 10)}`,
+      `buffChill=${normFixedInt(runBuffs.chillSlowTimer, 10)}`,
+      `pendingGold=${normNonNegInt(runPending.gold)}`,
+      `pendingEssence=${normNonNegInt(runPending.essence)}`,
+      `pendingDrops=${canonicalizePendingDrops(runPending.equipments)}`,
+      `settled=${normBoolBit(run.settled)}`,
+      `p1Used=${normBoolBit(run.p1Used !== undefined ? run.p1Used : runAd.tower_wave_resupply)}`,
+      `p2Used=${normBoolBit(run.p2Used !== undefined ? run.p2Used : runAd.tower_last_stand_revive)}`,
+      `p3Count=${normNonNegInt(run.p3Count !== undefined ? run.p3Count : (runAd.tower_double_appraisal ? 1 : 0))}`,
+      `p4Eligible=${normBoolBit(run.p4Eligible !== undefined ? run.p4Eligible : (normNonNegInt(run.floor !== undefined ? run.floor : run.currentFloor) <= 3 && !run.settled))}`,
+      `adP1=${normBoolBit(runAd.tower_wave_resupply)}`,
+      `adP2=${normBoolBit(runAd.tower_last_stand_revive)}`,
+      `adP3=${normBoolBit(runAd.tower_double_appraisal)}`,
+      `adP4=${normBoolBit(runAd.tower_early_slip_refund)}`
+    ].join(',')
+    : 'none';
+
+  return [
+    'v=2',
+    `salt=${SHADOW_SALT}`,
+    `dateKey=${dateKey}`,
+    `dailyResetKey=${resetKey}`,
+    `dailyUsed=${normNonNegInt(towerState.dailyUsed)}`,
+    `maxObservedEpochMs=${normNonNegInt(towerState.maxObservedEpochMs)}`,
+    `clockFrozen=${normBoolBit(towerState.clockFrozen)}`,
+    `towerBossPity=${normFixedInt(towerState.towerBossPity, 100)}`,
+    `floor10FirstCleared=${normBoolBit(towerState.floor10FirstCleared)}`,
+    `highestFloorCleared=${normNonNegInt(towerState.highestFloorCleared)}`,
+    `lastRunSeed=${Number(towerState.lastRunSeed) >>> 0}`,
+    `adDateKey=${normSigStr(ad.dateKey || resetKey)}`,
+    `p1DailyUsed=${normNonNegInt(ad.tower_wave_resupply)}`,
+    `p2DailyUsed=${normNonNegInt(ad.tower_last_stand_revive)}`,
+    `p3DailyUsed=${topP3}`,
+    `adP3DailyUsed=${adP3}`,
+    `p4DailyUsed=${topP4}`,
+    `adP4DailyUsed=${adP4}`,
+    `shareFallbackDateKey=${normSigStr(towerState.shareFallbackDateKey || resetKey)}`,
+    `shareFallbackUsed=${normNonNegInt(towerState.shareFallbackUsed)}`,
+    `activeRun=${runCanonical}`
+  ].join('|');
+}
+
+function computeTowerIntegrityHash(towerState) {
+  if (!towerState || typeof towerState !== 'object') return '';
+  return fnv1aMurmur3Sig(buildCanonicalTowerSigPayload(towerState));
+}
+
+function cloneCanonicalActiveRun(run) {
+  if (!run || typeof run !== 'object') return null;
+  const fl = normNonNegInt(run.floor !== undefined ? run.floor : run.currentFloor);
+  const runAd = (run.adUsed && typeof run.adUsed === 'object') ? run.adUsed : {};
+  const runBuffs = (run.buffs && typeof run.buffs === 'object') ? run.buffs : {};
+  const runPending = (run.pendingLoot && typeof run.pendingLoot === 'object') ? run.pendingLoot : {};
+  const rawDrops = Array.isArray(runPending.equipments) ? runPending.equipments : [];
+  const dropsCopy = [];
+  for (let i = 0; i < rawDrops.length; i += 1) {
+    const d = rawDrops[i];
+    if (!d || typeof d !== 'object') continue;
+    dropsCopy.push(JSON.parse(JSON.stringify(d)));
+  }
+  return {
+    runId: String(run.runId || ''),
+    runSeed: Number(run.runSeed) >>> 0,
+    rngStep: normNonNegInt(run.rngStep),
+    floor: fl,
+    currentFloor: fl,
+    wave: normNonNegInt(run.wave),
+    phase: String(run.phase || ''),
+    hp: normNonNegInt(run.hp),
+    maxHp: normNonNegInt(run.maxHp),
+    apArrows: normNonNegInt(run.apArrows),
+    buffs: {
+      jinwuBuffTimer: Math.round((Number(runBuffs.jinwuBuffTimer) || 0) * 10) / 10,
+      jinwuCritBonus: Math.round((Number(runBuffs.jinwuCritBonus) || 0) * 100) / 100,
+      jinwuChillImmuneCharges: normNonNegInt(runBuffs.jinwuChillImmuneCharges),
+      tripleVolleyTimer: Math.round((Number(runBuffs.tripleVolleyTimer) || 0) * 10) / 10,
+      chillSlowTimer: Math.round((Number(runBuffs.chillSlowTimer) || 0) * 10) / 10
+    },
+    pendingLoot: {
+      gold: normNonNegInt(runPending.gold),
+      essence: normNonNegInt(runPending.essence),
+      equipments: dropsCopy
+    },
+    startedAtMs: normNonNegInt(run.startedAtMs),
+    settled: Boolean(run.settled),
+    p1Used: Boolean(run.p1Used !== undefined ? run.p1Used : runAd.tower_wave_resupply),
+    p2Used: Boolean(run.p2Used !== undefined ? run.p2Used : runAd.tower_last_stand_revive),
+    p3Count: normNonNegInt(run.p3Count !== undefined ? run.p3Count : (runAd.tower_double_appraisal ? 1 : 0)),
+    p4Eligible: run.p4Eligible !== undefined ? Boolean(run.p4Eligible) : (fl >= 1 && fl <= 3 && !run.settled),
+    adUsed: {
+      tower_wave_resupply: Boolean(runAd.tower_wave_resupply || run.p1Used),
+      tower_last_stand_revive: Boolean(runAd.tower_last_stand_revive || run.p2Used),
+      tower_double_appraisal: Boolean(runAd.tower_double_appraisal || normNonNegInt(run.p3Count) > 0),
+      tower_early_slip_refund: Boolean(runAd.tower_early_slip_refund)
+    }
+  };
+}
+
+function writeTowerShadow(towerState) {
+  if (!towerState || typeof towerState !== 'object') return false;
+  syncTowerDerivedFields(towerState);
+  towerState.sigVersion = 2;
+  const sig = computeTowerIntegrityHash(towerState);
+  towerState.integritySig = sig;
+  towerState.integrityHash = sig;
+  const shadowPayload = {
+    version: ReleaseConfig.VERSION || '1.1.0',
+    sigVersion: 2,
+    dateKey: towerState.dateKey,
+    dailyResetKey: towerState.dailyResetKey,
+    dailyLimit: TOWER_DAILY_LIMIT,
+    dailyUsed: normNonNegInt(towerState.dailyUsed),
+    maxObservedEpochMs: normNonNegInt(towerState.maxObservedEpochMs),
+    clockFrozen: Boolean(towerState.clockFrozen),
+    clockFrozenReason: towerState.clockFrozenReason || '',
+    towerBossPity: Math.max(0, Math.round((Number(towerState.towerBossPity) || 0) * 100) / 100),
+    floor10FirstCleared: Boolean(towerState.floor10FirstCleared),
+    highestFloorCleared: normNonNegInt(towerState.highestFloorCleared),
+    lastRunSeed: Number(towerState.lastRunSeed) >>> 0,
+    p3DailyUsed: normNonNegInt(towerState.p3DailyUsed),
+    p4DailyUsed: normNonNegInt(towerState.p4DailyUsed),
+    shareFallbackDateKey: towerState.shareFallbackDateKey || towerState.dateKey,
+    shareFallbackUsed: normNonNegInt(towerState.shareFallbackUsed),
+    activeRun: cloneCanonicalActiveRun(towerState.activeRun),
+    dailyAdCounts: Object.assign(
+      {
+        dateKey: towerState.dateKey,
+        tower_wave_resupply: 0,
+        tower_last_stand_revive: 0,
+        tower_double_appraisal: 0,
+        tower_early_slip_refund: 0
+      },
+      towerState.dailyAdCounts || {}
+    ),
+    integritySig: sig,
+    integrityHash: sig
+  };
+  return PlatformAdapter.setStorage(ReleaseConfig.SHADOW_SAVE_KEY || 'shanhai_save_shadow_v1', shadowPayload);
+}
+
+function readTowerShadow() {
+  const raw = PlatformAdapter.getStorage(ReleaseConfig.SHADOW_SAVE_KEY || 'shanhai_save_shadow_v1', null);
+  if (!raw || typeof raw !== 'object') return null;
+  if (raw.integritySig) {
+    const expected = computeTowerIntegrityHash(raw);
+    if (raw.integritySig !== expected) {
+      return null;
+    }
+    return raw;
+  }
+  // 兼容早期 RC 8位 FNV-1a 影子存档平滑升级
+  if (raw.integrityHash && raw.integrityHash === computeLegacyTowerIntegrityHash(raw)) {
+    return Object.assign({}, raw, { _legacyV1Shadow: true });
+  }
+  return null;
+}
+
+const consumedP4RefundNonces = new Set();
+const MAX_P4_NONCES = 128;
+
+function recordP4RefundNonce(nonce) {
+  if (!nonce) return;
+  if (consumedP4RefundNonces.size >= MAX_P4_NONCES) {
+    const oldest = consumedP4RefundNonces.values().next().value;
+    if (oldest !== undefined) consumedP4RefundNonces.delete(oldest);
+  }
+  consumedP4RefundNonces.add(String(nonce));
+}
+
+function syncTowerRunSnapshot(saveState, towerSession, combatState) {
+  if (!saveState || !saveState.tower || !saveState.tower.activeRun) return false;
+  const run = saveState.tower.activeRun;
+  if (towerSession) {
+    const fl = Math.max(1, Math.min(10, Math.floor(Number(towerSession.floor) || run.currentFloor || 1)));
+    run.floor = fl;
+    run.currentFloor = fl;
+    run.wave = normNonNegInt(towerSession.gauntletWave);
+    run.phase = String(towerSession.phase || run.phase || 'climb');
+    if (towerSession.rng && typeof towerSession.rng.getStep === 'function') {
+      run.rngStep = normNonNegInt(towerSession.rng.getStep());
+    }
+    if (!run.buffs || typeof run.buffs !== 'object') run.buffs = {};
+    run.buffs.jinwuBuffTimer = Math.round(Math.max(0, Number(towerSession.jinwuBuffTimer) || 0) * 10) / 10;
+    run.buffs.jinwuCritBonus = Math.round(Math.max(0, Number(towerSession.jinwuCritBonus) || 0) * 100) / 100;
+    run.buffs.jinwuChillImmuneCharges = normNonNegInt(towerSession.jinwuChillImmuneCharges);
+    run.buffs.chillSlowTimer = Math.round(Math.max(0, Number(towerSession.chillSlowTimer) || 0) * 10) / 10;
+    run.pendingLoot = {
+      gold: normNonNegInt(towerSession.accumulatedGold),
+      essence: normNonNegInt(towerSession.accumulatedEssence),
+      equipments: Array.isArray(towerSession.accumulatedEquipments)
+        ? towerSession.accumulatedEquipments.map((it) => JSON.parse(JSON.stringify(it)))
+        : []
+    };
+    run.p1Used = Boolean(towerSession.p1Banner && towerSession.p1Banner.used);
+    run.p2Used = Boolean(towerSession.p2ReviveUsed);
+    run.p3Count = towerSession.p3DoubleAppraisalUsed ? 1 : normNonNegInt(run.p3Count);
+    run.p4Eligible = fl >= 1 && fl <= 3 && !run.settled;
+    if (!run.adUsed || typeof run.adUsed !== 'object') run.adUsed = {};
+    run.adUsed.tower_wave_resupply = run.p1Used;
+    run.adUsed.tower_last_stand_revive = run.p2Used;
+    run.adUsed.tower_double_appraisal = run.p3Count > 0;
+  }
+  if (combatState) {
+    run.hp = normNonNegInt(Math.round(Number(combatState.playerHp) || 0));
+    run.maxHp = normNonNegInt(Math.round(Number(combatState.playerMaxHp) || 100));
+    run.apArrows = normNonNegInt(combatState.armorPierceArrows);
+    if (!run.buffs || typeof run.buffs !== 'object') run.buffs = {};
+    run.buffs.tripleVolleyTimer = Math.round(Math.max(0, Number(combatState.tripleVolleyTimer) || 0) * 10) / 10;
+  }
+  return true;
+}
 
 let lastPersistWarnAt = 0;
 
@@ -44,10 +535,10 @@ function showThrottledStorageToast(title) {
 
 function getEquipmentConvertValue(item) {
   const r = item && item.rarity;
-  if (r === 'unique') return { gold: 45, essence: 12 };
-  if (r === 'rare') return { gold: 16, essence: 4 };
-  if (r === 'magic') return { gold: 8, essence: 2 };
-  return { gold: 4, essence: 1 };
+  if (r === 'unique' || r === 'legendary') return { gold: 45, essence: 12, iron: 8 };
+  if (r === 'rare') return { gold: 16, essence: 4, iron: 4 };
+  if (r === 'magic') return { gold: 8, essence: 2, iron: 2 };
+  return { gold: 4, essence: 1, iron: 1 };
 }
 
 function getCharmQualityScore(charm) {
@@ -216,8 +707,9 @@ function createDefaultSave() {
     heroId: 'hero_hunter',
     difficulty: 'normal',
     onboardingSeen: false,
+    newbieGiftClaimed: false,
     gold: 85,
-    arrows: 38,
+    arrows: 30,
     inFlightArrows: 0,
     essence: 2,
     qiCap: 100,
@@ -266,23 +758,490 @@ function createDefaultSave() {
       bossesDefeated: 0,
       defeatedBossIds: [],
       highestScore: 0,
-      encountersMet: 0
+      encountersMet: 0,
+      bossKillsSinceLegendary: 0,
+      act1Stage3FirstCleared: false
     },
     dailyAssist: {
       dateKey: PlatformAdapter.getBeijingIsoNow().slice(0, 10),
       usedCount: 0,
       maxCount: ReleaseConfig.DAILY_FREE_ASSIST_MAX
     },
+    tower: createDefaultTowerState(nowMs),
     settings: {
       muted: false
     }
   };
 }
 
-function loadSave() {
+/**
+ * 五层防刷核心校验：
+ * 1. 比对主存档与 shanhai_save_shadow_v1 影子存档，检测外部篡改 dailyUsed / 时钟水位 / 广告次数，自动回滚 tower 字段且保留主线进度
+ * 2. 单调时钟水位线 maxObservedEpochMs 校验：若系统时间回拨超过 60 秒（如回拨 1 小时），触发「天机时序异常」冻结
+ * 3. 自然日跨日安全重置（仅在未回拨时钟且 dateKey 严格递增时清零 dailyUsed）
+ */
+function verifyTowerIntegrity(saveState, explicitNowMs, options) {
+  const opts = options || {};
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  if (!saveState || typeof saveState !== 'object') {
+    return { ok: false, tampered: false, rolledBack: false, clockFrozen: false, message: '存档尚未就绪' };
+  }
+  const defTower = createDefaultTowerState(nowMs);
+  let migrated = false;
+  if (!saveState.tower || typeof saveState.tower !== 'object') {
+    saveState.tower = defTower;
+    migrated = true;
+  } else {
+    saveState.tower = Object.assign(defTower, saveState.tower, {
+      dailyLimit: TOWER_DAILY_LIMIT,
+      dailyAdCounts: Object.assign(defTower.dailyAdCounts, saveState.tower.dailyAdCounts || {})
+    });
+  }
+
+  const t = saveState.tower;
+  const shadow = readTowerShadow();
+  let rolledBack = false;
+  let tampered = false;
+  let towerMutated = false;
+
+  if (shadow) {
+    const isSmoothLegacyUpgrade = Boolean(
+      shadow._legacyV1Shadow &&
+      !t.integritySig &&
+      t.integrityHash &&
+      t.integrityHash === computeLegacyTowerIntegrityHash(t)
+    );
+    if (isSmoothLegacyUpgrade) {
+      migrated = true;
+      towerMutated = true;
+    } else {
+      const expectedMainSig = computeTowerIntegrityHash(t);
+      const currentSig = t.integritySig || t.integrityHash || '';
+      const shadowSig = shadow.integritySig || shadow.integrityHash || '';
+      const sigMismatch = (!currentSig || currentSig !== expectedMainSig || (shadow.integritySig && currentSig !== shadowSig));
+      const sameDayQuotaLowered = shadow.dateKey === t.dateKey && normNonNegInt(t.dailyUsed) < normNonNegInt(shadow.dailyUsed);
+      const earlierDayForged = String(t.dateKey || '') < String(shadow.dateKey || '');
+      const clockLowered = normNonNegInt(t.maxObservedEpochMs) < normNonNegInt(shadow.maxObservedEpochMs);
+      const sameAdDay = Boolean(
+        shadow.dailyAdCounts && t.dailyAdCounts &&
+        shadow.dailyAdCounts.dateKey === t.dailyAdCounts.dateKey
+      );
+      const adP1Lowered = sameAdDay &&
+        normNonNegInt(t.dailyAdCounts.tower_wave_resupply) < normNonNegInt(shadow.dailyAdCounts.tower_wave_resupply);
+      const adP2Lowered = sameAdDay &&
+        normNonNegInt(t.dailyAdCounts.tower_last_stand_revive) < normNonNegInt(shadow.dailyAdCounts.tower_last_stand_revive);
+      const adP3Lowered = sameAdDay &&
+        Math.min(normNonNegInt(t.dailyAdCounts.tower_double_appraisal), normNonNegInt(t.p3DailyUsed)) < normNonNegInt(shadow.dailyAdCounts.tower_double_appraisal);
+      const adP4Lowered = sameAdDay &&
+        Math.min(normNonNegInt(t.dailyAdCounts.tower_early_slip_refund), normNonNegInt(t.p4DailyUsed)) < normNonNegInt(shadow.dailyAdCounts.tower_early_slip_refund);
+      const shareFallbackLowered = (shadow.shareFallbackDateKey || shadow.dateKey) === (t.shareFallbackDateKey || t.dateKey) &&
+        normNonNegInt(t.shareFallbackUsed) < normNonNegInt(shadow.shareFallbackUsed);
+      const activeRunPresenceMismatch = Boolean(t.activeRun) !== Boolean(shadow.activeRun);
+      const activeRunAdTampered = Boolean(
+        shadow.activeRun && shadow.activeRun.adUsed && t.activeRun &&
+        shadow.activeRun.runId === t.activeRun.runId &&
+        ['tower_wave_resupply', 'tower_last_stand_revive', 'tower_double_appraisal', 'tower_early_slip_refund'].some(
+          (k) => Boolean(shadow.activeRun.adUsed[k]) && !(t.activeRun.adUsed && t.activeRun.adUsed[k])
+        )
+      );
+
+      if (
+        sigMismatch ||
+        sameDayQuotaLowered ||
+        earlierDayForged ||
+        clockLowered ||
+        adP1Lowered ||
+        adP2Lowered ||
+        adP3Lowered ||
+        adP4Lowered ||
+        shareFallbackLowered ||
+        activeRunPresenceMismatch ||
+        activeRunAdTampered
+      ) {
+        // 5C-2 影子整包深拷贝彻底还原：以 shanhai_save_shadow_v1 为准，shadow.activeRun 为空时强制置 null
+        tampered = true;
+        rolledBack = true;
+        t.sigVersion = 2;
+        t.dateKey = shadow.dateKey;
+        t.dailyResetKey = shadow.dailyResetKey || shadow.dateKey;
+        t.dailyLimit = TOWER_DAILY_LIMIT;
+        t.dailyUsed = normNonNegInt(shadow.dailyUsed);
+        t.maxObservedEpochMs = Math.max(normNonNegInt(shadow.maxObservedEpochMs), normNonNegInt(t.maxObservedEpochMs));
+        t.clockFrozen = Boolean(t.clockFrozen || shadow.clockFrozen);
+        t.clockFrozenReason = t.clockFrozen ? (shadow.clockFrozenReason || t.clockFrozenReason || '') : '';
+        t.dailyAdCounts = Object.assign(
+          {
+            dateKey: shadow.dateKey,
+            tower_wave_resupply: 0,
+            tower_last_stand_revive: 0,
+            tower_double_appraisal: 0,
+            tower_early_slip_refund: 0
+          },
+          shadow.dailyAdCounts ? JSON.parse(JSON.stringify(shadow.dailyAdCounts)) : {}
+        );
+        t.p3DailyUsed = normNonNegInt(t.dailyAdCounts.tower_double_appraisal);
+        t.p4DailyUsed = normNonNegInt(t.dailyAdCounts.tower_early_slip_refund);
+        t.shareFallbackDateKey = shadow.shareFallbackDateKey || shadow.dateKey;
+        t.shareFallbackUsed = normNonNegInt(shadow.shareFallbackUsed);
+        t.activeRun = shadow.activeRun ? cloneCanonicalActiveRun(shadow.activeRun) : null;
+        t.towerBossPity = Math.max(0, Math.round((Number(shadow.towerBossPity) || 0) * 100) / 100);
+        t.floor10FirstCleared = Boolean(shadow.floor10FirstCleared);
+        t.highestFloorCleared = normNonNegInt(shadow.highestFloorCleared);
+        t.lastRunSeed = Number(shadow.lastRunSeed) >>> 0;
+      }
+    }
+  } else if (!t.integritySig) {
+    // v1.0.2 旧存档首次升级迁移：尚无影子档，平滑补签且绝不误触发防篡改回滚
+    migrated = true;
+    towerMutated = true;
+  }
+
+  // 单调时钟水位线检测（防回拨时钟刷次）
+  const watermark = normNonNegInt(t.maxObservedEpochMs);
+  if (watermark > 0 && nowMs + CLOCK_BACKWARD_TOLERANCE_MS < watermark) {
+    t.clockFrozen = true;
+    t.clockFrozenReason = '天机时序异常：检测到系统时间异常回拨，通天塔试炼与驿报已暂时冻结';
+    writeTowerShadow(t);
+    PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
+    return {
+      ok: false,
+      tampered,
+      rolledBack,
+      migrated,
+      clockFrozen: true,
+      code: 'clock_tampered',
+      message: t.clockFrozenReason
+    };
+  }
+
+  // 正常时间前进：推进单调水位线，若时钟恢复至水位线之上自动解除冻结
+  if (nowMs > watermark) {
+    t.maxObservedEpochMs = nowMs;
+    towerMutated = true;
+  }
+  if (nowMs >= watermark && t.clockFrozen) {
+    t.clockFrozen = false;
+    t.clockFrozenReason = '';
+    towerMutated = true;
+  }
+
+  // 仅当自然日严格前移时刷新每日限额（含 1004 分享兜底计数）
+  const todayKey = getBeijingDateKeyFromMs(nowMs);
+  if (todayKey > String(t.dateKey || '')) {
+    t.dateKey = todayKey;
+    t.dailyResetKey = todayKey;
+    t.dailyUsed = 0;
+    t.p3DailyUsed = 0;
+    t.p4DailyUsed = 0;
+    t.shareFallbackDateKey = todayKey;
+    t.shareFallbackUsed = 0;
+    t.dailyAdCounts = {
+      dateKey: todayKey,
+      tower_wave_resupply: 0,
+      tower_last_stand_revive: 0,
+      tower_double_appraisal: 0,
+      tower_early_slip_refund: 0
+    };
+    towerMutated = true;
+  }
+  if (!t.dailyAdCounts || t.dailyAdCounts.dateKey !== t.dateKey) {
+    t.dailyAdCounts = {
+      dateKey: t.dateKey,
+      tower_wave_resupply: 0,
+      tower_last_stand_revive: 0,
+      tower_double_appraisal: 0,
+      tower_early_slip_refund: 0
+    };
+    t.p3DailyUsed = 0;
+    t.p4DailyUsed = 0;
+    towerMutated = true;
+  }
+  if (t.shareFallbackDateKey !== t.dateKey) {
+    t.shareFallbackDateKey = t.dateKey;
+    t.shareFallbackUsed = 0;
+    towerMutated = true;
+  }
+
+  if (rolledBack || (towerMutated && !opts.deferPersist)) {
+    writeTowerShadow(t);
+    PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
+  }
+  return {
+    ok: true,
+    tampered,
+    rolledBack,
+    migrated,
+    clockFrozen: false,
+    code: rolledBack ? 'shadow_rolled_back' : 'ok',
+    message: rolledBack ? '检测到通天塔次数异常，已自玄机影档恢复真实余次并保留主线进度' : ''
+  };
+}
+
+function getTowerRemainingRuns(saveState, explicitNowMs) {
+  verifyTowerIntegrity(saveState, explicitNowMs);
+  const t = saveState.tower;
+  return Math.max(0, TOWER_DAILY_LIMIT - (Number(t.dailyUsed) || 0));
+}
+
+function isTowerUnlocked(saveState) {
+  return Boolean(
+    saveState &&
+    saveState.statsRecord &&
+    (saveState.statsRecord.act1Stage3FirstCleared === true ||
+      (Array.isArray(saveState.statsRecord.defeatedBossIds) && saveState.statsRecord.defeatedBossIds.includes('iron_bear_king')))
+  );
+}
+
+/**
+ * 开局原子扣次与 32 位 runSeed 锁种（点击入塔第 1 秒立即扣减 dailyUsed += 1，绝不售卖第 4 次）
+ */
+function beginTowerRun(saveState, options) {
+  const opts = options || {};
+  const nowMs = typeof opts.nowMs === 'number' && Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
+  const check = verifyTowerIntegrity(saveState, nowMs);
+  if (!check.ok || check.clockFrozen) {
+    return {
+      ok: false,
+      frozen: true,
+      code: check.code || 'clock_tampered',
+      message: check.message || '天机时序异常，暂不可登塔'
+    };
+  }
+
+  if (!opts.bypassUnlock && !isTowerUnlocked(saveState)) {
+    return {
+      ok: false,
+      code: 'tower_locked',
+      message: '通关第一幕第三关玄铁黑熊王后解锁通天塔·不周试炼'
+    };
+  }
+
+  const t = saveState.tower;
+  // 若存在未结算的对局（强退恢复），直接复用原 runSeed，绝不重掷种子防 S/L
+  if (t.activeRun && !t.activeRun.settled && !opts.forceNewRun) {
+    persistSave(saveState);
+    return {
+      ok: true,
+      resumed: true,
+      run: t.activeRun,
+      dailyUsed: t.dailyUsed,
+      remaining: Math.max(0, TOWER_DAILY_LIMIT - t.dailyUsed),
+      message: `已恢复未竟登塔试炼（第${t.activeRun.currentFloor}层），本局天机命种保持不变`
+    };
+  }
+
+  if ((Number(t.dailyUsed) || 0) >= TOWER_DAILY_LIMIT) {
+    return {
+      ok: false,
+      code: 'daily_limit_reached',
+      dailyUsed: t.dailyUsed,
+      remaining: 0,
+      message: '今日通天塔登塔令已用尽（3/3），明日寅时重置'
+    };
+  }
+
+  // 原子扣减次数 + 生成 32 位确定性种子
+  t.dailyUsed = Math.min(TOWER_DAILY_LIMIT, (Number(t.dailyUsed) || 0) + 1);
+  const startFloor = Math.max(1, Math.min(10, Math.floor(Number(opts.startFloor) || 1)));
+  const seedVal = (opts.fixedSeed !== undefined && opts.fixedSeed !== null)
+    ? (Number(opts.fixedSeed) >>> 0) || 1
+    : (((nowMs ^ (t.dailyUsed * 2654435761) ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0) || 1337);
+
+  t.lastRunSeed = seedVal;
+  t.activeRun = {
+    runId: `tr_${nowMs.toString(36)}_${t.dailyUsed}`,
+    runSeed: seedVal,
+    rngStep: 0,
+    floor: startFloor,
+    currentFloor: startFloor,
+    wave: startFloor === 10 ? 1 : 0,
+    phase: startFloor === 10 ? (opts.startPhase === 'floor10_phase2' ? 'floor10_phase2' : 'floor10_phase1') : 'climb',
+    hp: 100,
+    maxHp: 100,
+    apArrows: 12,
+    buffs: {
+      jinwuBuffTimer: 0,
+      jinwuCritBonus: 0,
+      jinwuChillImmuneCharges: 0,
+      tripleVolleyTimer: 0,
+      chillSlowTimer: 0
+    },
+    pendingLoot: {
+      gold: 0,
+      essence: 0,
+      equipments: []
+    },
+    startedAtMs: nowMs,
+    settled: false,
+    p1Used: false,
+    p2Used: false,
+    p3Count: 0,
+    p4Eligible: startFloor >= 1 && startFloor <= 3,
+    adUsed: {
+      tower_wave_resupply: false,
+      tower_last_stand_revive: false,
+      tower_double_appraisal: false,
+      tower_early_slip_refund: false
+    }
+  };
+
+  persistSave(saveState);
+  return {
+    ok: true,
+    resumed: false,
+    run: t.activeRun,
+    dailyUsed: t.dailyUsed,
+    remaining: Math.max(0, TOWER_DAILY_LIMIT - t.dailyUsed),
+    message: `已消耗登塔令进入通天塔·不周试炼（今日剩余 ${Math.max(0, TOWER_DAILY_LIMIT - t.dailyUsed)}/${TOWER_DAILY_LIMIT}）`
+  };
+}
+
+function finishTowerRun(saveState, summary) {
+  if (!saveState || !saveState.tower) return false;
+  const t = saveState.tower;
+  const info = summary || {};
+  if (typeof info.clearedFloor === 'number' && info.clearedFloor > (t.highestFloorCleared || 0)) {
+    t.highestFloorCleared = Math.min(10, Math.floor(info.clearedFloor));
+  }
+  if (info.floor10Cleared) {
+    t.floor10FirstCleared = true;
+  }
+  if (typeof info.pityDelta === 'number' && info.pityDelta !== 0) {
+    t.towerBossPity = Math.max(0, Math.round(((Number(t.towerBossPity) || 0) + info.pityDelta) * 100) / 100);
+  }
+  if (info.resetPity) {
+    t.towerBossPity = 0;
+  }
+  if (t.activeRun) {
+    t.activeRun.settled = true;
+  }
+  t.activeRun = null;
+  persistSave(saveState);
+  return true;
+}
+
+/**
+ * 5C-3 P4 早夭折戟护符单事务原子退票：
+ * 校验 1-3 层失败、p4DailyUsed < 1 及 L1 激励视频有效关闭（nonce + performance.now() >= 4500ms）后，
+ * 在同一次内存变更中完成退票、p4DailyUsed += 1、扣回前 3 层暂存金币与精粹、activeRun = null，
+ * 最后仅执行一次重算签名与主档/影子档落盘。
+ */
+function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
+  const opts = (typeof optionsOrNowMs === 'object' && optionsOrNowMs !== null)
+    ? optionsOrNowMs
+    : { nowMs: optionsOrNowMs };
+  const nowMs = typeof opts.nowMs === 'number' && Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
+  const check = verifyTowerIntegrity(saveState, nowMs, { deferPersist: true });
+  if (!check.ok || check.clockFrozen) {
+    return { ok: false, code: check.code || 'clock_tampered', message: check.message || '天机时序异常' };
+  }
+  const fl = Math.floor(Number(failedFloor) || 0);
+  if (fl < 1 || fl > 3) {
+    return { ok: false, code: 'invalid_floor', message: '仅限第一至第三层折戟时可使用折戟护符' };
+  }
+  const t = saveState.tower;
+  const p4DailyUsed = Math.max(
+    normNonNegInt(t.p4DailyUsed),
+    normNonNegInt(t.dailyAdCounts && t.dailyAdCounts.tower_early_slip_refund)
+  );
+  if (p4DailyUsed >= 1) {
+    return { ok: false, code: 'p4_daily_limit', message: '今日早夭折戟护符已使用，明日重置' };
+  }
+
+  // L1 激励视频有效关闭校验（nonce 一次性防重放 + 非预览态 >= 4500ms）
+  const adProof = opts.adProof || null;
+  if (adProof || opts.requireAdProof === true) {
+    if (!adProof || adProof.rewarded !== true) {
+      return { ok: false, code: 'ad_not_rewarded', message: '未完成激励驿报观影，未触发折戟护符' };
+    }
+    const nonce = typeof adProof.nonce === 'string' ? adProof.nonce.trim() : '';
+    if (!nonce) {
+      return { ok: false, code: 'missing_nonce', message: '缺少一次性激励核验凭证，未触发折戟护符' };
+    }
+    if (consumedP4RefundNonces.has(nonce)) {
+      return { ok: false, code: 'nonce_replayed', message: '该激励核验凭证已核销，禁止重复退票' };
+    }
+    if (adProof.isPreview !== true && adProof.mode === 'rewarded_video') {
+      const elapsed = Number(adProof.elapsedMs);
+      if (!Number.isFinite(elapsed) || elapsed < 4500) {
+        return { ok: false, code: 'too_fast_skip', message: '激励视频有效时长不足，未触发折戟护符' };
+      }
+    }
+    recordP4RefundNonce(nonce);
+  }
+
+  const goldDeduct = normNonNegInt(opts.goldToDeduct);
+  const essenceDeduct = normNonNegInt(opts.essenceToDeduct);
+
+  // 同一次原子内存变更：退还登塔令 + p4DailyUsed += 1 + 扣回前 3 层暂存金币与精粹 + 清空 activeRun
+  t.dailyUsed = Math.max(0, normNonNegInt(t.dailyUsed) - 1);
+  if (!t.dailyAdCounts || typeof t.dailyAdCounts !== 'object') {
+    t.dailyAdCounts = {
+      dateKey: t.dateKey,
+      tower_wave_resupply: 0,
+      tower_last_stand_revive: 0,
+      tower_double_appraisal: 0,
+      tower_early_slip_refund: 0
+    };
+  }
+  t.dailyAdCounts.tower_early_slip_refund = p4DailyUsed + 1;
+  t.p4DailyUsed = t.dailyAdCounts.tower_early_slip_refund;
+  saveState.gold = Math.max(0, normNonNegInt(saveState.gold) - goldDeduct);
+  saveState.essence = Math.max(0, normNonNegInt(saveState.essence) - essenceDeduct);
+  t.activeRun = null;
+
+  // 单次落盘：重算 canonical integritySig 并仅写一次影子档与主档
+  persistSave(saveState);
+  return {
+    ok: true,
+    dailyUsed: t.dailyUsed,
+    p4DailyUsed: t.p4DailyUsed,
+    goldDeducted: goldDeduct,
+    essenceDeducted: essenceDeduct,
+    remaining: Math.max(0, TOWER_DAILY_LIMIT - t.dailyUsed),
+    message: `早夭折戟护符生效！已返还登塔令一枚（今日剩余 ${Math.max(0, TOWER_DAILY_LIMIT - t.dailyUsed)}/${TOWER_DAILY_LIMIT}）并清零前三层碎料`
+  };
+}
+
+function resetTowerDailyQuotaForPreview(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' ? explicitNowMs : Date.now();
+  if (!saveState) return null;
+  const dateKey = getBeijingDateKeyFromMs(nowMs);
+  const prevPity = (saveState.tower && Number(saveState.tower.towerBossPity)) || 0;
+  const prevFirst = Boolean(saveState.tower && saveState.tower.floor10FirstCleared);
+  const prevHigh = (saveState.tower && Number(saveState.tower.highestFloorCleared)) || 0;
+  saveState.tower = Object.assign(createDefaultTowerState(nowMs), {
+    dateKey,
+    dailyUsed: 0,
+    maxObservedEpochMs: nowMs,
+    clockFrozen: false,
+    clockFrozenReason: '',
+    towerBossPity: prevPity,
+    floor10FirstCleared: prevFirst,
+    highestFloorCleared: prevHigh,
+    activeRun: null,
+    dailyAdCounts: {
+      dateKey,
+      tower_wave_resupply: 0,
+      tower_last_stand_revive: 0,
+      tower_double_appraisal: 0,
+      tower_early_slip_refund: 0
+    }
+  });
+  if (saveState.statsRecord) {
+    saveState.statsRecord.act1Stage3FirstCleared = true;
+  }
+  persistSave(saveState);
+  return saveState.tower;
+}
+
+function loadSave(explicitNowMs) {
   const saved = PlatformAdapter.getStorage(ReleaseConfig.LOCAL_SAVE_KEY, null);
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
   const def = createDefaultSave();
   if (!saved || typeof saved !== 'object') {
+    def.tower = createDefaultTowerState(nowMs);
+    writeTowerShadow(def.tower);
     PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, def);
     return def;
   }
@@ -290,6 +1249,8 @@ function loadSave() {
   if (!Array.isArray(mergedStats.defeatedBossIds)) {
     mergedStats.defeatedBossIds = [];
   }
+  mergedStats.bossKillsSinceLegendary = Math.max(0, Math.floor(Number(mergedStats.bossKillsSinceLegendary) || 0));
+  mergedStats.act1Stage3FirstCleared = mergedStats.act1Stage3FirstCleared === true;
   const mergedBestiary = Object.assign(
     { scrolls: {}, unlocked: {} },
     saved.bestiary || {},
@@ -307,13 +1268,17 @@ function loadSave() {
     nextRoundBuff: Object.assign(def.nextRoundBuff, saved.nextRoundBuff || {}),
     herbGarden: Object.assign(def.herbGarden, saved.herbGarden || {}),
     statsRecord: mergedStats,
+    tower: Object.assign(createDefaultTowerState(nowMs), saved.tower || {}),
     settings: Object.assign(def.settings, saved.settings || {})
   });
+  outSave.newbieGiftClaimed = saved.newbieGiftClaimed === true;
   outSave.inFlightArrows = Math.max(0, Math.floor(Number(saved.inFlightArrows) || 0));
   StoryEngine.ensureBondSaveState(outSave);
+  const integrityRes = verifyTowerIntegrity(outSave, nowMs);
   const refundedArrows = refundInFlightArrows(outSave, { skipPersist: true });
   const capSweep = enforceInventoryCaps(outSave);
-  if (refundedArrows > 0 || capSweep.convertedCount > 0) {
+  if (refundedArrows > 0 || capSweep.convertedCount > 0 || integrityRes.rolledBack || integrityRes.migrated || !outSave.tower.integritySig) {
+    writeTowerShadow(outSave.tower);
     PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, outSave);
   }
   return outSave;
@@ -321,6 +1286,9 @@ function loadSave() {
 
 function persistSave(saveState) {
   const capSweep = enforceInventoryCaps(saveState);
+  if (saveState && saveState.tower) {
+    writeTowerShadow(saveState.tower);
+  }
   const success = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
   if (!success) {
     console.error('Critical: Failed to persist save!');
@@ -547,6 +1515,12 @@ function computeEffectiveStats(saveState) {
   let mf = isNormal ? 0 : ((Number(buff.mfBonus) || 0) + bondTotals.mf);
   let bossTimeSave = 0;
   let stayExtend = 0;
+  let drawSpeedBonus = 0;
+  let equipCritBonus = 0;
+  let bossDmgBonus = 0;
+  let weakCritBonus = 0;
+  let arrowRecoverChance = 0;
+  const legendaryEffects = {};
   const slotStates = {};
 
   for (let i = 0; i < EQUIPMENT_SLOTS.length; i += 1) {
@@ -556,7 +1530,7 @@ function computeEffectiveStats(saveState) {
       slotStates[slot] = { item: null, sealed: false };
       continue;
     }
-    const sealed = isNormal && eq.rarity !== 'white';
+    const sealed = isNormal && eq.rarity !== 'white' && eq.rarity !== 'common';
     slotStates[slot] = { item: eq, sealed };
 
     if (sealed) {
@@ -577,6 +1551,14 @@ function computeEffectiveStats(saveState) {
     }
     bossTimeSave += Number(st.bossTimeSave) || 0;
     stayExtend += Number(st.stayExtend) || 0;
+    drawSpeedBonus += Number(st.drawSpeedBonus) || 0;
+    equipCritBonus += Number(st.critBonus) || 0;
+    bossDmgBonus += Number(st.bossDmgBonus) || 0;
+    weakCritBonus += Number(st.weakCritBonus) || 0;
+    arrowRecoverChance += Number(st.arrowRecoverChance) || 0;
+    if (eq.legendaryEffectId) {
+      legendaryEffects[eq.legendaryEffectId] = true;
+    }
   }
 
   let charmMF = 0;
@@ -605,10 +1587,15 @@ function computeEffectiveStats(saveState) {
     charmMF: Math.round(charmMF),
     bossTimeSave: Math.min(2.8, Math.round(bossTimeSave * 100) / 100),
     stayExtend: Math.min(0.65, Math.round(stayExtend * 100) / 100),
+    drawSpeedBonus: Math.min(0.60, Math.round(drawSpeedBonus * 100) / 100),
+    bossDmgBonus: Math.min(1.20, Math.round(bossDmgBonus * 100) / 100),
+    weakCritBonus: Math.min(1.50, Math.round(weakCritBonus * 100) / 100),
+    arrowRecoverChance: Math.min(0.65, Math.round(arrowRecoverChance * 100) / 100),
+    legendaryEffects,
     qiCap: (saveState.qiCap || 100) + bondTotals.qiCapBonus,
     swayMult: Math.round(((Number(buff.swayMult) || 1.0) * bondTotals.swayMultFactor) * 1000) / 1000,
     qiRegenBonus: Math.round(((Number(buff.qiRegenBonus) || 0) + bondTotals.qiRegenBonus) * 10) / 10,
-    critBonus: Math.round(((Number(buff.critBonus) || 0) + bondTotals.critBonus) * 100) / 100,
+    critBonus: Math.round(((Number(buff.critBonus) || 0) + bondTotals.critBonus + equipCritBonus) * 100) / 100,
     windDriftReduction: bondTotals.windDriftReduction,
     eliteSpawnWeightMult: bondTotals.eliteSpawnWeightMult,
     armoryDiscount: bondTotals.armoryDiscount,
@@ -916,29 +1903,99 @@ function salvageBagEquipment(saveState, instanceId) {
   const idx = saveState.bagEquipment.findIndex((it) => it.instanceId === instanceId);
   if (idx === -1) return { ok: false, message: '未找到待拆解装备' };
   const item = saveState.bagEquipment[idx];
-  let essenceGain = 1;
-  let goldGain = 4;
-  if (item.rarity === 'magic') {
-    essenceGain = 2;
-    goldGain = 8;
-  } else if (item.rarity === 'rare') {
-    essenceGain = 4;
-    goldGain = 16;
-  } else if (item.rarity === 'unique') {
-    essenceGain = 12;
-    goldGain = 45;
-  }
-  essenceGain += bondTotals.salvageBonusEssence || 0;
+  const conv = getEquipmentConvertValue(item);
+  const essenceGain = conv.essence + (bondTotals.salvageBonusEssence || 0);
+  const goldGain = conv.gold;
+  const ironGain = conv.iron || 1;
   saveState.bagEquipment.splice(idx, 1);
   saveState.essence = (saveState.essence || 0) + essenceGain;
   saveState.gold += goldGain;
+  if (!saveState.materials || typeof saveState.materials !== 'object') {
+    saveState.materials = {};
+  }
+  saveState.materials.refined_iron = (Number(saveState.materials.refined_iron) || 0) + ironGain;
   persistSave(saveState);
   return {
     ok: true,
     essenceGain,
     goldGain,
-    message: `熔炼【${item.name}】，得玄铁精粹 ×${essenceGain}、碎银 +${goldGain}`
+    ironGain,
+    message: `熔炼【${item.name}】，得猎金 +${goldGain}、精铁 ×${ironGain}、玄铁精粹 ×${essenceGain}`
   };
+}
+
+/**
+ * 行囊一键熔炼多余未穿戴的凡品（白装）与灵品（蓝装），保留所有珍品（亮黄）与古宝传奇（暗金）
+ */
+function bulkSalvageCommonAndMagic(saveState) {
+  if (!saveState || !Array.isArray(saveState.bagEquipment)) {
+    return { ok: false, salvagedCount: 0, goldGain: 0, ironGain: 0, essenceGain: 0, message: '行囊暂无可熔炼器械' };
+  }
+  const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
+  const kept = [];
+  let salvagedCount = 0;
+  let goldGain = 0;
+  let ironGain = 0;
+  let essenceGain = 0;
+
+  for (let i = 0; i < saveState.bagEquipment.length; i += 1) {
+    const it = saveState.bagEquipment[i];
+    const r = it && it.rarity;
+    if (!r || r === 'white' || r === 'common' || r === 'magic') {
+      const conv = getEquipmentConvertValue(it);
+      salvagedCount += 1;
+      goldGain += conv.gold;
+      ironGain += conv.iron || 1;
+      essenceGain += conv.essence + (bondTotals.salvageBonusEssence || 0);
+    } else {
+      kept.push(it);
+    }
+  }
+
+  if (salvagedCount === 0) {
+    return {
+      ok: false,
+      salvagedCount: 0,
+      goldGain: 0,
+      ironGain: 0,
+      essenceGain: 0,
+      remainingCount: kept.length,
+      message: '行囊中暂无闲置凡品或灵品器械可熔炼'
+    };
+  }
+
+  saveState.bagEquipment = kept;
+  saveState.gold = (Number(saveState.gold) || 0) + goldGain;
+  saveState.essence = (Number(saveState.essence) || 0) + essenceGain;
+  if (!saveState.materials || typeof saveState.materials !== 'object') {
+    saveState.materials = {};
+  }
+  saveState.materials.refined_iron = (Number(saveState.materials.refined_iron) || 0) + ironGain;
+  persistSave(saveState);
+
+  return {
+    ok: true,
+    salvagedCount,
+    goldGain,
+    ironGain,
+    essenceGain,
+    remainingCount: kept.length,
+    message: `一键熔炼 ${salvagedCount} 件凡/灵品，得猎金 +${goldGain}、精铁 ×${ironGain}、玄铁精粹 ×${essenceGain}！`
+  };
+}
+
+function recordBossKillPity(saveState, droppedLegendary) {
+  if (!saveState || typeof saveState !== 'object') return 0;
+  if (!saveState.statsRecord || typeof saveState.statsRecord !== 'object') {
+    saveState.statsRecord = {};
+  }
+  if (droppedLegendary) {
+    saveState.statsRecord.bossKillsSinceLegendary = 0;
+  } else {
+    saveState.statsRecord.bossKillsSinceLegendary = Math.max(0, Math.floor(Number(saveState.statsRecord.bossKillsSinceLegendary) || 0)) + 1;
+  }
+  persistSave(saveState);
+  return saveState.statsRecord.bossKillsSinceLegendary;
 }
 
 function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
@@ -962,6 +2019,7 @@ function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
   const finalStats = Object.assign({}, bp.craftedItem.stats);
   let finalName = bp.craftedItem.name;
   let forgedTag = '';
+  const extraAffixes = [];
   if (bonusForgedMeta && bonusForgedMeta.bonusStats) {
     const bKeys = Object.keys(bonusForgedMeta.bonusStats);
     for (let i = 0; i < bKeys.length; i += 1) {
@@ -972,6 +2030,14 @@ function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
       finalName = `${bonusForgedMeta.prefixLabel}·${finalName}`;
       forgedTag = bonusForgedMeta.gradeLabel || '';
     }
+    if (bonusForgedMeta.grade === 'master') {
+      finalStats.bossDmgBonus = Math.round(((finalStats.bossDmgBonus || 0) + 0.16) * 100) / 100;
+      finalStats.weakCritBonus = Math.round(((finalStats.weakCritBonus || 0) + 0.20) * 100) / 100;
+      extraAffixes.push(
+        { key: 'bossDmgBonus', label: '首领增伤', value: 0.16, text: '首领增伤+16%' },
+        { key: 'weakCritBonus', label: '弱点暴伤', value: 0.20, text: '弱点暴伤+20%' }
+      );
+    }
   }
 
   const crafted = {
@@ -981,6 +2047,9 @@ function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
     slot: bp.craftedItem.slot,
     subType: bp.craftedItem.subType,
     rarity: bp.craftedItem.rarity,
+    rarityTier: bp.craftedItem.rarity || 'rare',
+    qualityLabel: '珍品',
+    affixes: extraAffixes,
     stats: finalStats,
     forgedGrade: forgedTag
   };
@@ -1022,11 +2091,106 @@ function claimOfflineHerbGarden(saveState) {
   };
 }
 
+/**
+ * 营地免费补满基础羽箭（保底补齐至 30 支，防止新手空筒卡死）
+ */
+function refillCampBaseArrows(saveState, minBase) {
+  if (!saveState || typeof saveState !== 'object') {
+    return { ok: false, added: 0, arrows: 0, message: '存档异常，暂无法补箭' };
+  }
+  const target = Math.max(30, Math.floor(Number(minBase) || 30));
+  const cur = Math.max(0, Math.floor(Number(saveState.arrows) || 0));
+  if (cur >= target) {
+    return {
+      ok: false,
+      added: 0,
+      arrows: cur,
+      message: '当前箭囊羽箭充沛，无需免费补给'
+    };
+  }
+  const added = target - cur;
+  saveState.arrows = target;
+  persistSave(saveState);
+  return {
+    ok: true,
+    added,
+    arrows: target,
+    message: `已在青松村箭架免费补足 ${added} 支羽箭，现共 ${target} 支！`
+  };
+}
+
+/**
+ * 「初入山海·新手大礼包」原子领取闭环（单存档限领 1 次，持久化 newbieGiftClaimed: true）
+ * 奖励：精铁羽箭 ×50、猎金 ×300、破甲灵箭 ×10、初级护身灵符 ×1、晨露疗伤散 ×2
+ */
+function claimNewbieGift(saveState) {
+  if (!saveState || typeof saveState !== 'object') {
+    return { ok: false, alreadyClaimed: false, message: '存档尚未就绪，稍后再试' };
+  }
+  if (saveState.newbieGiftClaimed === true) {
+    return {
+      ok: false,
+      alreadyClaimed: true,
+      message: '初入山海新手大礼包已领取，单存档限领一次'
+    };
+  }
+  if (!saveState.materials || typeof saveState.materials !== 'object') {
+    saveState.materials = {};
+  }
+
+  saveState.arrows = Math.max(0, Math.floor(Number(saveState.arrows) || 0)) + 50;
+  saveState.gold = Math.max(0, Math.floor(Number(saveState.gold) || 0)) + 300;
+  saveState.materials.arrow_armor_pierce = (Number(saveState.materials.arrow_armor_pierce) || 0) + 10;
+  saveState.materials.herb_morning_dew = (Number(saveState.materials.herb_morning_dew) || 0) + 2;
+
+  const starterCharm = {
+    charmId: 'newbie_starter_charm_01',
+    charmType: 'small_charm',
+    name: '初级护身灵符',
+    rarity: 'magic',
+    mf: 5,
+    atk: 3
+  };
+  addCharmToStash(saveState, starterCharm);
+
+  saveState.newbieGiftClaimed = true;
+  persistSave(saveState);
+
+  return {
+    ok: true,
+    alreadyClaimed: false,
+    rewards: {
+      arrows: 50,
+      gold: 300,
+      arrow_armor_pierce: 10,
+      starterCharm: 1,
+      herb_morning_dew: 2
+    },
+    message: '已收入行囊：精铁羽箭五十、猎金三百、破甲灵箭十、初级护身灵符一、晨露疗伤散二！'
+  };
+}
+
 module.exports = {
   EQUIPMENT_SLOTS,
   MAX_BAG_EQUIPMENT,
   MAX_CHARM_STASH,
   PERSIST_WARN_COOLDOWN_MS,
+  TOWER_DAILY_LIMIT,
+  CLOCK_BACKWARD_TOLERANCE_MS,
+  createMulberry32,
+  fnv1aHash32,
+  murmur3Mix32,
+  buildCanonicalTowerSigPayload,
+  createDefaultTowerState,
+  computeTowerIntegrityHash,
+  syncTowerRunSnapshot,
+  verifyTowerIntegrity,
+  getTowerRemainingRuns,
+  isTowerUnlocked,
+  beginTowerRun,
+  finishTowerRun,
+  applyTowerEarlySlipRefund,
+  resetTowerDailyQuotaForPreview,
   resetPersistWarnCooldown,
   addEquipmentToBag,
   addCharmToStash,
@@ -1056,6 +2220,10 @@ module.exports = {
   craftAndDepositRiverBait,
   depositBaitsToMatrix,
   salvageBagEquipment,
+  bulkSalvageCommonAndMagic,
+  recordBossKillPity,
   craftFromBlueprint,
-  claimOfflineHerbGarden
+  claimOfflineHerbGarden,
+  refillCampBaseArrows,
+  claimNewbieGift
 };

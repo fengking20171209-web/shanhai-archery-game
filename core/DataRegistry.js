@@ -41,7 +41,8 @@ function getAllData() {
     scenes: loadSingleConfig('scenes_3acts.json', DataBundle.scenes),
     equipment: loadSingleConfig('equipment_seed.json', DataBundle.equipment),
     characters: loadSingleConfig('characters_10.json', DataBundle.characters),
-    dialogues: loadSingleConfig('dialogues_v1.json', DataBundle.dialogues)
+    dialogues: loadSingleConfig('dialogues_v1.json', DataBundle.dialogues),
+    tower: loadSingleConfig('tower_10floors.json', DataBundle.tower)
   };
   return cachedData;
 }
@@ -65,5 +66,8 @@ module.exports = {
   },
   getDialogues() {
     return getAllData().dialogues;
+  },
+  getTowerConfig() {
+    return getAllData().tower;
   }
 };

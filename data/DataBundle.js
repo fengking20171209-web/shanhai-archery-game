@@ -11,10 +11,63 @@ module.exports = {
       "focusBulletTimeScale": 0.55,
       "focusQiDrainPerSec": 22,
       "naturalQiRegenPerSec": 9,
-      "crosshairFingerOffsetY": 56,
+      "crosshairFingerOffsetY": 0,
       "fullDrawSec": 0.34,
       "critMultiplier": 2.2
     },
+    "stageTiers": [
+      {
+        "id": "novice_1_5",
+        "minStage": 1,
+        "maxStage": 5,
+        "label": "初入山海",
+        "speedScale": 0.58,
+        "heavySpeedMult": 0.9,
+        "agileSpeedMult": 1.0,
+        "spawnIntervalMinSec": 2.2,
+        "spawnIntervalMaxSec": 3.0,
+        "maxConcurrentMonsters": 3,
+        "entryPauseMinSec": 0.6,
+        "entryPauseMaxSec": 0.8,
+        "windScale": 0.0,
+        "gravityScale": 0.0,
+        "swayScale": 0.0
+      },
+      {
+        "id": "advanced_6_20",
+        "minStage": 6,
+        "maxStage": 20,
+        "label": "山林进阶",
+        "speedScale": 0.72,
+        "heavySpeedMult": 0.82,
+        "agileSpeedMult": 1.0,
+        "spawnIntervalMinSec": 1.7,
+        "spawnIntervalMaxSec": 2.2,
+        "maxConcurrentMonsters": 4,
+        "entryPauseMinSec": 0.35,
+        "entryPauseMaxSec": 0.5,
+        "windScale": 0.55,
+        "gravityScale": 0.55,
+        "swayScale": 0.55
+      },
+      {
+        "id": "master_21_40",
+        "minStage": 21,
+        "maxStage": 40,
+        "label": "荒古高阶",
+        "speedScale": 0.88,
+        "heavySpeedMult": 0.88,
+        "agileSpeedMult": 1.0,
+        "spawnIntervalMinSec": 1.35,
+        "spawnIntervalMaxSec": 1.75,
+        "maxConcurrentMonsters": 4,
+        "entryPauseMinSec": 0.25,
+        "entryPauseMaxSec": 0.4,
+        "windScale": 1.0,
+        "gravityScale": 1.0,
+        "swayScale": 0.85
+      }
+    ],
     "acts": [
       {
         "id": "forest_mist",
@@ -23,13 +76,19 @@ module.exports = {
         "subtitle": "苍松幽霭 · 丁达尔金辉",
         "desc": "远中近三层古松掩映，林间微风轻拂。满150分惊动镇关首领【玄铁黑熊王】，需在其折线冲锋扑脸前射中胸首红圈破招震退。",
         "recommendedAtk": 16,
+        "defaultStage": 1,
+        "stageByDifficulty": {
+          "normal": 1,
+          "nightmare": 8,
+          "hell": 22
+        },
         "windRange": [
           -0.12,
           0.12
         ],
         "windChangeIntervalSec": 7.5,
-        "spawnIntervalSec": 1.35,
-        "maxConcurrentMonsters": 5,
+        "spawnIntervalSec": 2.5,
+        "maxConcurrentMonsters": 3,
         "palette": {
           "skyTop": "#0d1b1e",
           "skyBottom": "#213c38",
@@ -75,13 +134,19 @@ module.exports = {
         "subtitle": "朔风飞雪 · 冰脊寒云",
         "desc": "绝顶狂风实时改变飞箭水平轨迹，留意顶部风向标提前预判。镇关首领【苍穹金雕王】盘旋变线俯冲，射中胸腹红圈可将其震退硬直。",
         "recommendedAtk": 28,
+        "defaultStage": 6,
+        "stageByDifficulty": {
+          "normal": 6,
+          "nightmare": 14,
+          "hell": 28
+        },
         "windRange": [
           -1.45,
           1.45
         ],
         "windChangeIntervalSec": 4.2,
-        "spawnIntervalSec": 1.3,
-        "maxConcurrentMonsters": 5,
+        "spawnIntervalSec": 1.9,
+        "maxConcurrentMonsters": 4,
         "palette": {
           "skyTop": "#0e1726",
           "skyBottom": "#2c4361",
@@ -127,13 +192,19 @@ module.exports = {
         "subtitle": "断崖幽雾 · 秘境灵踪",
         "desc": "深谷峭壁暗雾弥漫，山臊木客出没。镇关首领【赤焰巨野人】被准心锁定超0.9秒会立即侧滚闪避；凶兽境与荒神境下达成高分或震退三境首领后，更可惊醒第四十重终极首领【吞天饕餮】！",
         "recommendedAtk": 40,
+        "defaultStage": 15,
+        "stageByDifficulty": {
+          "normal": 15,
+          "nightmare": 26,
+          "hell": 36
+        },
         "windRange": [
           -0.68,
           0.68
         ],
         "windChangeIntervalSec": 5.0,
-        "spawnIntervalSec": 1.25,
-        "maxConcurrentMonsters": 5,
+        "spawnIntervalSec": 1.5,
+        "maxConcurrentMonsters": 4,
         "palette": {
           "skyTop": "#141024",
           "skyBottom": "#2a2342",
@@ -174,6 +245,7 @@ module.exports = {
         "id": "wild_hare",
         "name": "林间野兔",
         "isElite": false,
+        "archetype": "agile",
         "silhouetteType": "hare",
         "hp": 14,
         "armor": 0,
@@ -204,6 +276,7 @@ module.exports = {
         "id": "spotted_deer",
         "name": "梅花灵鹿",
         "isElite": false,
+        "archetype": "agile",
         "silhouetteType": "deer",
         "hp": 28,
         "armor": 2,
@@ -234,6 +307,7 @@ module.exports = {
         "id": "fierce_boar",
         "name": "铁鬃猛山猪",
         "isElite": false,
+        "archetype": "heavy",
         "silhouetteType": "boar",
         "hp": 44,
         "armor": 6,
@@ -264,6 +338,7 @@ module.exports = {
         "id": "emerald_mingshe",
         "name": "翠翼鸣蛇",
         "isElite": false,
+        "archetype": "agile",
         "silhouetteType": "mingshe",
         "hp": 30,
         "armor": 3,
@@ -294,6 +369,7 @@ module.exports = {
         "id": "high_goose",
         "name": "高空云雁",
         "isElite": false,
+        "archetype": "agile",
         "silhouetteType": "bird",
         "hp": 18,
         "armor": 1,
@@ -324,6 +400,7 @@ module.exports = {
         "id": "snow_hare",
         "name": "寒原雪兔",
         "isElite": false,
+        "archetype": "agile",
         "silhouetteType": "hare",
         "hp": 22,
         "armor": 2,
@@ -354,6 +431,7 @@ module.exports = {
         "id": "cliff_bharal",
         "name": "冰脊岩羊",
         "isElite": false,
+        "archetype": "heavy",
         "silhouetteType": "deer",
         "hp": 46,
         "armor": 7,
@@ -384,6 +462,7 @@ module.exports = {
         "id": "crimson_bifang",
         "name": "赤羽毕方",
         "isElite": false,
+        "archetype": "agile",
         "silhouetteType": "bifang",
         "hp": 42,
         "armor": 5,
@@ -420,6 +499,7 @@ module.exports = {
         "id": "nuomask_shansao",
         "name": "傩面山臊",
         "isElite": false,
+        "archetype": "agile",
         "silhouetteType": "shansao",
         "hp": 54,
         "armor": 9,
@@ -450,6 +530,7 @@ module.exports = {
         "id": "lantern_muke",
         "name": "灯笼木客",
         "isElite": false,
+        "archetype": "heavy",
         "silhouetteType": "muke",
         "hp": 58,
         "armor": 10,
@@ -480,6 +561,7 @@ module.exports = {
         "id": "lantern_muke_elite",
         "name": "精英·青灯老木客",
         "isElite": true,
+        "archetype": "heavy",
         "silhouetteType": "muke",
         "hp": 115,
         "armor": 14,
@@ -510,6 +592,7 @@ module.exports = {
         "id": "obsidian_stone_elite",
         "name": "精英·玄角石魁",
         "isElite": true,
+        "archetype": "heavy",
         "silhouetteType": "stone_golem",
         "hp": 135,
         "armor": 18,
@@ -540,6 +623,7 @@ module.exports = {
         "id": "treasure_red_fox",
         "name": "奇珍·招财赤狸",
         "isElite": true,
+        "archetype": "agile",
         "silhouetteType": "red_fox",
         "hp": 76,
         "armor": 6,
@@ -580,7 +664,7 @@ module.exports = {
         "name": "玄铁黑熊王",
         "title": "迷雾深林镇关首领",
         "aiPattern": "bear_zigzag_pounce",
-        "hp": 360,
+        "hp": 295,
         "armor": 10,
         "speed": 72,
         "score": 190,
@@ -981,6 +1065,77 @@ module.exports = {
         "sellPrice": 28,
         "rarity": "unique",
         "desc": "取终极首领异兽精髓秘炼的传奇大饵，封存后可引黄河古渡镇河巨鳞咬钩。"
+      },
+      "arrow_armor_pierce": {
+        "id": "arrow_armor_pierce",
+        "name": "破甲灵箭",
+        "category": "consumable",
+        "sellPrice": 5,
+        "rarity": "magic",
+        "desc": "淬火精制破甲灵箭，随身携带可在猎场增幅箭矢破甲锋芒。"
+      },
+      "herb_morning_dew": {
+        "id": "herb_morning_dew",
+        "name": "晨露疗伤散",
+        "category": "herb",
+        "sellPrice": 10,
+        "qiCapBonus": 6,
+        "rarity": "magic",
+        "desc": "白芷晨采灵露所制散剂，可在白鹤药篓服食调养气海并永久提升丹田内力上限。"
+      },
+      "refined_iron": {
+        "id": "refined_iron",
+        "name": "精铁",
+        "category": "material",
+        "sellPrice": 3,
+        "rarity": "common",
+        "desc": "熔炼闲置凡品与灵品器械所得精铁，可供铁匠铺锻造打磨。"
+      }
+    },
+    "rarityTiers": {
+      "common": {
+        "id": "common",
+        "alias": "white",
+        "label": "凡品",
+        "fullLabel": "凡品普通",
+        "color": "#E6E2D8",
+        "borderColor": "#E6E2D8",
+        "rank": 1,
+        "affixMin": 0,
+        "affixMax": 0
+      },
+      "magic": {
+        "id": "magic",
+        "alias": "magic",
+        "label": "灵品",
+        "fullLabel": "灵品魔法",
+        "color": "#59B2FF",
+        "borderColor": "#59B2FF",
+        "rank": 2,
+        "affixMin": 1,
+        "affixMax": 2
+      },
+      "rare": {
+        "id": "rare",
+        "alias": "rare",
+        "label": "珍品",
+        "fullLabel": "珍品精英",
+        "color": "#FFD84D",
+        "borderColor": "#FFD84D",
+        "rank": 3,
+        "affixMin": 3,
+        "affixMax": 4
+      },
+      "legendary": {
+        "id": "legendary",
+        "alias": "unique",
+        "label": "古宝传奇",
+        "fullLabel": "暗金古宝",
+        "color": "#D49B38",
+        "borderColor": "#D49B38",
+        "rank": 4,
+        "affixMin": 1,
+        "affixMax": 1
       }
     },
     "shopSupplies": [
@@ -1173,8 +1328,26 @@ module.exports = {
         "suffix": "·破坚"
       },
       {
+        "key": "drawSpeedBonus",
+        "label": "疾弦蓄力",
+        "min": 0.08,
+        "max": 0.2,
+        "isFloat": true,
+        "prefix": "疾弦之",
+        "suffix": "·迅矢"
+      },
+      {
+        "key": "critBonus",
+        "label": "要害暴击",
+        "min": 0.1,
+        "max": 0.28,
+        "isFloat": true,
+        "prefix": "破空之",
+        "suffix": "·致命"
+      },
+      {
         "key": "extraArrows",
-        "label": "额外羽箭",
+        "label": "额外箭容",
         "min": 3,
         "max": 9,
         "isFloat": false,
@@ -1218,6 +1391,35 @@ module.exports = {
         "suffix": "·留踪"
       }
     ],
+    "rareAffixPool": [
+      {
+        "key": "bossDmgBonus",
+        "label": "首领增伤",
+        "min": 0.12,
+        "max": 0.26,
+        "isFloat": true,
+        "prefix": "斩王之",
+        "suffix": "·镇岳"
+      },
+      {
+        "key": "weakCritBonus",
+        "label": "弱点暴伤",
+        "min": 0.15,
+        "max": 0.35,
+        "isFloat": true,
+        "prefix": "贯日之",
+        "suffix": "·裂心"
+      },
+      {
+        "key": "arrowRecoverChance",
+        "label": "箭矢回收概率",
+        "min": 0.1,
+        "max": 0.24,
+        "isFloat": true,
+        "prefix": "回锋之",
+        "suffix": "·续羽"
+      }
+    ],
     "charmsConfig": {
       "smallCharm": {
         "type": "small_charm",
@@ -1255,6 +1457,105 @@ module.exports = {
       },
       "maxTotalCharmMF": 68
     },
+    "legendaries": [
+      {
+        "uniqueId": "leg_houyi_sun_bow",
+        "name": "后羿落日弓",
+        "slot": "mainHand",
+        "subType": "two_hand_bow",
+        "slotLabel": "武器",
+        "rarity": "legendary",
+        "legendaryEffectId": "houyi_sun_burn_pierce",
+        "legendaryEffectName": "落日灼穿",
+        "legendaryEffectDesc": "满蓄力射击附带灼烧穿透，对首领要害伤害+45%",
+        "exclusiveHint": "古宝传奇神弓 · 满弦灼烧穿透",
+        "stats": {
+          "atk": 62,
+          "armorPen": 18,
+          "weakspotScale": 0.22,
+          "bossDmgBonus": 0.2,
+          "mf": 24
+        },
+        "lore": "上古射日神弓遗脉，满弦之际箭簇生炎，一矢破甲焚心。"
+      },
+      {
+        "uniqueId": "leg_kunlun_frost_xbow",
+        "name": "昆仑寒霜弩",
+        "slot": "mainHand",
+        "subType": "heavy_crossbow",
+        "slotLabel": "武器",
+        "rarity": "legendary",
+        "legendaryEffectId": "kunlun_frost_slow",
+        "legendaryEffectName": "寒霜凝滞",
+        "legendaryEffectDesc": "命中首领令其移速与攻击前摇减速35%（持续2秒）",
+        "exclusiveHint": "古宝传奇寒弩 · 冰霜缓速控场",
+        "stats": {
+          "atk": 58,
+          "armorPen": 20,
+          "drawSpeedBonus": 0.15,
+          "mf": 22
+        },
+        "lore": "昆仑玄冰淬炼而成的机括重弩，矢落生霜，令凶兽步履维艰。"
+      },
+      {
+        "uniqueId": "leg_baibu_quiver",
+        "name": "百步穿杨壶",
+        "slot": "offHand",
+        "subType": "quiver",
+        "slotLabel": "箭袋",
+        "rarity": "legendary",
+        "legendaryEffectId": "baibu_weakspot_recycle",
+        "legendaryEffectName": "穿杨续箭",
+        "legendaryEffectDesc": "命中要害有40%概率不消耗箭矢，并额外回收1支破甲灵箭",
+        "exclusiveHint": "古宝传奇箭袋 · 要害回箭续航",
+        "stats": {
+          "atk": 26,
+          "extraArrows": 12,
+          "weakspotScale": 0.24,
+          "arrowRecoverChance": 0.15,
+          "mf": 26
+        },
+        "lore": "养由基传世神箭壶，箭中要害则灵气反哺，矢不虚发。"
+      },
+      {
+        "uniqueId": "leg_qingqiu_nine_tail_pendant",
+        "name": "青丘九尾佩",
+        "slot": "ring",
+        "subType": "talisman",
+        "slotLabel": "护身符",
+        "rarity": "legendary",
+        "legendaryEffectId": "qingqiu_death_defy",
+        "legendaryEffectName": "九尾护主",
+        "legendaryEffectDesc": "每场首领战自动抵挡1次致命伤害，并触发3秒凝神缓时",
+        "exclusiveHint": "古宝传奇护身符 · 绝境免死缓时",
+        "stats": {
+          "atk": 18,
+          "bossTimeSave": 1.5,
+          "mf": 32
+        },
+        "lore": "青丘仙狐凝灵所化九尾古玉佩，危急刹那替主挡劫、凝滞光阴。"
+      },
+      {
+        "uniqueId": "bow_xingtian_earthbreaker",
+        "name": "刑天断岳弓",
+        "slot": "mainHand",
+        "subType": "two_hand_bow",
+        "slotLabel": "武器",
+        "rarity": "legendary",
+        "legendaryEffectId": "xingtian_earthbreaker_split_shield",
+        "legendaryEffectName": "断岳破妄",
+        "legendaryEffectDesc": "散射灵矢伤害+40%，命中魔神幻身与护盾造成双倍破甲伤害",
+        "exclusiveHint": "通天塔专属古宝 · 散射灵矢增幅与双倍破妄破盾",
+        "stats": {
+          "atk": 66,
+          "armorPen": 22,
+          "weakspotScale": 0.24,
+          "bossDmgBonus": 0.25,
+          "mf": 28
+        },
+        "lore": "不周山顶残魂古铁所铸神弓，三连贯月灵矢破妄碎盾无往不利。"
+      }
+    ],
     "uniques": [
       {
         "uniqueId": "u_chuanyun_bow",
@@ -1485,7 +1786,7 @@ module.exports = {
         "isPlayableHero": true,
         "building": "青松村·演武箭坪",
         "themeColor": "#e69c56",
-        "portraitKey": "portraits/heroine_archer.webp",
+        "portraitKey": "portraits/heroine_archer.png",
         "voiceHookKey": "voices/heroine_archer_3s.mp3",
         "themeTrackKey": "ost/char_heroine_30s.mp3",
         "bio": "出身山海猎门世家的飒爽女箭手，善于听风辨位、凝神屏息一箭点破巨兽破绽。",
@@ -1522,7 +1823,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "青松村·迎客客栈 / 御膳冰窖",
         "themeColor": "#f28b82",
-        "portraitKey": "portraits/su_yueniang.webp",
+        "portraitKey": "portraits/su_yueniang.png",
         "voiceHookKey": "voices/su_yueniang_3s.mp3",
         "themeTrackKey": "ost/char_su_yueniang_30s.mp3",
         "bio": "温柔护短的客栈老板娘。猎手空手归村时总备好热汤与补给羽箭，亦掌管连通御膳江湖的冰窖鲜肉库。",
@@ -1559,7 +1860,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "青松村·清风茶馆",
         "themeColor": "#81c995",
-        "portraitKey": "portraits/shen_qingming.webp",
+        "portraitKey": "portraits/shen_qingming.png",
         "voiceHookKey": "voices/shen_qingming_3s.mp3",
         "themeTrackKey": "ost/char_shen_qingming_30s.mp3",
         "bio": "精通《茶经》的江南茶艺大家，出猎前饮她一盏现点灵茶可稳弓凝神、洞察破绽，亦喜与猎手切磋斗茶。",
@@ -1596,7 +1897,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "青松村·山林药圃",
         "themeColor": "#78d9ec",
-        "portraitKey": "portraits/bai_zhi.webp",
+        "portraitKey": "portraits/bai_zhi.png",
         "voiceHookKey": "voices/bai_zhi_3s.mp3",
         "themeTrackKey": "ost/char_bai_zhi_30s.mp3",
         "bio": "背竹篓识百草的清雅医女，悉心照料药圃晨露灵草，并将大荒异兽奇珍编撰成八卷《山海本草》图鉴。",
@@ -1633,7 +1934,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "三境秘林·名士奇遇",
         "themeColor": "#f6ad55",
-        "portraitKey": "portraits/qingqiu_fox.webp",
+        "portraitKey": "portraits/qingqiu_fox.png",
         "voiceHookKey": "voices/qingqiu_fox_3s.mp3",
         "themeTrackKey": "ost/char_qingqiu_fox_30s.mp3",
         "bio": "踏月而行的青丘灵狐仙子，唯在凶兽境与荒神境猎场震退镇关首领后偶现真容，为有缘猎手赐下寻宝洪福。",
@@ -1670,7 +1971,7 @@ module.exports = {
         "isPlayableHero": true,
         "building": "青松村·演武箭坪",
         "themeColor": "#d6b065",
-        "portraitKey": "portraits/hero_hunter.webp",
+        "portraitKey": "portraits/hero_hunter.png",
         "voiceHookKey": "voices/hero_hunter_3s.mp3",
         "themeTrackKey": "ost/char_hero_hunter_30s.mp3",
         "bio": "束发披轻唐甲的关中劲弩好手，臂力千钧，专精重弓强弩正面硬撼山海巨兽。",
@@ -1707,7 +2008,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "青松村·山脚军械柜",
         "themeColor": "#63b3ed",
-        "portraitKey": "portraits/lu_qingzhou.webp",
+        "portraitKey": "portraits/lu_qingzhou.png",
         "voiceHookKey": "voices/lu_qingzhou_3s.mp3",
         "themeTrackKey": "ost/char_lu_qingzhou_30s.mp3",
         "bio": "游走大荒各镇的潇洒游商，专营凶兽境与荒神境品阶的蓝黄良弓劲弩，亦常联络江湖侠客为猎手提供赏金援手。",
@@ -1744,7 +2045,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "绝顶孤峰·名士奇遇",
         "themeColor": "#a3bffa",
-        "portraitKey": "portraits/xiao_hanyi.webp",
+        "portraitKey": "portraits/xiao_hanyi.png",
         "voiceHookKey": "voices/xiao_hanyi_3s.mp3",
         "themeTrackKey": "ost/char_xiao_hanyi_30s.mp3",
         "bio": "独行风雪之巅的冷峻剑客，重剑无锋而眼力如电，偶于首领战后现身指点猎手以剑意淬炼破甲箭锋。",
@@ -1781,7 +2082,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "青松村·铁手老胡铁匠铺",
         "themeColor": "#ed8936",
-        "portraitKey": "portraits/tieshou_laohu.webp",
+        "portraitKey": "portraits/tieshou_laohu.png",
         "voiceHookKey": "voices/tieshou_laohu_3s.mp3",
         "themeTrackKey": "ost/char_tieshou_laohu_30s.mp3",
         "bio": "打铁四十载的火炉宗师，只在凶兽境与荒神境试炼开启炉火，能将闲置蓝黄装备熔炼为玄铁精粹并按古图谱锻造神兵。",
@@ -1818,7 +2119,7 @@ module.exports = {
         "isPlayableHero": false,
         "building": "青松村·古渡鱼篓",
         "themeColor": "#4fd1c5",
-        "portraitKey": "portraits/river_fisher.webp",
+        "portraitKey": "portraits/river_fisher.png",
         "voiceHookKey": "voices/river_fisher_3s.mp3",
         "themeTrackKey": "ost/char_river_fisher_30s.mp3",
         "bio": "披蓑戴笠独钓寒江的世外高人，掌管村口古渡鱼篓，能以狩猎副产炙制行军鱼干增益，亦可揉制特产灵饵直通《黄河古渡垂钓》。",
@@ -2575,5 +2876,378 @@ module.exports = {
         }
       ]
     }
+  },
+  "tower": {
+    "schemaVersion": "1.1.0",
+    "towerId": "buzhou_tower_10",
+    "towerName": "通天塔·不周试炼",
+    "unlockRequirement": "act1_stage3",
+    "dailyLimit": 3,
+    "startingArmorPierceArrows": 12,
+    "infiniteBaseArrowsLabel": "无限",
+    "quiverRules": {
+      "mainlineLeather": {
+        "id": "leather_quiver",
+        "name": "兽皮箭袋",
+        "normalDropRate": 0.22,
+        "eliteDropRate": 0.6,
+        "weakspotKillBonus": 0.15,
+        "lowAmmoThreshold": 6,
+        "lowAmmoDropRate": 0.45,
+        "groundLifetimeSec": 6.0,
+        "autoMagnetDelaySec": 1.2,
+        "ironArrowsGain": 5,
+        "armorPierceGain": 2
+      },
+      "towerSpirit": {
+        "id": "spirit_quiver",
+        "name": "玄灵箭袋",
+        "minionDropRate": 0.3,
+        "gauntletGuardDropRate": 0.75,
+        "tentacleDropRate": 0.45,
+        "cloneDropRate": 1.0,
+        "groundLifetimeSec": 7.5,
+        "autoMagnetDelaySec": 1.2,
+        "armorPierceGain": 6,
+        "tripleVolleyDurationSec": 5.0,
+        "tripleVolleySplitCount": 2,
+        "tripleVolleySplitRatio": 0.35
+      }
+    },
+    "pityRules": {
+      "towerBossPityThreshold": 3.0,
+      "normalClearPityGain": 1.0,
+      "doubleAppraisalPityGain": 0.5,
+      "floor10DoubleAppraisalLegendaryRate": 0.35,
+      "floor10FirstClearGuaranteedUnowned": true
+    },
+    "rewardedPlacements": {
+      "tower_wave_resupply": {
+        "id": "tower_wave_resupply",
+        "code": "P1",
+        "title": "神坛紧急整备",
+        "triggerFloors": [
+          5,
+          10
+        ],
+        "triggerWaveAfter": 4,
+        "hpRatioThreshold": 0.75,
+        "armorPierceThreshold": 12,
+        "bannerDurationSec": 8.0,
+        "perRunLimit": 1,
+        "dailyLimit": 6,
+        "armorPierceGain": 18,
+        "buffName": "金乌贯弓",
+        "buffDurationSec": 12.0,
+        "critDmgBonus": 0.35,
+        "immuneChillCharges": 1
+      },
+      "tower_last_stand_revive": {
+        "id": "tower_last_stand_revive",
+        "code": "P2",
+        "title": "塔内聚魂续战",
+        "perRunLimit": 1,
+        "dailyLimit": 6,
+        "reviveHpRatio": 0.6,
+        "invulnDurationSec": 2.0,
+        "armorPierceGain": 10
+      },
+      "tower_double_appraisal": {
+        "id": "tower_double_appraisal",
+        "code": "P3",
+        "title": "太虚双倍鉴定匣",
+        "minFloor": 6,
+        "perRunLimit": 1,
+        "dailyLimit": 2,
+        "floor10LegendaryRate": 0.35,
+        "minRareAffixes": 4,
+        "pityBonus": 0.5
+      },
+      "tower_early_slip_refund": {
+        "id": "tower_early_slip_refund",
+        "code": "P4",
+        "title": "早夭折戟护符",
+        "maxFloor": 3,
+        "perRunLimit": 1,
+        "dailyLimit": 1
+      }
+    },
+    "floors": [
+      {
+        "floor": 1,
+        "name": "第一层·青丘石阶",
+        "theme": "forest_mist",
+        "bgmKey": "tower_climb",
+        "targetKills": 5,
+        "hpScale": 1.0,
+        "essenceReward": 3,
+        "goldReward": 35,
+        "spawnIds": [
+          "wild_hare",
+          "spotted_deer",
+          "fierce_boar"
+        ]
+      },
+      {
+        "floor": 2,
+        "name": "第二层·青岚竹障",
+        "theme": "forest_mist",
+        "bgmKey": "tower_climb",
+        "targetKills": 6,
+        "hpScale": 1.12,
+        "essenceReward": 4,
+        "goldReward": 45,
+        "spawnIds": [
+          "spotted_deer",
+          "fierce_boar",
+          "emerald_mingshe"
+        ]
+      },
+      {
+        "floor": 3,
+        "name": "第三层·赤狸密道",
+        "theme": "forest_mist",
+        "bgmKey": "tower_climb",
+        "targetKills": 6,
+        "hpScale": 1.24,
+        "essenceReward": 5,
+        "goldReward": 55,
+        "spawnIds": [
+          "fierce_boar",
+          "emerald_mingshe",
+          "treasure_red_fox"
+        ]
+      },
+      {
+        "floor": 4,
+        "name": "第四层·昆仑雪廊",
+        "theme": "snow_peak",
+        "bgmKey": "tower_climb",
+        "targetKills": 7,
+        "hpScale": 1.38,
+        "essenceReward": 6,
+        "goldReward": 70,
+        "spawnIds": [
+          "snow_hare",
+          "cliff_bharal",
+          "crimson_bifang"
+        ]
+      },
+      {
+        "floor": 5,
+        "name": "第五层·冰脊神坛驿站",
+        "theme": "snow_peak",
+        "bgmKey": "tower_climb",
+        "hasSupplyAltar": true,
+        "targetKills": 7,
+        "hpScale": 1.52,
+        "essenceReward": 8,
+        "goldReward": 90,
+        "spawnIds": [
+          "snow_hare",
+          "crimson_bifang",
+          "obsidian_stone_elite"
+        ]
+      },
+      {
+        "floor": 6,
+        "name": "第六层·幽冥石窟",
+        "theme": "shennong_gorge",
+        "bgmKey": "tower_climb",
+        "targetKills": 8,
+        "hpScale": 1.66,
+        "essenceReward": 10,
+        "goldReward": 110,
+        "spawnIds": [
+          "nuomask_shansao",
+          "lantern_muke",
+          "crimson_bifang"
+        ]
+      },
+      {
+        "floor": 7,
+        "name": "第七层·焦土祭坛",
+        "theme": "shennong_gorge",
+        "bgmKey": "tower_climb",
+        "targetKills": 8,
+        "hpScale": 1.8,
+        "essenceReward": 12,
+        "goldReward": 130,
+        "spawnIds": [
+          "nuomask_shansao",
+          "lantern_muke_elite",
+          "obsidian_stone_elite"
+        ]
+      },
+      {
+        "floor": 8,
+        "name": "第八层·不周残垣",
+        "theme": "tower_throne",
+        "bgmKey": "tower_climb",
+        "targetKills": 9,
+        "hpScale": 1.95,
+        "essenceReward": 14,
+        "goldReward": 155,
+        "spawnIds": [
+          "crimson_bifang",
+          "lantern_muke_elite",
+          "obsidian_stone_elite"
+        ]
+      },
+      {
+        "floor": 9,
+        "name": "第九层·王座前庭",
+        "theme": "tower_throne",
+        "bgmKey": "tower_climb",
+        "targetKills": 10,
+        "hpScale": 2.12,
+        "essenceReward": 18,
+        "goldReward": 185,
+        "spawnIds": [
+          "lantern_muke_elite",
+          "obsidian_stone_elite",
+          "treasure_red_fox"
+        ]
+      },
+      {
+        "floor": 10,
+        "name": "第十层·不周绝顶·万妖王座",
+        "theme": "tower_throne",
+        "bgmKey": "tower_gauntlet",
+        "phase2BgmKey": "tower_baal",
+        "isBaalThrone": true,
+        "essenceReward": 36,
+        "goldReward": 380,
+        "phase1": {
+          "name": "万妖王座·五凶车轮战",
+          "waveIntermissionSec": 2.5,
+          "phaseClearHealRatio": 0.25,
+          "chaosArray": {
+            "name": "混沌迟缓阵",
+            "nodeHp": 45,
+            "cooldownSec": 12.0,
+            "slowRatio": 0.28
+          },
+          "waves": [
+            {
+              "wave": 1,
+              "bossId": "tower_wave1_bear",
+              "artKey": "tower_wave1_bear",
+              "name": "狂化·玄铁黑熊王",
+              "hp": 420,
+              "armor": 10,
+              "shieldHp": 0,
+              "aiPattern": "bear_zigzag_charge",
+              "guards": [
+                "fierce_boar",
+                "fierce_boar"
+              ]
+            },
+            {
+              "wave": 2,
+              "bossId": "tower_wave2_diao",
+              "artKey": "tower_wave2_diao",
+              "name": "青丘·蚀骨蛊雕",
+              "hp": 480,
+              "armor": 12,
+              "shieldHp": 0,
+              "aiPattern": "eagle_wind_dive",
+              "guards": [
+                "emerald_mingshe",
+                "crimson_bifang"
+              ]
+            },
+            {
+              "wave": 3,
+              "bossId": "tower_wave3_tiger",
+              "artKey": "tower_wave3_tiger",
+              "name": "昆仑·雷纹白虎",
+              "hp": 540,
+              "armor": 14,
+              "shieldHp": 0,
+              "aiPattern": "bear_zigzag_charge",
+              "guards": [
+                "snow_hare",
+                "obsidian_stone_elite"
+              ]
+            },
+            {
+              "wave": 4,
+              "bossId": "tower_wave4_huodou",
+              "artKey": "tower_wave4_huodou",
+              "name": "赤炎·祸斗兽王",
+              "hp": 610,
+              "armor": 16,
+              "shieldHp": 180,
+              "aiPattern": "yeti_evade_boulder",
+              "guards": [
+                "crimson_bifang",
+                "lantern_muke_elite"
+              ]
+            },
+            {
+              "wave": 5,
+              "bossId": "tower_wave5_xingtian",
+              "artKey": "tower_wave5_xingtian",
+              "name": "刑天残魂·战狂",
+              "hp": 720,
+              "armor": 18,
+              "shieldHp": 0,
+              "aiPattern": "yeti_evade_boulder",
+              "guards": [
+                "obsidian_stone_elite",
+                "lantern_muke_elite"
+              ]
+            }
+          ]
+        },
+        "phase2": {
+          "name": "太虚裂隙·真假魔神决战",
+          "trueBoss": {
+            "id": "tower_taotie_true",
+            "artKey": "boss_taotie",
+            "name": "吞天饕餮·太虚真身",
+            "hp": 2680,
+            "armor": 20,
+            "bodyRadius": 62,
+            "weakspotRadius": 20
+          },
+          "clone": {
+            "id": "tower_taotie_clone",
+            "artKey": "boss_taotie",
+            "name": "吞天饕餮·太虚幻身",
+            "hpRatio": 0.24,
+            "minHp": 480,
+            "alpha": 0.88,
+            "outlineColor": "#9B6BFF",
+            "damageTakenMult": 2.2,
+            "maxActive": 1,
+            "canSummonClone": false,
+            "triggerHpRatios": [
+              0.75,
+              0.4
+            ],
+            "cooldownSec": 22.0,
+            "shatterHealRatio": 0.15,
+            "shatterBacklashStaggerSec": 2.5,
+            "guaranteedSpiritQuiverDrop": 1
+          },
+          "iceNova": {
+            "name": "玄冰寒潮",
+            "coreHp": 50,
+            "cooldownSec": 13.5,
+            "drawSlowRatio": 0.3,
+            "slowDurationSec": 4.5
+          },
+          "tentacles": {
+            "name": "幽冥触须",
+            "count": 3,
+            "hp": 35,
+            "cooldownSec": 11.0,
+            "spiritQuiverDropRate": 0.45
+          }
+        }
+      }
+    ]
   }
 };

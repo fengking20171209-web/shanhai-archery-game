@@ -12,7 +12,56 @@
     "herb_bear_gall": { "id": "herb_bear_gall", "name": "熊胆", "category": "herb", "sellPrice": 30, "qiCapBonus": 18, "rarity": "rare", "desc": "镇关首领灵胆，可在白鹤药篓服食永久提升丹田内力上限+18，或售得30猎金。" },
     "bait_musk_liver": { "id": "bait_musk_liver", "name": "山海麝香肝饵", "category": "bait", "sellPrice": 6, "rarity": "magic", "desc": "江畔渔翁秘制腥香窝料，封存古渡鱼篓后直通《黄河古渡垂钓》诱钓大鱼。" },
     "bait_jade_gall": { "id": "bait_jade_gall", "name": "碧鳞灵胆钓饵", "category": "bait", "sellPrice": 15, "rarity": "rare", "desc": "融翠翼蛇胆揉制的清冽灵饵，封存后供《黄河古渡垂钓》诱引寒潭珍鳞。" },
-    "bait_beast_king": { "id": "bait_beast_king", "name": "荒古兽王浓腥饵", "category": "bait", "sellPrice": 28, "rarity": "unique", "desc": "取终极首领异兽精髓秘炼的传奇大饵，封存后可引黄河古渡镇河巨鳞咬钩。" }
+    "bait_beast_king": { "id": "bait_beast_king", "name": "荒古兽王浓腥饵", "category": "bait", "sellPrice": 28, "rarity": "unique", "desc": "取终极首领异兽精髓秘炼的传奇大饵，封存后可引黄河古渡镇河巨鳞咬钩。" },
+    "arrow_armor_pierce": { "id": "arrow_armor_pierce", "name": "破甲灵箭", "category": "consumable", "sellPrice": 5, "rarity": "magic", "desc": "淬火精制破甲灵箭，随身携带可在猎场增幅箭矢破甲锋芒。" },
+    "herb_morning_dew": { "id": "herb_morning_dew", "name": "晨露疗伤散", "category": "herb", "sellPrice": 10, "qiCapBonus": 6, "rarity": "magic", "desc": "白芷晨采灵露所制散剂，可在白鹤药篓服食调养气海并永久提升丹田内力上限。" },
+    "refined_iron": { "id": "refined_iron", "name": "精铁", "category": "material", "sellPrice": 3, "rarity": "common", "desc": "熔炼闲置凡品与灵品器械所得精铁，可供铁匠铺锻造打磨。" }
+  },
+  "rarityTiers": {
+    "common": {
+      "id": "common",
+      "alias": "white",
+      "label": "凡品",
+      "fullLabel": "凡品普通",
+      "color": "#E6E2D8",
+      "borderColor": "#E6E2D8",
+      "rank": 1,
+      "affixMin": 0,
+      "affixMax": 0
+    },
+    "magic": {
+      "id": "magic",
+      "alias": "magic",
+      "label": "灵品",
+      "fullLabel": "灵品魔法",
+      "color": "#59B2FF",
+      "borderColor": "#59B2FF",
+      "rank": 2,
+      "affixMin": 1,
+      "affixMax": 2
+    },
+    "rare": {
+      "id": "rare",
+      "alias": "rare",
+      "label": "珍品",
+      "fullLabel": "珍品精英",
+      "color": "#FFD84D",
+      "borderColor": "#FFD84D",
+      "rank": 3,
+      "affixMin": 3,
+      "affixMax": 4
+    },
+    "legendary": {
+      "id": "legendary",
+      "alias": "unique",
+      "label": "古宝传奇",
+      "fullLabel": "暗金古宝",
+      "color": "#D49B38",
+      "borderColor": "#D49B38",
+      "rank": 4,
+      "affixMin": 1,
+      "affixMax": 1
+    }
   },
   "shopSupplies": [
     {
@@ -103,11 +152,18 @@
   "affixPool": [
     { "key": "atk", "label": "基础伤害", "min": 5, "max": 22, "isFloat": false, "prefix": "破军之", "suffix": "·劲力" },
     { "key": "armorPen", "label": "破甲穿透", "min": 3, "max": 14, "isFloat": false, "prefix": "穿甲之", "suffix": "·破坚" },
-    { "key": "extraArrows", "label": "额外羽箭", "min": 3, "max": 9, "isFloat": false, "prefix": "丰羽之", "suffix": "·连珠" },
+    { "key": "drawSpeedBonus", "label": "疾弦蓄力", "min": 0.08, "max": 0.20, "isFloat": true, "prefix": "疾弦之", "suffix": "·迅矢" },
+    { "key": "critBonus", "label": "要害暴击", "min": 0.10, "max": 0.28, "isFloat": true, "prefix": "破空之", "suffix": "·致命" },
+    { "key": "extraArrows", "label": "额外箭容", "min": 3, "max": 9, "isFloat": false, "prefix": "丰羽之", "suffix": "·连珠" },
     { "key": "weakspotScale", "label": "要害圈放大", "min": 0.08, "max": 0.28, "isFloat": true, "prefix": "鹰眼之", "suffix": "·洞微" },
     { "key": "mf", "label": "寻宝率", "min": 8, "max": 26, "isFloat": false, "prefix": "吉星之", "suffix": "·寻珍" },
     { "key": "bossTimeSave", "label": "减首领反击扣时", "min": 0.5, "max": 1.8, "isFloat": true, "prefix": "镇岳之", "suffix": "·稳守" },
     { "key": "stayExtend", "label": "猎物停留延长", "min": 0.10, "max": 0.30, "isFloat": true, "prefix": "定风之", "suffix": "·留踪" }
+  ],
+  "rareAffixPool": [
+    { "key": "bossDmgBonus", "label": "首领增伤", "min": 0.12, "max": 0.26, "isFloat": true, "prefix": "斩王之", "suffix": "·镇岳" },
+    { "key": "weakCritBonus", "label": "弱点暴伤", "min": 0.15, "max": 0.35, "isFloat": true, "prefix": "贯日之", "suffix": "·裂心" },
+    { "key": "arrowRecoverChance", "label": "箭矢回收概率", "min": 0.10, "max": 0.24, "isFloat": true, "prefix": "回锋之", "suffix": "·续羽" }
   ],
   "charmsConfig": {
     "smallCharm": {
@@ -128,6 +184,78 @@
     },
     "maxTotalCharmMF": 68
   },
+  "legendaries": [
+    {
+      "uniqueId": "leg_houyi_sun_bow",
+      "name": "后羿落日弓",
+      "slot": "mainHand",
+      "subType": "two_hand_bow",
+      "slotLabel": "武器",
+      "rarity": "legendary",
+      "legendaryEffectId": "houyi_sun_burn_pierce",
+      "legendaryEffectName": "落日灼穿",
+      "legendaryEffectDesc": "满蓄力射击附带灼烧穿透，对首领要害伤害+45%",
+      "exclusiveHint": "古宝传奇神弓 · 满弦灼烧穿透",
+      "stats": { "atk": 62, "armorPen": 18, "weakspotScale": 0.22, "bossDmgBonus": 0.2, "mf": 24 },
+      "lore": "上古射日神弓遗脉，满弦之际箭簇生炎，一矢破甲焚心。"
+    },
+    {
+      "uniqueId": "leg_kunlun_frost_xbow",
+      "name": "昆仑寒霜弩",
+      "slot": "mainHand",
+      "subType": "heavy_crossbow",
+      "slotLabel": "武器",
+      "rarity": "legendary",
+      "legendaryEffectId": "kunlun_frost_slow",
+      "legendaryEffectName": "寒霜凝滞",
+      "legendaryEffectDesc": "命中首领令其移速与攻击前摇减速35%（持续2秒）",
+      "exclusiveHint": "古宝传奇寒弩 · 冰霜缓速控场",
+      "stats": { "atk": 58, "armorPen": 20, "drawSpeedBonus": 0.15, "mf": 22 },
+      "lore": "昆仑玄冰淬炼而成的机括重弩，矢落生霜，令凶兽步履维艰。"
+    },
+    {
+      "uniqueId": "leg_baibu_quiver",
+      "name": "百步穿杨壶",
+      "slot": "offHand",
+      "subType": "quiver",
+      "slotLabel": "箭袋",
+      "rarity": "legendary",
+      "legendaryEffectId": "baibu_weakspot_recycle",
+      "legendaryEffectName": "穿杨续箭",
+      "legendaryEffectDesc": "命中要害有40%概率不消耗箭矢，并额外回收1支破甲灵箭",
+      "exclusiveHint": "古宝传奇箭袋 · 要害回箭续航",
+      "stats": { "atk": 26, "extraArrows": 12, "weakspotScale": 0.24, "arrowRecoverChance": 0.15, "mf": 26 },
+      "lore": "养由基传世神箭壶，箭中要害则灵气反哺，矢不虚发。"
+    },
+    {
+      "uniqueId": "leg_qingqiu_nine_tail_pendant",
+      "name": "青丘九尾佩",
+      "slot": "ring",
+      "subType": "talisman",
+      "slotLabel": "护身符",
+      "rarity": "legendary",
+      "legendaryEffectId": "qingqiu_death_defy",
+      "legendaryEffectName": "九尾护主",
+      "legendaryEffectDesc": "每场首领战自动抵挡1次致命伤害，并触发3秒凝神缓时",
+      "exclusiveHint": "古宝传奇护身符 · 绝境免死缓时",
+      "stats": { "atk": 18, "bossTimeSave": 1.5, "mf": 32 },
+      "lore": "青丘仙狐凝灵所化九尾古玉佩，危急刹那替主挡劫、凝滞光阴。"
+    },
+    {
+      "uniqueId": "bow_xingtian_earthbreaker",
+      "name": "刑天断岳弓",
+      "slot": "mainHand",
+      "subType": "two_hand_bow",
+      "slotLabel": "武器",
+      "rarity": "legendary",
+      "legendaryEffectId": "xingtian_earthbreaker_split_shield",
+      "legendaryEffectName": "断岳破妄",
+      "legendaryEffectDesc": "散射灵矢伤害+40%，命中魔神幻身与护盾造成双倍破甲伤害",
+      "exclusiveHint": "通天塔专属古宝 · 散射灵矢增幅与双倍破妄破盾",
+      "stats": { "atk": 66, "armorPen": 22, "weakspotScale": 0.24, "bossDmgBonus": 0.25, "mf": 28 },
+      "lore": "不周山顶残魂古铁所铸神弓，三连贯月灵矢破妄碎盾无往不利。"
+    }
+  ],
   "uniques": [
     {
       "uniqueId": "u_chuanyun_bow",

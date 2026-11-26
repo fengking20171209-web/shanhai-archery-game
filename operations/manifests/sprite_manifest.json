@@ -1,12 +1,199 @@
 {
   "schemaVersion": "1.0.0",
   "mode": "procedural_layered_canvas_with_hot_swap",
-  "note": "默认由内置高精度分层光影与毛羽剪影画布实时渲染；当 ReleaseConfig.ENABLE_CLOUD_CDN 开启且填入真实贴图 SHA-256 与 CDN 地址后自动热替换。",
+  "note": "默认由内置高精度分层光影与毛羽剪影画布实时渲染；当本地 8-bit 索引压缩透明 PNG 贴图（assets/art/*.png）生成或开启 CDN 后自动热替换。",
   "sprites": {
-    "iron_bear_king": { "cdnKey": "sprites/boss/iron_bear_king.webp", "sha256": "", "bytes": 0 },
-    "sky_eagle_king": { "cdnKey": "sprites/boss/sky_eagle_king.webp", "sha256": "", "bytes": 0 },
-    "flame_yeti_king": { "cdnKey": "sprites/boss/flame_yeti_king.webp", "sha256": "", "bytes": 0 },
-    "heroine_archer": { "cdnKey": "sprites/portraits/heroine_archer.webp", "sha256": "", "bytes": 0 },
-    "hero_hunter": { "cdnKey": "sprites/portraits/hero_hunter.webp", "sha256": "", "bytes": 0 }
+    "iron_bear_king": {
+      "localPath": "assets/art/iron_bear_king.png",
+      "cdnKey": "sprites/art/iron_bear_king.png",
+      "sha256": "763284d85eadde6bc3181894242c797e92dd29fdf853c76adeebc97ca7e666e7",
+      "bytes": 30630
+    },
+    "sky_eagle_king": {
+      "localPath": "assets/art/sky_eagle_king.png",
+      "cdnKey": "sprites/art/sky_eagle_king.png",
+      "sha256": "f78a341b5b3249a5a9ad528f5084335ba1c43f481be6ed78fe52a611afa05296",
+      "bytes": 27080
+    },
+    "flame_yeti_king": {
+      "localPath": "assets/art/flame_yeti_king.png",
+      "cdnKey": "sprites/art/flame_yeti_king.png",
+      "sha256": "0ccb7decba93ca1e19eb9aa6832ca29930cd11d8147cc2a65b499983915d912f",
+      "bytes": 29886
+    },
+    "heroine_archer": {
+      "localPath": "assets/art/heroine_archer.png",
+      "cdnKey": "sprites/art/heroine_archer.png",
+      "sha256": "3523ecfcd1bef01ae4e362b57260b427349db4affd763d7253029efe7d87e685",
+      "bytes": 18500
+    },
+    "hero_hunter": {
+      "localPath": "assets/art/hero_hunter.png",
+      "cdnKey": "sprites/art/hero_hunter.png",
+      "sha256": "5ca094b9d92609c5c6c5ce40507457869e3508fcd947b43a6ed5e824f0e9e3eb",
+      "bytes": 16688
+    },
+    "bow_fp": {
+      "localPath": "assets/art/bow_fp.png",
+      "cdnKey": "sprites/art/bow_fp.png",
+      "sha256": "34187c0b269e1745fc522d19a2d78c47b66ffca77135faf864ef37c0c5d7f0f2",
+      "bytes": 4459
+    },
+    "bai_zhi": {
+      "localPath": "assets/art/bai_zhi.png",
+      "cdnKey": "sprites/art/bai_zhi.png",
+      "sha256": "3a716d5ef0b2df52220578bd6d7dd48c41b8fb055b346a99285923cfb0ffd52a",
+      "bytes": 17380
+    },
+    "bg_forest_mist": {
+      "localPath": "assets/art/bg_forest_mist.png",
+      "cdnKey": "sprites/art/bg_forest_mist.png",
+      "sha256": "56cca50ed3b1b583bb910714d4999aebd7e9acda4d69382eab1f7d744d181705",
+      "bytes": 183979
+    },
+    "bg_shennong_gorge": {
+      "localPath": "assets/art/bg_shennong_gorge.png",
+      "cdnKey": "sprites/art/bg_shennong_gorge.png",
+      "sha256": "22c0ac2dc14a2b0ca9655ba492253bc2294e933aae079be0614ba47b1191f36d",
+      "bytes": 182707
+    },
+    "bg_snow_peak": {
+      "localPath": "assets/art/bg_snow_peak.png",
+      "cdnKey": "sprites/art/bg_snow_peak.png",
+      "sha256": "77623ed0678b1fc5dbb2f840e099b168ef3d0c14e98c5e856a0c76c77363e289",
+      "bytes": 198369
+    },
+    "boss_taotie": {
+      "localPath": "assets/art/boss_taotie.png",
+      "cdnKey": "sprites/art/boss_taotie.png",
+      "sha256": "ff4c7489a48a931e860e6eb78c84b0347fd793c3f47f5b033cea0c13c9aad764",
+      "bytes": 35590
+    },
+    "cliff_bharal": {
+      "localPath": "assets/art/cliff_bharal.png",
+      "cdnKey": "sprites/art/cliff_bharal.png",
+      "sha256": "5bd1a31387e24063d241261d06f528989e384acdfdab596f6a5f37cead1dea73",
+      "bytes": 15806
+    },
+    "crimson_bifang": {
+      "localPath": "assets/art/crimson_bifang.png",
+      "cdnKey": "sprites/art/crimson_bifang.png",
+      "sha256": "8ecd77eec8b928547bd938495a74266a007915b7e97b44c560c4516e8da52ed9",
+      "bytes": 16887
+    },
+    "emerald_mingshe": {
+      "localPath": "assets/art/emerald_mingshe.png",
+      "cdnKey": "sprites/art/emerald_mingshe.png",
+      "sha256": "a9765639ea297ba34edfb48b623f426214e71f05d0fd11e122173ed223c436a1",
+      "bytes": 19231
+    },
+    "fierce_boar": {
+      "localPath": "assets/art/fierce_boar.png",
+      "cdnKey": "sprites/art/fierce_boar.png",
+      "sha256": "12319a80c06bc84d7d5bd67d31e3b4bf49bc1268964b4ccf9b8b2218d6681c35",
+      "bytes": 13592
+    },
+    "high_goose": {
+      "localPath": "assets/art/high_goose.png",
+      "cdnKey": "sprites/art/high_goose.png",
+      "sha256": "9ee48415d53d72ea3ddc8f11c92b8f827a98e990c7579e03f48ea07e6e6d3733",
+      "bytes": 11808
+    },
+    "lantern_muke": {
+      "localPath": "assets/art/lantern_muke.png",
+      "cdnKey": "sprites/art/lantern_muke.png",
+      "sha256": "2966e98b10473b2e9c9353851cceee5043aea0661d585916cd66dd004cecd42b",
+      "bytes": 18994
+    },
+    "lantern_muke_elite": {
+      "localPath": "assets/art/lantern_muke_elite.png",
+      "cdnKey": "sprites/art/lantern_muke_elite.png",
+      "sha256": "a45343d429c74c2c95d6783dea1e4bcfadf1ae2a7f68d02f0bb810971750af38",
+      "bytes": 19494
+    },
+    "lu_qingzhou": {
+      "localPath": "assets/art/lu_qingzhou.png",
+      "cdnKey": "sprites/art/lu_qingzhou.png",
+      "sha256": "1327f5c6d1cd1faa21c563630240c7dda0880cb315475ea479ece6b38ce3b3af",
+      "bytes": 13117
+    },
+    "nuomask_shansao": {
+      "localPath": "assets/art/nuomask_shansao.png",
+      "cdnKey": "sprites/art/nuomask_shansao.png",
+      "sha256": "1137fd190938554f8f38408b17b6cc54a18d33be0745aa0c66e9b8a481a14bff",
+      "bytes": 17269
+    },
+    "obsidian_stone_elite": {
+      "localPath": "assets/art/obsidian_stone_elite.png",
+      "cdnKey": "sprites/art/obsidian_stone_elite.png",
+      "sha256": "960fdc86a2f8e3189ba8783da80bce94a9381bc7f852f87dee3e71e73b68fc1f",
+      "bytes": 17489
+    },
+    "qingqiu_fox": {
+      "localPath": "assets/art/qingqiu_fox.png",
+      "cdnKey": "sprites/art/qingqiu_fox.png",
+      "sha256": "91420f05caebfc900035d321c49bea520a995a86d5c2cc81b4c7032ae8621976",
+      "bytes": 23779
+    },
+    "river_fisher": {
+      "localPath": "assets/art/river_fisher.png",
+      "cdnKey": "sprites/art/river_fisher.png",
+      "sha256": "7089660a06fa82d3aeeb3501f37ab7eca624d81bd07434d518ac6688f9ce81a2",
+      "bytes": 19238
+    },
+    "shen_qingming": {
+      "localPath": "assets/art/shen_qingming.png",
+      "cdnKey": "sprites/art/shen_qingming.png",
+      "sha256": "70333c40bdb4e97bf38a03c94d298c9df8791f5be58fe73fb7484ffd0c34ed4a",
+      "bytes": 15417
+    },
+    "snow_hare": {
+      "localPath": "assets/art/snow_hare.png",
+      "cdnKey": "sprites/art/snow_hare.png",
+      "sha256": "b9436b278a127a439eb64307b00155d352838211aeabed7e83b42a2602748764",
+      "bytes": 12680
+    },
+    "spotted_deer": {
+      "localPath": "assets/art/spotted_deer.png",
+      "cdnKey": "sprites/art/spotted_deer.png",
+      "sha256": "2a376532fc2f2f84f28f76c249c2e4eb85cfbdae3590c1f46572e33b3cd9dd1f",
+      "bytes": 12990
+    },
+    "su_yueniang": {
+      "localPath": "assets/art/su_yueniang.png",
+      "cdnKey": "sprites/art/su_yueniang.png",
+      "sha256": "5d3cca985dd119ea0a79c559789bc6b4f7222e9fd8ab27e63d23d79d11b1516e",
+      "bytes": 14007
+    },
+    "tieshou_laohu": {
+      "localPath": "assets/art/tieshou_laohu.png",
+      "cdnKey": "sprites/art/tieshou_laohu.png",
+      "sha256": "734bad8e0bd65520886ed3e3bde106e792f290447d347c664fded016c4e9a008",
+      "bytes": 15810
+    },
+    "treasure_red_fox": {
+      "localPath": "assets/art/treasure_red_fox.png",
+      "cdnKey": "sprites/art/treasure_red_fox.png",
+      "sha256": "03387820fcd87c82220830083a8945f9c7a33e7a9fdf1e0824aee8e0a6733def",
+      "bytes": 19009
+    },
+    "wild_hare": {
+      "localPath": "assets/art/wild_hare.png",
+      "cdnKey": "sprites/art/wild_hare.png",
+      "sha256": "bf2a2ca0770a95977e3a436d972a151b2f84a9362084f64038e23ef7b5496150",
+      "bytes": 11291
+    },
+    "xiao_hanyi": {
+      "localPath": "assets/art/xiao_hanyi.png",
+      "cdnKey": "sprites/art/xiao_hanyi.png",
+      "sha256": "0c87a1cace54003f7c2599b9f53b0e6fd2c6434dedabddb239d625ea3ec833f7",
+      "bytes": 17882
+    },
+    "zheng_paoding": {
+      "localPath": "assets/art/zheng_paoding.png",
+      "cdnKey": "sprites/art/zheng_paoding.png",
+      "sha256": "dbc190f2ae9208e8b5a8a7738fffc1b9ee40c44b7f50336cb7ded686d7308c72",
+      "bytes": 12637
+    }
   }
 }

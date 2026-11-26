@@ -1,14 +1,54 @@
 {
-  "schemaVersion": "1.0.0",
+  "schemaVersion": "1.2.0",
   "localSfxBudgetBytes": 256000,
+  "localBgmBudgetBytes": 460800,
+  "localVoicesBudgetBytes": 307200,
   "mainPackageAudioLimitBytes": 1228800,
+  "localCoreBgm": [
+    {
+      "id": "camp",
+      "path": "assets_main/bgm/bgm_camp.mp3",
+      "sourceMaster": "Sunlight Over Peach Blossom Village.wav",
+      "durationSec": 36.05,
+      "bytes": 150216,
+      "desc": "青松村营地、名士录与清风茶馆国风配乐"
+    },
+    {
+      "id": "hunt",
+      "path": "assets_main/bgm/bgm_hunt.mp3",
+      "sourceMaster": "Shadow Hunt in the Bamboo Forest.wav",
+      "durationSec": 36.05,
+      "bytes": 152616,
+      "desc": "山海三境常规猎场战斗配乐"
+    },
+    {
+      "id": "boss",
+      "path": "assets_main/bgm/bgm_boss.mp3",
+      "sourceMaster": "Frenzy of the Dragon God.wav",
+      "durationSec": 36.05,
+      "bytes": 149184,
+      "desc": "镇关首领与第四十重吞天饕餮激战配乐"
+    }
+  ],
   "localCoreSfx": [
-    { "id": "bow_draw", "path": "/assets_main/sfx/bow_draw.wav", "desc": "木弓紧弦" },
-    { "id": "arrow_shot", "path": "/assets_main/sfx/arrow_shot.wav", "desc": "羽箭破风" },
-    { "id": "hit_meat", "path": "/assets_main/sfx/hit_meat.wav", "desc": "沉稳命中" },
-    { "id": "hit_crit", "path": "/assets_main/sfx/hit_crit.wav", "desc": "金石破绽暴击" },
-    { "id": "boss_roar", "path": "/assets_main/sfx/boss_roar.wav", "desc": "低频号角震慑预警" },
-    { "id": "sky_beam", "path": "/assets_main/sfx/sky_beam.wav", "desc": "暗黑3大三和弦圣钟重锣共鸣" }
+    { "id": "bow_draw", "path": "assets_main/sfx/bow_draw.wav", "desc": "木弓紧弦" },
+    { "id": "arrow_shot", "path": "assets_main/sfx/arrow_shot.wav", "desc": "羽箭破风" },
+    { "id": "hit_meat", "path": "assets_main/sfx/hit_meat.wav", "desc": "沉稳命中" },
+    { "id": "hit_crit", "path": "assets_main/sfx/hit_crit.wav", "desc": "金石破绽暴击" },
+    { "id": "boss_roar", "path": "assets_main/sfx/boss_roar.wav", "desc": "低频号角震慑预警" },
+    { "id": "sky_beam", "path": "assets_main/sfx/sky_beam.wav", "desc": "暗黑3大三和弦圣钟重锣共鸣" }
+  ],
+  "localVoiceHooks": [
+    { "charId": "heroine_archer", "voiceHookKey": "voices/heroine_archer_3s.mp3", "localPath": "assets_main/voices/heroine_archer_3s.mp3" },
+    { "charId": "su_yueniang", "voiceHookKey": "voices/su_yueniang_3s.mp3", "localPath": "assets_main/voices/su_yueniang_3s.mp3" },
+    { "charId": "shen_qingming", "voiceHookKey": "voices/shen_qingming_3s.mp3", "localPath": "assets_main/voices/shen_qingming_3s.mp3" },
+    { "charId": "bai_zhi", "voiceHookKey": "voices/bai_zhi_3s.mp3", "localPath": "assets_main/voices/bai_zhi_3s.mp3" },
+    { "charId": "qingqiu_fox", "voiceHookKey": "voices/qingqiu_fox_3s.mp3", "localPath": "assets_main/voices/qingqiu_fox_3s.mp3" },
+    { "charId": "hero_hunter", "voiceHookKey": "voices/hero_hunter_3s.mp3", "localPath": "assets_main/voices/hero_hunter_3s.mp3" },
+    { "charId": "lu_qingzhou", "voiceHookKey": "voices/lu_qingzhou_3s.mp3", "localPath": "assets_main/voices/lu_qingzhou_3s.mp3" },
+    { "charId": "xiao_hanyi", "voiceHookKey": "voices/xiao_hanyi_3s.mp3", "localPath": "assets_main/voices/xiao_hanyi_3s.mp3" },
+    { "charId": "tieshou_laohu", "voiceHookKey": "voices/tieshou_laohu_3s.mp3", "localPath": "assets_main/voices/tieshou_laohu_3s.mp3" },
+    { "charId": "river_fisher", "voiceHookKey": "voices/river_fisher_3s.mp3", "localPath": "assets_main/voices/river_fisher_3s.mp3" }
   ],
   "cdnOstTracks36": {
     "enabledWhen": "ReleaseConfig.ENABLE_CLOUD_CDN === true",

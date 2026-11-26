@@ -71,6 +71,8 @@ function createHuntingPools() {
     () => ({
       startX: 0,
       startY: 0,
+      rawTargetX: 0,
+      rawTargetY: 0,
       targetX: 0,
       targetY: 0,
       curX: 0,
@@ -85,11 +87,13 @@ function createHuntingPools() {
       windDrift: 0,
       scale: 1,
       angle: -Math.PI / 2,
+      isArmorPierce: false,
       resolved: false
     }),
     (a) => {
       a.elapsed = 0;
       a.resolved = false;
+      a.isArmorPierce = false;
       a.scale = 1;
     },
     24
@@ -141,27 +145,51 @@ function createHuntingPools() {
       id: '',
       x: 0,
       y: 0,
-      rarity: 'unique',
+      rarity: 'legendary',
       itemData: null,
       label: '',
       spawnTime: 0,
+      age: 0,
       pulsePhase: 0,
       collected: false,
+      collecting: false,
       collectAnim: 0
     }),
     (b) => {
+      b.age = 0;
       b.collected = false;
+      b.collecting = false;
       b.collectAnim = 0;
       b.itemData = null;
     },
     12
   );
 
+  // 幕次环境微粒子池（同屏硬上限 24 颗，零 GC，供青丘流萤 / 昆仑冰晶 / 通天塔暗红余烬复用）
+  const ambientPool = new ObjectPool(
+    () => ({
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      size: 2.5,
+      alpha: 0.7,
+      phase: 0,
+      kind: 'firefly'
+    }),
+    (p) => {
+      p.alpha = 0.7;
+      p.phase = 0;
+    },
+    24
+  );
+
   return {
     arrowPool,
     particlePool,
     floatTextPool,
-    skyBeamPool
+    skyBeamPool,
+    ambientPool
   };
 }
 

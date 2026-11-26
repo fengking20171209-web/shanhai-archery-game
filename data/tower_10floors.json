@@ -1,0 +1,316 @@
+{
+  "schemaVersion": "1.1.0",
+  "towerId": "buzhou_tower_10",
+  "towerName": "通天塔·不周试炼",
+  "unlockRequirement": "act1_stage3",
+  "dailyLimit": 3,
+  "startingArmorPierceArrows": 12,
+  "infiniteBaseArrowsLabel": "无限",
+  "quiverRules": {
+    "mainlineLeather": {
+      "id": "leather_quiver",
+      "name": "兽皮箭袋",
+      "normalDropRate": 0.22,
+      "eliteDropRate": 0.60,
+      "weakspotKillBonus": 0.15,
+      "lowAmmoThreshold": 6,
+      "lowAmmoDropRate": 0.45,
+      "groundLifetimeSec": 6.0,
+      "autoMagnetDelaySec": 1.2,
+      "ironArrowsGain": 5,
+      "armorPierceGain": 2
+    },
+    "towerSpirit": {
+      "id": "spirit_quiver",
+      "name": "玄灵箭袋",
+      "minionDropRate": 0.30,
+      "gauntletGuardDropRate": 0.75,
+      "tentacleDropRate": 0.45,
+      "cloneDropRate": 1.0,
+      "groundLifetimeSec": 7.5,
+      "autoMagnetDelaySec": 1.2,
+      "armorPierceGain": 6,
+      "tripleVolleyDurationSec": 5.0,
+      "tripleVolleySplitCount": 2,
+      "tripleVolleySplitRatio": 0.35
+    }
+  },
+  "pityRules": {
+    "towerBossPityThreshold": 3.0,
+    "normalClearPityGain": 1.0,
+    "doubleAppraisalPityGain": 0.5,
+    "floor10DoubleAppraisalLegendaryRate": 0.35,
+    "floor10FirstClearGuaranteedUnowned": true
+  },
+  "rewardedPlacements": {
+    "tower_wave_resupply": {
+      "id": "tower_wave_resupply",
+      "code": "P1",
+      "title": "神坛紧急整备",
+      "triggerFloors": [5, 10],
+      "triggerWaveAfter": 4,
+      "hpRatioThreshold": 0.75,
+      "armorPierceThreshold": 12,
+      "bannerDurationSec": 8.0,
+      "perRunLimit": 1,
+      "dailyLimit": 6,
+      "armorPierceGain": 18,
+      "buffName": "金乌贯弓",
+      "buffDurationSec": 12.0,
+      "critDmgBonus": 0.35,
+      "immuneChillCharges": 1
+    },
+    "tower_last_stand_revive": {
+      "id": "tower_last_stand_revive",
+      "code": "P2",
+      "title": "塔内聚魂续战",
+      "perRunLimit": 1,
+      "dailyLimit": 6,
+      "reviveHpRatio": 0.60,
+      "invulnDurationSec": 2.0,
+      "armorPierceGain": 10
+    },
+    "tower_double_appraisal": {
+      "id": "tower_double_appraisal",
+      "code": "P3",
+      "title": "太虚双倍鉴定匣",
+      "minFloor": 6,
+      "perRunLimit": 1,
+      "dailyLimit": 2,
+      "floor10LegendaryRate": 0.35,
+      "minRareAffixes": 4,
+      "pityBonus": 0.5
+    },
+    "tower_early_slip_refund": {
+      "id": "tower_early_slip_refund",
+      "code": "P4",
+      "title": "早夭折戟护符",
+      "maxFloor": 3,
+      "perRunLimit": 1,
+      "dailyLimit": 1
+    }
+  },
+  "floors": [
+    {
+      "floor": 1,
+      "name": "第一层·青丘石阶",
+      "theme": "forest_mist",
+      "bgmKey": "tower_climb",
+      "targetKills": 5,
+      "hpScale": 1.0,
+      "essenceReward": 3,
+      "goldReward": 35,
+      "spawnIds": ["wild_hare", "spotted_deer", "fierce_boar"]
+    },
+    {
+      "floor": 2,
+      "name": "第二层·青岚竹障",
+      "theme": "forest_mist",
+      "bgmKey": "tower_climb",
+      "targetKills": 6,
+      "hpScale": 1.12,
+      "essenceReward": 4,
+      "goldReward": 45,
+      "spawnIds": ["spotted_deer", "fierce_boar", "emerald_mingshe"]
+    },
+    {
+      "floor": 3,
+      "name": "第三层·赤狸密道",
+      "theme": "forest_mist",
+      "bgmKey": "tower_climb",
+      "targetKills": 6,
+      "hpScale": 1.24,
+      "essenceReward": 5,
+      "goldReward": 55,
+      "spawnIds": ["fierce_boar", "emerald_mingshe", "treasure_red_fox"]
+    },
+    {
+      "floor": 4,
+      "name": "第四层·昆仑雪廊",
+      "theme": "snow_peak",
+      "bgmKey": "tower_climb",
+      "targetKills": 7,
+      "hpScale": 1.38,
+      "essenceReward": 6,
+      "goldReward": 70,
+      "spawnIds": ["snow_hare", "cliff_bharal", "crimson_bifang"]
+    },
+    {
+      "floor": 5,
+      "name": "第五层·冰脊神坛驿站",
+      "theme": "snow_peak",
+      "bgmKey": "tower_climb",
+      "hasSupplyAltar": true,
+      "targetKills": 7,
+      "hpScale": 1.52,
+      "essenceReward": 8,
+      "goldReward": 90,
+      "spawnIds": ["snow_hare", "crimson_bifang", "obsidian_stone_elite"]
+    },
+    {
+      "floor": 6,
+      "name": "第六层·幽冥石窟",
+      "theme": "shennong_gorge",
+      "bgmKey": "tower_climb",
+      "targetKills": 8,
+      "hpScale": 1.66,
+      "essenceReward": 10,
+      "goldReward": 110,
+      "spawnIds": ["nuomask_shansao", "lantern_muke", "crimson_bifang"]
+    },
+    {
+      "floor": 7,
+      "name": "第七层·焦土祭坛",
+      "theme": "shennong_gorge",
+      "bgmKey": "tower_climb",
+      "targetKills": 8,
+      "hpScale": 1.80,
+      "essenceReward": 12,
+      "goldReward": 130,
+      "spawnIds": ["nuomask_shansao", "lantern_muke_elite", "obsidian_stone_elite"]
+    },
+    {
+      "floor": 8,
+      "name": "第八层·不周残垣",
+      "theme": "tower_throne",
+      "bgmKey": "tower_climb",
+      "targetKills": 9,
+      "hpScale": 1.95,
+      "essenceReward": 14,
+      "goldReward": 155,
+      "spawnIds": ["crimson_bifang", "lantern_muke_elite", "obsidian_stone_elite"]
+    },
+    {
+      "floor": 9,
+      "name": "第九层·王座前庭",
+      "theme": "tower_throne",
+      "bgmKey": "tower_climb",
+      "targetKills": 10,
+      "hpScale": 2.12,
+      "essenceReward": 18,
+      "goldReward": 185,
+      "spawnIds": ["lantern_muke_elite", "obsidian_stone_elite", "treasure_red_fox"]
+    },
+    {
+      "floor": 10,
+      "name": "第十层·不周绝顶·万妖王座",
+      "theme": "tower_throne",
+      "bgmKey": "tower_gauntlet",
+      "phase2BgmKey": "tower_baal",
+      "isBaalThrone": true,
+      "essenceReward": 36,
+      "goldReward": 380,
+      "phase1": {
+        "name": "万妖王座·五凶车轮战",
+        "waveIntermissionSec": 2.5,
+        "phaseClearHealRatio": 0.25,
+        "chaosArray": {
+          "name": "混沌迟缓阵",
+          "nodeHp": 45,
+          "cooldownSec": 12.0,
+          "slowRatio": 0.28
+        },
+        "waves": [
+          {
+            "wave": 1,
+            "bossId": "tower_wave1_bear",
+            "artKey": "tower_wave1_bear",
+            "name": "狂化·玄铁黑熊王",
+            "hp": 420,
+            "armor": 10,
+            "shieldHp": 0,
+            "aiPattern": "bear_zigzag_charge",
+            "guards": ["fierce_boar", "fierce_boar"]
+          },
+          {
+            "wave": 2,
+            "bossId": "tower_wave2_diao",
+            "artKey": "tower_wave2_diao",
+            "name": "青丘·蚀骨蛊雕",
+            "hp": 480,
+            "armor": 12,
+            "shieldHp": 0,
+            "aiPattern": "eagle_wind_dive",
+            "guards": ["emerald_mingshe", "crimson_bifang"]
+          },
+          {
+            "wave": 3,
+            "bossId": "tower_wave3_tiger",
+            "artKey": "tower_wave3_tiger",
+            "name": "昆仑·雷纹白虎",
+            "hp": 540,
+            "armor": 14,
+            "shieldHp": 0,
+            "aiPattern": "bear_zigzag_charge",
+            "guards": ["snow_hare", "obsidian_stone_elite"]
+          },
+          {
+            "wave": 4,
+            "bossId": "tower_wave4_huodou",
+            "artKey": "tower_wave4_huodou",
+            "name": "赤炎·祸斗兽王",
+            "hp": 610,
+            "armor": 16,
+            "shieldHp": 180,
+            "aiPattern": "yeti_evade_boulder",
+            "guards": ["crimson_bifang", "lantern_muke_elite"]
+          },
+          {
+            "wave": 5,
+            "bossId": "tower_wave5_xingtian",
+            "artKey": "tower_wave5_xingtian",
+            "name": "刑天残魂·战狂",
+            "hp": 720,
+            "armor": 18,
+            "shieldHp": 0,
+            "aiPattern": "yeti_evade_boulder",
+            "guards": ["obsidian_stone_elite", "lantern_muke_elite"]
+          }
+        ]
+      },
+      "phase2": {
+        "name": "太虚裂隙·真假魔神决战",
+        "trueBoss": {
+          "id": "tower_taotie_true",
+          "artKey": "boss_taotie",
+          "name": "吞天饕餮·太虚真身",
+          "hp": 2680,
+          "armor": 20,
+          "bodyRadius": 62,
+          "weakspotRadius": 20
+        },
+        "clone": {
+          "id": "tower_taotie_clone",
+          "artKey": "boss_taotie",
+          "name": "吞天饕餮·太虚幻身",
+          "hpRatio": 0.24,
+          "minHp": 480,
+          "alpha": 0.88,
+          "outlineColor": "#9B6BFF",
+          "damageTakenMult": 2.20,
+          "maxActive": 1,
+          "canSummonClone": false,
+          "triggerHpRatios": [0.75, 0.40],
+          "cooldownSec": 22.0,
+          "shatterHealRatio": 0.15,
+          "shatterBacklashStaggerSec": 2.5,
+          "guaranteedSpiritQuiverDrop": 1
+        },
+        "iceNova": {
+          "name": "玄冰寒潮",
+          "coreHp": 50,
+          "cooldownSec": 13.5,
+          "drawSlowRatio": 0.30,
+          "slowDurationSec": 4.5
+        },
+        "tentacles": {
+          "name": "幽冥触须",
+          "count": 3,
+          "hp": 35,
+          "cooldownSec": 11.0,
+          "spiritQuiverDropRate": 0.45
+        }
+      }
+    }
+  ]
+}

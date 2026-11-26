@@ -163,6 +163,19 @@ function temperBagEquipment(saveState, instanceId, forgedMeta) {
   if (forgedMeta && forgedMeta.prefixLabel) {
     item.name = `${forgedMeta.prefixLabel}·${item.name}`;
   }
+  // 三锤完美控温【巧夺天工】：将凡品/灵品升格为亮黄色精英装（珍品）并附带复合词条
+  if (forgedMeta && forgedMeta.grade === 'master' && (item.rarity === 'white' || item.rarity === 'common' || item.rarity === 'magic')) {
+    item.rarity = 'rare';
+    item.rarityTier = 'rare';
+    item.qualityLabel = '珍品';
+    item.stats.bossDmgBonus = Math.round(((item.stats.bossDmgBonus || 0) + 0.14) * 100) / 100;
+    item.stats.weakCritBonus = Math.round(((item.stats.weakCritBonus || 0) + 0.18) * 100) / 100;
+    if (!Array.isArray(item.affixes)) item.affixes = [];
+    item.affixes.push(
+      { key: 'bossDmgBonus', label: '首领增伤', value: 0.14, text: '首领增伤+14%' },
+      { key: 'weakCritBonus', label: '弱点暴伤', value: 0.18, text: '弱点暴伤+18%' }
+    );
+  }
   SaveContract.persistSave(saveState);
   return {
     ok: true,

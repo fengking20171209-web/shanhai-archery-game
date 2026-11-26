@@ -1,0 +1,91 @@
+{
+  "project": "shanhai-archery-miniapp",
+  "round": "v1_audit_fix_round2",
+  "status": "ALL_PASSED",
+  "git_baseline_and_fix": {
+    "baseline_commit": {
+      "short_hash": "5061706",
+      "full_hash": "50617066aa7664461bb943392f5f5c82a2c2bb99",
+      "subject": "chore: initialize local git baseline before round-2 audit fixes"
+    },
+    "fix_commit": {
+      "short_hash": "0a1016c",
+      "full_hash": "0a1016c2e6b7762baf8321ec4cb9a8462a8b6e90",
+      "subject": "fix: close round-2 P0-P2 audit items (#1-#7) with full gate unit tests"
+    },
+    "git_log_last_2_oneline": [
+      "0a1016c fix: close round-2 P0-P2 audit items (#1-#7) with full gate unit tests",
+      "5061706 chore: initialize local git baseline before round-2 audit fixes"
+    ]
+  },
+  "package_slimming_metrics": {
+    "baseline_before_round2_bytes": 653732,
+    "baseline_before_round2_kb": 638.41,
+    "pre_ignore_with_round2_code_kb": 654.4,
+    "excluded_data_json_files": [
+      "data/scenes_3acts.json",
+      "data/equipment_seed.json",
+      "data/characters_10.json",
+      "data/dialogues_v1.json"
+    ],
+    "excluded_data_json_bytes": 85025,
+    "excluded_data_json_kb": 83.03,
+    "baseline_minus_data_json_kb": 555.38,
+    "final_packaged_bytes": 585079,
+    "final_packaged_kb": 571.37,
+    "packaged_file_count": 30,
+    "net_delta_vs_baseline_kb": -67.04
+  },
+  "modified_files_and_lines": {
+    ".gitignore": {
+      "lines": "1-15",
+      "summary": "排除 raw_art/、node_modules/、__pycache__/、*.pyc、.DS_Store、audit_trail.log 等临时产物，零触碰受保护文件"
+    },
+    "project.config.json": {
+      "lines": "53-56",
+      "summary": "[#7] packOptions.ignore 新增 {\"value\": \"data/*.json\", \"type\": \"glob\"}，保持 compileType=miniprogram 不变"
+    },
+    "core/DataRegistry.js": {
+      "lines": "5-52",
+      "summary": "[#7] 微信环境直接读取同源 DataBundle，彻底移除 legacy wx.getFileSystemManager / readFileSync 8 次异常捕获逻辑"
+    },
+    "core/SaveContract.js": {
+      "lines": "7-189, 221, 282-383, 454-514, 648-652, 944-953",
+      "summary": "[#2] 新增 inFlightArrows 在途羽箭托管与 reserveHuntArrows/consumeInFlightArrow/addInFlightArrows/refundInFlightArrows 及 loadSave 冷启动归还；[#3] applyNextRoundBuff 完整保留 remainingRounds 与 extraArrows；[#4] MAX_BAG_EQUIPMENT=40 与 MAX_CHARM_STASH=30 软上限折算猎金提示及 persistSave 失败 4s 冷却节流 wx.showToast"
+    },
+    "core/CampMinigames.js": {
+      "lines": "64-78, 228-239, 354-468",
+      "summary": "[#1] finalizeTeaBrew 严格按『校验 gold >= 16 -> 扣除 16 猎金 -> 发放茶韵 -> 单次 persistSave』原子执行；[#6] 铁匠/解兽/煎茶步进改为高精度真实 dt 计算"
+    },
+    "pages/index/index.js": {
+      "lines": "163-267, 539-576, 600-646, 704-728, 791-815, 853-884, 927-1012, 1076-1122, 1308-1378, 1465-1516, 2072-2078, 2119-2124, 2163-2222",
+      "summary": "[#1] onStartWenwuTeaBrew 保留 gold>=16 拦截且不提前扣金，finishWenwuTeaBrew 原子结算；[#2] 猎场开局锁箭、射箭递减、补箭同步托管、concludeHuntingRound 与 onUnload 幂等退箭；[#3] onPickEncounterOption 统一收口调用 SaveContract.applyNextRoundBuff；[#4] 行囊与灵符软上限接入购买/卸装/结算；[#5] onHide 强制复位拉弓与 focusHeld 屏息态并挂起循环，onShow 重置 lastTickAt=Date.now() 安全恢复猎场与营地时钟；[#6] 铁匠/解兽/煎茶/斗茶 4 处计时器全量改为 Date.now() 真实时间差驱动，煎茶改为字段路径级局部 setData"
+    },
+    "tools/gate_deploy_ready.py": {
+      "lines": "155-217, 386-455, 940-1244",
+      "summary": "[#1-#7] 新增 DataBundle 与 data/*.json 逐表深度一致性强校验、微信环境零 readFileSync 断言、packOptions.ignore 主包瘦身核算，以及覆盖 #1/#2/#3/#4/#5/#6 的门禁自动化单测"
+    }
+  },
+  "added_gate_unit_tests": [
+    "[#1] 文武煎茶原子结算单测：验证 gold < 16 结算拦截（0 扣金、0 茶韵、0 落盘），gold >= 16 严格扣 16 金 -> 发茶韵 -> 单次 persistSave，以及页面开炉不预扣金",
+    "[#2] 在途羽箭防蒸发单测：模拟开局锁定 36 支 inFlightArrows -> 射出 10 支递减至 26 -> 局内 AdGuard.requestRewardedAction 触发 persistSave 落盘 -> 模拟异常中断后冷启动 SaveContract.loadSave 自动退回 26 支至 arrows=28 并清零 inFlightArrows，二次加载与 concludeHuntingRound/onUnload 严格幂等防刷箭",
+    "[#3] 奇遇增益收口与苏月娘同心跨局单测：源码正则断言禁止直接覆盖 this._save.nextRoundBuff，验证青丘灵狐与萧寒衣奇遇调用 SaveContract.applyNextRoundBuff 后完整保留苏月娘同心 remainingRounds=3 与已有 extraArrows=8",
+    "[#4] 行囊/灵符软上限与写失败节流告警单测：验证超出 MAX_BAG_EQUIPMENT(40) 与 MAX_CHARM_STASH(30) 时优先折算最早获取的低品质白装/低寻宝符为猎金并保留暗金神兵，验证 persistSave 返回 false 时触发 4s 冷却节流的 wx.showToast",
+    "[#5] onHide/onShow 成对生命周期单测：验证猎场切后台复位 aim.isAiming 与 aim.focusHeld=false 防止抽干内力，后台经过 30s 后 onShow 重置 lastTickAt=Date.now() 并恢复 RAF 循环，首帧无 dt 跳变且画面不冻死；营地煎茶后台 25s 恢复亦无跳变",
+    "[#6] 四处营地计时器真实时间差与局部 setData 单测：推进真实 fakeClock 验证铁匠(+300ms)、解兽(+400ms->4.6s)、煎茶(+300ms)、茶经斗茶(+2600ms->13s)全部由 Date.now() 驱动，且煎茶帧刷新仅传递 teaBrewMinigame.* 字段路径局部补丁",
+    "[#7] DataBundle 同源深度比对与主包瘦身单测：逐表 deepStrictEqual 比对 scenes/equipment/characters/dialogues（含漂移探针自证）、验证微信环境 0 次 readFileSync、核算排除 data/*.json 后实际入包体积"
+  ],
+  "gate_command": "python tools/gate_deploy_ready.py",
+  "gate_result": {
+    "all_passed": true,
+    "all_core_modules_implemented": true,
+    "data_and_sfx_complete": true,
+    "zero_ugc_and_compliant_copy": true,
+    "main_package_under_2_5mb": true,
+    "save_contract_verified": true,
+    "redlines_clean": true,
+    "packagedKB": 571.37,
+    "totalSfxKB": 147.54
+  },
+  "timestamp": "2026-11-25T09:17:00+08:00"
+}

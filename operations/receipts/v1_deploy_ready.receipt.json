@@ -1,6 +1,6 @@
 {
   "project": "shanhai-archery-miniapp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "all_core_modules_implemented": true,
   "data_and_sfx_complete": true,
   "zero_ugc_and_compliant_copy": true,
@@ -8,10 +8,54 @@
   "save_contract_verified": true,
   "redlines_clean": true,
   "summary_metrics": {
-    "packagedKB": 571.37,
-    "packagedFileCount": 30,
-    "totalSfxBytes": 151086,
+    "packagedKB": 1788.74,
+    "packagedMB": 1.747,
+    "totalAllPackagesMB": 4.47,
+    "subpackages": {
+      "pkg_art_hd": {
+        "count": 29,
+        "bytes": 1807120,
+        "kb": 1764.77,
+        "mb": 1.723
+      },
+      "pkg_audio": {
+        "count": 10,
+        "bytes": 1048034,
+        "kb": 1023.47,
+        "mb": 0.999
+      }
+    },
+    "packagedFileCount": 57,
+    "breakdown": {
+      "codeAndData": {
+        "count": 22,
+        "bytes": 735960,
+        "kb": 718.71
+      },
+      "artPng": {
+        "count": 26,
+        "bytes": 595174,
+        "kb": 581.22
+      },
+      "sfxWav": {
+        "count": 7,
+        "bytes": 163478,
+        "kb": 159.65
+      },
+      "bgmMp3": {
+        "count": 2,
+        "bytes": 337056,
+        "kb": 329.16
+      },
+      "voicesMp3": {
+        "count": 0,
+        "bytes": 0,
+        "kb": 0.0
+      }
+    },
+    "totalSfxBytes": 163478,
     "unitTest": {
+      "v110AllUnitTestsVerified": true,
       "normalUniques": 0,
       "hellZeroMfUniques": 104,
       "hellHighMfUniques": 232,
@@ -22,7 +66,7 @@
         "qty": 3,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-25T09:14:38+08:00"
+        "updatedAt": "2026-11-26T10:51:14+08:00"
       },
       "taotieStageVerified": 3,
       "riverBaitVerified": {
@@ -31,43 +75,62 @@
         "qty": 2,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-25T09:14:38+08:00"
+        "updatedAt": "2026-11-26T10:51:14+08:00"
       },
-      "assetSlotCount": 32,
+      "assetSlotCount": 48,
+      "packagedArtReadyCount": 48,
       "bondRosterVerified": true,
       "campMinigamesVerified": true,
       "wenwuTeaAtomicVerified": true,
       "inFlightArrowsEscrowVerified": true,
       "encounterSuYueniangVerified": true,
       "inventoryCapsAndPersistToastVerified": true,
-      "lifecycleAndRealTimersVerified": true
+      "lifecycleAndRealTimersVerified": true,
+      "auditSafeAndAdFallbackVerified": true,
+      "platformColdStartAndStatusBarVerified": true,
+      "huntHudLayoutMatrixVerified": true,
+      "settlementClosedLoopVerified": true,
+      "miniGameVoiceAndControllerVerified": true,
+      "v101AimNewbieAndBgmVerified": true
     }
   },
   "diagnostics": {
     "core_modules": {
       "lineCounts": {
+        "game.js": 3747,
+        "game.json": 18,
         "app.js": 23,
         "app.json": 16,
         "app.wxss": 25,
-        "core/ReleaseConfig.js": 21,
-        "core/DataRegistry.js": 62,
-        "core/PlatformAdapter.js": 206,
-        "core/ObjectPool.js": 158,
-        "core/Ballistics.js": 294,
-        "core/BossAI.js": 592,
-        "core/LootEngine.js": 363,
-        "core/SaveContract.js": 981,
-        "core/AudioManager.js": 179,
-        "core/AdGuard.js": 108,
-        "core/AssetManifest.js": 451,
+        "core/ReleaseConfig.js": 29,
+        "core/DataRegistry.js": 66,
+        "core/PlatformAdapter.js": 315,
+        "core/ObjectPool.js": 185,
+        "core/Ballistics.js": 590,
+        "core/BossAI.js": 709,
+        "core/LootEngine.js": 670,
+        "core/SaveContract.js": 2087,
+        "core/AudioManager.js": 957,
+        "core/AdGuard.js": 185,
+        "core/AdManager.js": 636,
+        "core/AssetLoader.js": 511,
+        "core/AssetManifest.js": 196,
+        "core/TowerController.js": 515,
         "core/StoryEngine.js": 343,
-        "core/CampMinigames.js": 605,
-        "core/HuntingRenderer.js": 872,
-        "pages/index/index.js": 2159,
+        "core/CampMinigames.js": 618,
+        "core/HuntingRenderer.js": 1160,
+        "core/HuntController.js": 2114,
+        "subpackages/pkg_art_hd/game.js": 204,
+        "subpackages/pkg_audio/game.js": 89,
+        "pages/index/index.js": 2258,
         "pages/index/index.wxml": 910,
-        "pages/index/index.wxss": 932,
+        "pages/index/index.wxss": 997,
         "pages/index/index.json": 5,
-        "tools/build_art_assets.py": 416
+        "tools/build_art_assets.py": 542,
+        "tools/sync_webp_subpackages.py": 891,
+        "tools/generate_shanhai_gflow.py": 521,
+        "tools/generate_voices_tts.py": 216,
+        "tools/serve_web_preview.py": 248
       },
       "errors": []
     },
@@ -77,14 +140,29 @@
         "monstersCount": 13,
         "bossesCount": 4,
         "uniquesCount": 9,
-        "affixesCount": 7,
+        "affixesCount": 9,
         "charactersCount": 10,
         "herbariumEntries": 8,
         "dataBundleParity": {
-          "parityTablesVerified": 4,
+          "parityTablesVerified": 5,
           "wxReadFileCount": 0
         },
-        "totalSfxBytes": 151086
+        "totalSfxBytes": 163478,
+        "totalBgmBytes": 337056,
+        "totalBgmKB": 329.16,
+        "bgmFiles": {
+          "bgm_camp.mp3": {
+            "bytes": 168528,
+            "kb": 164.58
+          },
+          "bgm_act1.mp3": {
+            "bytes": 168528,
+            "kb": 164.58
+          }
+        },
+        "subAudioBytes": 1045704,
+        "subAudioKB": 1021.2,
+        "webpRegistryCount": 54
       },
       "errors": []
     },
@@ -92,16 +170,63 @@
       "violations": []
     },
     "package_budget": {
-      "packagedBytes": 585079,
-      "packagedKB": 571.37,
-      "excludedDataJsonBytes": 85025,
-      "excludedDataJsonKB": 83.03,
-      "preSlimEstimatedKB": 654.4,
-      "packagedFileCount": 30,
+      "packagedBytes": 1831668,
+      "packagedKB": 1788.74,
+      "packagedMB": 1.747,
+      "totalAllPackagesBytes": 4686822,
+      "totalAllPackagesMB": 4.47,
+      "subpackages": {
+        "pkg_art_hd": {
+          "count": 29,
+          "bytes": 1807120,
+          "kb": 1764.77,
+          "mb": 1.723
+        },
+        "pkg_audio": {
+          "count": 10,
+          "bytes": 1048034,
+          "kb": 1023.47,
+          "mb": 0.999
+        }
+      },
+      "safetyLimitMB": 2.5,
+      "hardRedlineMB": 4.0,
+      "totalLimitMB": 30.0,
+      "breakdown": {
+        "codeAndData": {
+          "count": 22,
+          "bytes": 735960,
+          "kb": 718.71
+        },
+        "artPng": {
+          "count": 26,
+          "bytes": 595174,
+          "kb": 581.22
+        },
+        "sfxWav": {
+          "count": 7,
+          "bytes": 163478,
+          "kb": 159.65
+        },
+        "bgmMp3": {
+          "count": 2,
+          "bytes": 337056,
+          "kb": 329.16
+        },
+        "voicesMp3": {
+          "count": 0,
+          "bytes": 0,
+          "kb": 0.0
+        }
+      },
+      "excludedDataJsonBytes": 101855,
+      "excludedDataJsonKB": 99.47,
+      "packagedFileCount": 57,
       "errors": []
     },
     "save_contract": {
       "simulation": {
+        "v110AllUnitTestsVerified": true,
         "normalUniques": 0,
         "hellZeroMfUniques": 104,
         "hellHighMfUniques": 232,
@@ -112,7 +237,7 @@
           "qty": 3,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-25T09:14:38+08:00"
+          "updatedAt": "2026-11-26T10:51:14+08:00"
         },
         "taotieStageVerified": 3,
         "riverBaitVerified": {
@@ -121,22 +246,30 @@
           "qty": 2,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-25T09:14:38+08:00"
+          "updatedAt": "2026-11-26T10:51:14+08:00"
         },
-        "assetSlotCount": 32,
+        "assetSlotCount": 48,
+        "packagedArtReadyCount": 48,
         "bondRosterVerified": true,
         "campMinigamesVerified": true,
         "wenwuTeaAtomicVerified": true,
         "inFlightArrowsEscrowVerified": true,
         "encounterSuYueniangVerified": true,
         "inventoryCapsAndPersistToastVerified": true,
-        "lifecycleAndRealTimersVerified": true
+        "lifecycleAndRealTimersVerified": true,
+        "auditSafeAndAdFallbackVerified": true,
+        "platformColdStartAndStatusBarVerified": true,
+        "huntHudLayoutMatrixVerified": true,
+        "settlementClosedLoopVerified": true,
+        "miniGameVoiceAndControllerVerified": true,
+        "v101AimNewbieAndBgmVerified": true
       }
     },
     "redlines": {
       "appid": "touristappid",
+      "compileType": "game",
       "errors": []
     }
   },
-  "timestamp": "2026-11-25T09:14:39.027981+08:00"
+  "timestamp": "2026-11-26T10:51:15.448304+08:00"
 }

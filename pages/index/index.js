@@ -74,6 +74,14 @@ Page({
   data: {
     version: ReleaseConfig.VERSION,
     safeTop: 48,
+    safeBottom: 0,
+    capsuleRightReserve: 92,
+    campBottomPadPx: 24,
+    hudWindVaneY: 96,
+    hudWindReservePx: 44,
+    hudAssistBannerTop: 124,
+    hudBottomPx: 16,
+    hudRefillBottomPx: 100,
     muted: false,
     viewMode: 'camp',
     modalType: '',
@@ -162,9 +170,7 @@ Page({
 
   onLoad() {
     const app = getApp();
-    const metrics = (app && app.globalData && app.globalData.metrics) || PlatformAdapter.getSystemMetrics();
     const saveState = (app && app.globalData && app.globalData.saveState) || SaveContract.loadSave();
-    this._metrics = metrics;
     this._save = saveState;
     this._allData = DataRegistry.getAllData();
     this._teaTimer = null;
@@ -172,6 +178,9 @@ Page({
     this._canvasNode = null;
     this._ctx = null;
     this._combat = null;
+    this._isConcludingHunt = false;
+    this._lastHudBossActive = false;
+    this._lastHudHasBanner = false;
     this._landedScratch = [];
     this.lastTickAt = Date.now();
     this._lastTickMs = this.lastTickAt;
@@ -181,17 +190,62 @@ Page({
     this._pausedByHide = false;
 
     AudioManager.init(saveState.settings && saveState.settings.muted);
-
-    const initialModal = saveState.onboardingSeen ? '' : 'onboarding';
-    this.setData({
-      safeTop: metrics.safeTop,
+    const layoutFields = this.computeLayoutPatch(true);
+    this.setData(Object.assign(layoutFields, {
       muted: AudioManager.isMuted(),
       scenes: this._allData.scenes,
       equipmentSeed: this._allData.equipment,
       dialogues: this._allData.dialogues,
-      modalType: initialModal
-    });
+      modalType: saveState.onboardingSeen ? '' : 'onboarding'
+    }));
+    PlatformAdapter.enforceStatusBarStyle();
     this.refreshCampViewModel();
+  },
+
+  onReady() {
+    this.syncLayoutMetrics(false);
+    PlatformAdapter.enforceStatusBarStyle();
+  },
+
+  computeLayoutPatch(preferAppCache) {
+    const app = typeof getApp === 'function' ? getApp() : null;
+    const fresh = PlatformAdapter.getSystemMetrics();
+    const base = (preferAppCache && app && app.globalData && app.globalData.metrics)
+      ? Object.assign({}, fresh, app.globalData.metrics)
+      : fresh;
+    this._metrics = base;
+    if (app && app.globalData) app.globalData.metrics = base;
+    const safeTop = Number(base.safeTop) || 48;
+    const safeBottom = Number(base.safeBottom) || 0;
+    const capsuleRightReserve = Number(base.capsuleRightReserve) || 92;
+    const hl = PlatformAdapter.computeHuntHudLayout(
+      safeTop,
+      safeBottom,
+      Boolean(this.data.hudBoss && this.data.hudBoss.active),
+      Boolean(this.data.hudBanner)
+    );
+    return {
+      safeTop,
+      safeBottom,
+      capsuleRightReserve,
+      campBottomPadPx: Math.max(24, safeBottom + 24),
+      hudWindVaneY: hl.windVaneY,
+      hudWindReservePx: hl.windReservePx,
+      hudAssistBannerTop: hl.assistBannerTop,
+      hudBottomPx: hl.bottomHudPx,
+      hudRefillBottomPx: hl.refillBottomPx
+    };
+  },
+
+  syncLayoutMetrics(preferAppCache) {
+    const next = this.computeLayoutPatch(preferAppCache);
+    const patch = {};
+    const keys = Object.keys(next);
+    for (let i = 0; i < keys.length; i += 1) {
+      if (this.data[keys[i]] !== next[keys[i]]) patch[keys[i]] = next[keys[i]];
+    }
+    if (Object.keys(patch).length > 0) this.setData(patch);
+    return this._metrics;
   },
 
   onUnload() {
@@ -235,6 +289,13 @@ Page({
     const now = Date.now();
     this.lastTickAt = now;
     this._lastTickMs = now;
+
+    this.syncLayoutMetrics(false);
+    PlatformAdapter.enforceStatusBarStyle();
+    const currentMuted = AudioManager.isMuted();
+    if (this.data.muted !== currentMuted) {
+      this.setData({ muted: currentMuted });
+    }
 
     if (this.data.viewMode === 'hunt' && this._combat && this._huntLoopId === null) {
       if (this._canvasNode && this._ctx) {
@@ -1435,6 +1496,17 @@ Page({
       }
     };
 
+    this._isConcludingHunt = false;
+    const initHasBanner = Boolean(this._combat.bannerText);
+    const startHudLayout = PlatformAdapter.computeHuntHudLayout(
+      this.data.safeTop,
+      this.data.safeBottom,
+      false,
+      initHasBanner
+    );
+    this._lastHudBossActive = false;
+    this._lastHudHasBanner = initHasBanner;
+
     this.setData({
       viewMode: 'hunt',
       modalType: '',
@@ -1448,7 +1520,12 @@ Page({
       hudQiPct: 100,
       hudFocusActive: false,
       hudBanner: this._combat.bannerText,
-      hudBoss: { active: false, rankLabel: '镇关首领', name: '', hp: 0, maxHp: 1, hpPct: 100 }
+      hudBoss: { active: false, rankLabel: '镇关首领', name: '', hp: 0, maxHp: 1, hpPct: 100 },
+      hudWindVaneY: startHudLayout.windVaneY,
+      hudWindReservePx: startHudLayout.windReservePx,
+      hudAssistBannerTop: startHudLayout.assistBannerTop,
+      hudBottomPx: startHudLayout.bottomHudPx,
+      hudRefillBottomPx: startHudLayout.refillBottomPx
     });
 
     if (PlatformAdapter.hasWx() && typeof wx.nextTick === 'function') {
@@ -1737,7 +1814,8 @@ Page({
     if (st.hudSyncAccum >= 0.12) {
       st.hudSyncAccum = 0;
       const bossActive = Boolean(st.boss && st.boss.active);
-      this.setData({
+      const hasBanner = Boolean(st.bannerText);
+      const hudPatch = {
         hudTimeLeft: st.timeLeft.toFixed(1),
         hudScore: st.score,
         hudArrowsLeft: st.arrowsLeft,
@@ -1754,7 +1832,19 @@ Page({
               hpPct: Math.max(0, Math.round((st.boss.hp / st.boss.maxHp) * 100))
             }
           : { active: false, rankLabel: '镇关首领', name: '', hp: 0, maxHp: 1, hpPct: 0 }
-      });
+      };
+      if (bossActive !== this._lastHudBossActive || hasBanner !== this._lastHudHasBanner) {
+        this._lastHudBossActive = bossActive;
+        this._lastHudHasBanner = hasBanner;
+        const nextLayout = PlatformAdapter.computeHuntHudLayout(
+          this.data.safeTop,
+          this.data.safeBottom,
+          bossActive,
+          hasBanner
+        );
+        hudPatch.hudAssistBannerTop = nextLayout.assistBannerTop;
+      }
+      this.setData(hudPatch);
     }
   },
 
@@ -1763,7 +1853,7 @@ Page({
     if (!ctx) return;
 
     HuntingRenderer.renderSceneBackground(ctx, st.actCfg, st.env, st.width, st.height, this._canvasNode);
-    HuntingRenderer.renderWindVane(ctx, st.env.windForce, st.width, this.data.safeTop + 42);
+    HuntingRenderer.renderWindVane(ctx, st.env.windForce, st.width, this.data.hudWindVaneY);
 
     // 按远到近深度排序绘制猎物精怪
     st.monsters.sort((a, b) => b.depth - a.depth);
@@ -2125,6 +2215,7 @@ Page({
       this._save,
       '猎场紧急补箭',
       (res) => {
+        if (!this._combat || this._combat !== st) return;
         st.arrowsLeft += 18;
         SaveContract.addInFlightArrows(this._save, 18);
         st.paused = false;
@@ -2146,7 +2237,13 @@ Page({
         AudioManager.play('hit_crit');
         this.triggerHeroAssistBanner(pickedHero, '侠客仗义援手（猎场紧急补箭 +18支）！', quotaLine);
       },
-      (errMsg) => showToast(errMsg)
+      (errMsg, code) => {
+        showToast(errMsg);
+        if (code !== 'user_cancelled' && this._combat === st && st.arrowsLeft <= 0) {
+          this.setData({ outOfArrowsPrompt: false });
+          this.concludeHuntingRound();
+        }
+      }
     );
   },
 
@@ -2161,11 +2258,14 @@ Page({
 
   // ==================== 狩猎结算、330分野味双倍、战败安慰与18%名士奇遇 ====================
   concludeHuntingRound() {
+    if (this._isConcludingHunt) return;
     const st = this._combat;
     if (!st) return;
+    this._isConcludingHunt = true;
     this._combat = null;
-    this.stopHuntLoop();
-    this.clearAssistBannerTimer();
+    try {
+      this.stopHuntLoop();
+      this.clearAssistBannerTimer();
 
     // 自动拾取地面未手点的暗金光柱，绝不让玩家漏掉神兵！
     const activeBeams = st.pools.skyBeamPool.getActiveList();
@@ -2314,10 +2414,13 @@ Page({
       }
     });
     this.refreshCampViewModel();
+    } finally {
+      this._isConcludingHunt = false;
+    }
   },
 
   onClaimSettlementBounty() {
-    if (this.data.settlement.bountyClaimed) return;
+    if (!this.data.settlement || this.data.settlement.bountyClaimed) return;
     AdGuard.requestRewardedAction(
       this._save,
       '陆轻舟猎场犒赏',

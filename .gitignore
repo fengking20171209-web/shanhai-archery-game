@@ -12,3 +12,5 @@ audit_trail.log
 *.flac
 *.psd
 project.private.config.json
+tools/web_preview/_server*.log
+tools/web_preview/_smoke_shots/

@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《山海猎魂录》微信小游戏真代码本地预览台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: radial-gradient(circle at 25% 20%, #1c2430 0%, #0d1117 65%);
+      color: #efe4cf;
+      font-family: "PingFang SC", "Microsoft YaHei", sans-serif;
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      gap: 24px;
+      padding: 20px;
+    }
+    .stage-column {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .stage-title {
+      font-size: 13px;
+      color: #e6be74;
+      letter-spacing: 1px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .badge {
+      background: rgba(230, 190, 116, 0.16);
+      border: 1px solid rgba(230, 190, 116, 0.45);
+      border-radius: 999px;
+      padding: 2px 10px;
+      font-size: 11px;
+      color: #f6dca0;
+    }
+    .phone-bezel {
+      padding: 10px;
+      border-radius: 26px;
+      background: linear-gradient(145deg, #272d38, #12161d);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), inset 0 0 0 1px rgba(255, 224, 160, 0.16);
+    }
+    #phone-stage {
+      position: relative;
+      width: 390px;
+      height: 844px;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #0b0f14;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #game-canvas {
+      display: block;
+      width: 390px;
+      height: 844px;
+      touch-action: none;
+      cursor: crosshair;
+    }
+    #notch-guide {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 47px;
+      border-bottom: 1px dashed rgba(124, 196, 250, 0.45);
+      background: rgba(124, 196, 250, 0.06);
+      pointer-events: none;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      transition: opacity 0.15s ease;
+    }
+    #notch-guide[data-has-notch="1"]::after {
+      content: "";
+      width: 126px;
+      height: 26px;
+      background: rgba(6, 8, 12, 0.88);
+      border-bottom-left-radius: 14px;
+      border-bottom-right-radius: 14px;
+      border: 1px dashed rgba(124, 196, 250, 0.55);
+      border-top: none;
+    }
+    #capsule-overlay {
+      position: absolute;
+      top: 51px;
+      left: 296px;
+      width: 87px;
+      height: 32px;
+      border: 1.5px dashed #ffd479;
+      border-radius: 16px;
+      background: rgba(255, 212, 121, 0.14);
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      color: #ffe4a0;
+      text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+      transition: opacity 0.15s ease;
+    }
+    #home-guide {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 34px;
+      border-top: 1px dashed rgba(124, 196, 250, 0.42);
+      background: rgba(124, 196, 250, 0.05);
+      pointer-events: none;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding-bottom: 8px;
+      transition: opacity 0.15s ease;
+    }
+    #home-guide::after {
+      content: "";
+      width: 128px;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.42);
+    }
+    .sidebar {
+      width: 380px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel {
+      background: rgba(20, 25, 33, 0.94);
+      border: 1px solid rgba(224, 188, 120, 0.34);
+      border-radius: 12px;
+      padding: 14px;
+    }
+    .panel h2 {
+      font-size: 14px;
+      color: #f6dca0;
+      margin-bottom: 10px;
+      border-left: 3px solid #e6be74;
+      padding-left: 8px;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .btn-grid.single {
+      grid-template-columns: 1fr;
+    }
+    button {
+      background: rgba(36, 44, 56, 0.95);
+      color: #f2e8d4;
+      border: 1px solid rgba(214, 178, 114, 0.45);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.12s ease;
+    }
+    button:hover {
+      background: rgba(58, 68, 84, 0.98);
+      border-color: #ffd479;
+    }
+    button.active {
+      background: rgba(146, 48, 30, 0.95);
+      border-color: #ffd479;
+      color: #fff6de;
+      font-weight: 600;
+    }
+    button.warn {
+      background: rgba(120, 38, 28, 0.88);
+      border-color: #f28b82;
+    }
+    pre {
+      background: rgba(10, 13, 18, 0.92);
+      border: 1px solid rgba(124, 196, 250, 0.25);
+      border-radius: 8px;
+      padding: 10px;
+      font-size: 11px;
+      line-height: 1.5;
+      color: #cde6f8;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 260px;
+      overflow-y: auto;
+    }
+    .tabs {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .tabs button {
+      flex: 1;
+      padding: 6px 8px;
+      font-size: 11px;
+    }
+    .hint {
+      font-size: 11px;
+      color: #9ba8b8;
+      margin-top: 8px;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <div class="stage-column">
+    <div class="stage-title">
+      <span>《山海猎魂录》真代码小游戏画布</span>
+      <span id="stage-spec-badge" class="badge">390×844 全面屏刘海 · 胶囊 87×32</span>
+    </div>
+    <div class="phone-bezel">
+      <div id="phone-stage">
+        <canvas id="game-canvas"></canvas>
+        <div id="notch-guide" data-has-notch="1"></div>
+        <div id="capsule-overlay">87×32 胶囊</div>
+        <div id="home-guide"></div>
+      </div>
+    </div>
+    <div id="shim-toast-mirror" class="hint">直连根目录 game.js / core/*.js / assets/art/*.png（零假代码）</div>
+  </div>
+
+  <aside class="sidebar">
+    <section class="panel">
+      <h2>壹 · 机型画幅与微信胶囊安全区</h2>
+      <div class="btn-grid">
+        <button id="btn-preset-375" type="button">375×667 窄屏</button>
+        <button id="btn-preset-390" type="button" class="active">390×844 全面屏刘海</button>
+      </div>
+      <div class="btn-grid single" style="margin-top:8px;">
+        <button id="btn-toggle-capsule" type="button" class="active">显隐右上角 87×32 胶囊安全框虚线</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>贰 · 快捷跳关与联调验证</h2>
+      <div class="btn-grid">
+        <button id="btn-tower-floor10" type="button" class="active">直达通天塔第10层车轮战</button>
+        <button id="btn-tower-baal-clone" type="button" class="active">触发饕餮真身召唤幽紫分身</button>
+        <button id="btn-tower-reset-quota" type="button">重置通天塔每日3次限额</button>
+        <button id="btn-sim-legendary-beam" type="button">模拟暗金通天光束掉落</button>
+        <button id="btn-jump-act1-stage3-boss" type="button">直达第1幕第3关首领</button>
+        <button id="btn-jump-taotie-1" type="button">直达第40重·吞天饕餮</button>
+        <button id="btn-trigger-assist" type="button">触发侠客仗义援手横幅</button>
+        <button id="btn-jump-taotie-2" type="button">切饕餮二阶·噬灵旋涡</button>
+        <button id="btn-jump-taotie-3" type="button">切饕餮三阶·荒古狂怒</button>
+        <button id="btn-conclude-hunt" type="button">直接结算当前猎局</button>
+        <button id="btn-grant-resources" type="button">注入测试肉/药/猎金</button>
+      </div>
+      <div class="btn-grid" style="margin-top:8px;">
+        <button id="btn-reset-newbie-save" type="button" class="warn">重置新手存档</button>
+        <button id="btn-reset-save" type="button" class="warn">清空全部本地存档</button>
+      </div>
+      <p class="hint">操作提示：猎场按住画布拖动即可指哪瞄哪（含 7 枚渐隐弹道预测点与轻微瞄准吸附），松手即发箭；点击右下角【凝神屏息】锁定呼吸微摆。</p>
+    </section>
+
+    <section class="panel">
+      <h2>叁 · 音频状态面板（真母带国风配乐）</h2>
+      <pre id="audio-status-view">等待初始化...</pre>
+      <div class="btn-grid" style="margin-top:8px;">
+        <button id="btn-test-sfx" type="button">测试音效</button>
+        <button id="btn-cycle-bgm" type="button">切换 BGM</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h2>肆 · 运行时遥测（实机同步）</h2>
+      <pre id="telemetry-view">初始化中...</pre>
+    </section>
+
+    <section class="panel">
+      <h2>伍 · 跨游矩阵实时存档监控</h2>
+      <div class="tabs">
+        <button id="tab-matrix-save" type="button" class="active">guofeng_matrix_save_v1</button>
+        <button id="tab-local-save" type="button">shanhai_archery_save_v1</button>
+        <button id="tab-shadow-save" type="button">shanhai_save_shadow_v1</button>
+      </div>
+      <pre id="storage-json-view">（暂无写入记录）</pre>
+      <div class="btn-grid single" style="margin-top:8px;">
+        <button id="btn-refresh-storage" type="button">刷新实时存档视图</button>
+      </div>
+    </section>
+  </aside>
+
+  <script src="/preview/wx_shim.js"></script>
+  <script src="/preview/cjs_loader.js"></script>
+  <script src="/preview/preview_app.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@
   <!-- ==================== 态一：青松村全功能营地 ==================== -->
   <view class="camp-screen" wx:if="{{viewMode === 'camp'}}" style="padding-top: {{safeTop}}px;">
     <!-- 顶部资源与快捷工具条（自动避让右上角胶囊） -->
-    <view class="camp-topbar">
+    <view class="camp-topbar" style="padding-right: {{capsuleRightReserve}}px;">
       <view class="brand-box">
         <text class="brand-title">《山海猎魂录》</text>
         <text class="brand-sub">青松村营地 · 大荒射猎</text>
@@ -84,7 +84,7 @@
         <text class="jade-text">下局茶韵增益：{{save.nextRoundBuff.teaName}}{{save.nextRoundBuff.remainingRounds > 1 ? '（余' + save.nextRoundBuff.remainingRounds + '局）' : ''}}</text>
       </view>
       <view class="seal-notice" wx:if="{{save.difficulty === 'normal' && hasSealedGear}}">
-        <text>凡尘境纯粹模式：已穿戴的蓝/黄/暗金词缀与护身符已暂时封印（不丢失），切回凶兽境或荒神境立即恢复生效。</text>
+        <text>凡尘境暂封词缀与灵符（不丢失），切高境立复。</text>
       </view>
     </view>
 
@@ -114,7 +114,7 @@
         <text class="cta-arrow">出猎 ▸</text>
       </view>
 
-      <view class="building-grid">
+      <view class="building-grid" style="padding-bottom: {{campBottomPadPx}}px;">
         <view class="b-card" bindtap="onOpenModal" data-modal="shop">
           <text class="b-title">山脚杂货铺</text>
           <text class="b-desc">郑庖丁卖肉 · 白鹤服胆 · 冰窖跨游{{save.difficulty !== 'normal' ? ' · 军械柜' : ''}}</text>
@@ -186,19 +186,19 @@
     <view class="hunt-hud-top" style="padding-top: {{safeTop}}px;">
       <view class="hud-row">
         <view class="hud-back-btn" bindtap="onAbortHuntToCamp">收队回村</view>
-        <view class="hud-stat-pill">
-          <text class="gold-text">{{hudActName}}</text>
+        <view class="hud-stat-pill hud-act-pill">
+          <text class="gold-text hud-act-name">{{hudActName}}</text>
           <text class="hud-sep">|</text>
-          <text>剩余 {{hudTimeLeft}}秒</text>
+          <text class="hud-num">剩余 {{hudTimeLeft}}秒</text>
         </view>
-        <view class="hud-stat-pill">
-          <text>积分 {{hudScore}}</text>
+        <view class="hud-stat-pill hud-score-pill">
+          <text class="hud-num">积分 {{hudScore}}</text>
           <text class="jade-text" wx:if="{{hudScore >= 330}}"> (野味×2)</text>
         </view>
       </view>
 
       <!-- 镇关首领气血条与破招横幅 -->
-      <view class="boss-hud-bar" wx:if="{{hudBoss.active}}">
+      <view class="boss-hud-bar" wx:if="{{hudBoss.active}}" style="margin-top: {{hudWindReservePx}}px;">
         <view class="boss-hud-title">
           <text class="amber-text">【{{hudBoss.rankLabel}}】{{hudBoss.name}}</text>
           <text class="boss-hp-num">气血 {{hudBoss.hp}} / {{hudBoss.maxHp}}</text>
@@ -208,13 +208,13 @@
         </view>
       </view>
 
-      <view class="combat-banner" wx:if="{{hudBanner}}">
+      <view class="combat-banner" wx:if="{{hudBanner}}" style="margin-top: {{hudBoss.active ? 6 : hudWindReservePx}}px;">
         <text>{{hudBanner}}</text>
       </view>
     </view>
 
     <!-- 底部羽箭计数与右下角独立【凝神屏息】触控键 -->
-    <view class="hunt-hud-bottom">
+    <view class="hunt-hud-bottom" style="bottom: {{hudBottomPx}}px;">
       <view class="arrow-counter-box">
         <text class="arrow-num">羽箭 {{hudArrowsLeft}}</text>
         <view class="qi-mini-bar">
@@ -237,7 +237,7 @@
     <!-- 顶部偏左滑入式「侠客援手横幅」（强制 pointer-events: none 绝不遮挡拉弓瞄准） -->
     <view
       class="hero-assist-banner {{heroAssistBanner.visible ? 'assist-banner-in' : 'assist-banner-out'}}"
-      style="top: {{safeTop + 74}}px;"
+      style="top: {{hudAssistBannerTop}}px;"
     >
       <view class="assist-avatar-col">
         <view class="assist-avatar-seal" style="border-color: {{heroAssistBanner.sealColor}};">
@@ -262,11 +262,11 @@
     </view>
 
     <!-- 仅在接入外部激励视频需手动确认时，于左下角显示轻量补箭条（不遮挡中央瞄准） -->
-    <view class="hunt-refill-dock" wx:if="{{outOfArrowsPrompt}}">
-      <view class="small-btn gold-border" bindtap="onAssistRefillInHunt">
+    <view class="hunt-refill-dock" wx:if="{{outOfArrowsPrompt}}" style="bottom: {{hudRefillBottomPx}}px;">
+      <view class="small-btn gold-border hud-dock-btn" bindtap="onAssistRefillInHunt">
         {{freeAssistMode ? '侠客补箭+18（余' + freeAssistLeft + '/' + freeAssistMax + '次）' : '观看激励视频补箭 +18'}}
       </view>
-      <view class="small-btn" bindtap="onFinishHuntNow">收队结算</view>
+      <view class="small-btn hud-dock-btn" bindtap="onFinishHuntNow">收队结算</view>
     </view>
   </view>
 

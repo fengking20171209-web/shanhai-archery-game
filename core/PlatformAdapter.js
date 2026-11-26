@@ -7,59 +7,115 @@ function hasWx() {
   return typeof wx !== 'undefined' && wx !== null;
 }
 
-function getSystemMetrics() {
-  let windowWidth = 375;
-  let windowHeight = 812;
-  let pixelRatio = 2;
-  let statusBarHeight = 44;
+function isMiniGameRuntime() {
+  return hasWx() && typeof wx.createCanvas === 'function';
+}
 
+function createImage(canvasNode) {
+  if (hasWx() && typeof wx.createImage === 'function') {
+    try {
+      return wx.createImage();
+    } catch (e) {
+      // Fall through to canvasNode.createImage
+    }
+  }
+  if (canvasNode && typeof canvasNode.createImage === 'function') {
+    try {
+      return canvasNode.createImage();
+    } catch (e) {
+      return null;
+    }
+  }
+  return null;
+}
+
+function getValidMenuRect(windowWidth, statusBarHeight) {
+  const w = Number(windowWidth) > 0 ? Number(windowWidth) : 375;
+  const sb = typeof statusBarHeight === 'number' && statusBarHeight >= 0 ? statusBarHeight : 44;
+  if (hasWx() && typeof wx.getMenuButtonBoundingClientRect === 'function') {
+    try {
+      const r = wx.getMenuButtonBoundingClientRect();
+      const top = Number(r && r.top), bottom = Number(r && r.bottom);
+      const left = Number(r && r.left), width = Number(r && r.width), height = Number(r && r.height);
+      if (width > 0 && height > 0 && top > 0 && bottom > top && left > 0 && left < w) {
+        const right = Number(r.right) > left ? Number(r.right) : left + width;
+        return { top, bottom, left, right, width, height, isFallback: false };
+      }
+    } catch (e) {}
+  }
+  const width = 87, height = 32, top = sb + 4;
+  const right = Math.max(width + 7, w - 7), left = Math.max(0, right - width);
+  return { top, bottom: top + height, left, right, width, height, isFallback: true };
+}
+
+function getSystemMetrics() {
+  let windowWidth = 375, windowHeight = 812, pixelRatio = 2, statusBarHeight = 44, safeArea = null;
   if (hasWx()) {
     try {
-      if (typeof wx.getWindowInfo === 'function') {
-        const info = wx.getWindowInfo();
+      const info = typeof wx.getWindowInfo === 'function'
+        ? wx.getWindowInfo()
+        : (typeof wx.getSystemInfoSync === 'function' ? wx.getSystemInfoSync() : null);
+      if (info) {
         windowWidth = info.windowWidth || windowWidth;
         windowHeight = info.windowHeight || windowHeight;
         pixelRatio = info.pixelRatio || pixelRatio;
-        statusBarHeight = info.statusBarHeight || statusBarHeight;
-      } else if (typeof wx.getSystemInfoSync === 'function') {
-        const sys = wx.getSystemInfoSync();
-        windowWidth = sys.windowWidth || windowWidth;
-        windowHeight = sys.windowHeight || windowHeight;
-        pixelRatio = sys.pixelRatio || pixelRatio;
-        statusBarHeight = sys.statusBarHeight || statusBarHeight;
+        if (typeof info.statusBarHeight === 'number') statusBarHeight = info.statusBarHeight;
+        safeArea = info.safeArea || null;
       }
-    } catch (err) {
-      // Keep safe defaults
-    }
+    } catch (e) {}
   }
-
   const dpr = Math.min(2.5, Math.max(1, pixelRatio));
-  const safeTop = getSafeTopInset(statusBarHeight);
+  const menuRect = getValidMenuRect(windowWidth, statusBarHeight);
+  const safeTop = getSafeTopInset(statusBarHeight, menuRect, windowWidth);
+  const rawBottom = (safeArea && typeof safeArea.bottom === 'number' && safeArea.bottom > 0 && windowHeight >= safeArea.bottom)
+    ? Math.round(windowHeight - safeArea.bottom) : 0;
+  const safeBottom = Math.max(0, Math.min(44, rawBottom));
+  const capsuleRightReserve = Math.max(88, Math.min(132, Math.ceil(windowWidth - menuRect.left + 8) - 10));
   return {
-    windowWidth,
-    windowHeight,
-    dpr,
-    statusBarHeight,
-    safeTop
+    windowWidth, windowHeight, dpr, statusBarHeight, safeTop,
+    safeBottom, capsuleRightReserve, isCompactScreen: windowWidth < 375, menuRect
   };
 }
 
-/**
- * 动态读取右上角微信胶囊位置，计算顶部安全避让高度
- */
-function getSafeTopInset(fallbackStatusBar) {
-  const baseStatus = typeof fallbackStatusBar === 'number' ? fallbackStatusBar : 40;
-  if (hasWx() && typeof wx.getMenuButtonBoundingClientRect === 'function') {
+function getSafeTopInset(fallbackStatusBar, precomputedRect, windowWidth) {
+  const baseStatus = typeof fallbackStatusBar === 'number' && fallbackStatusBar >= 0 ? fallbackStatusBar : 40;
+  const rect = precomputedRect || getValidMenuRect(windowWidth || 375, baseStatus);
+  return (rect && !rect.isFallback && rect.bottom > 0)
+    ? Math.max(baseStatus + 8, Math.ceil(rect.bottom + 8))
+    : baseStatus + 40;
+}
+
+function enforceStatusBarStyle() {
+  if (!hasWx()) return false;
+  let called = false;
+  if (typeof wx.setNavigationBarColor === 'function') {
     try {
-      const rect = wx.getMenuButtonBoundingClientRect();
-      if (rect && rect.bottom > 0) {
-        return Math.max(baseStatus + 8, Math.ceil(rect.bottom + 8));
-      }
-    } catch (err) {
-      // Fallback below
+      wx.setNavigationBarColor({ frontColor: '#ffffff', backgroundColor: '#0c0f14', fail: () => {} });
+      called = true;
+    } catch (e) {
+      // Ignore in Mini Game runtimes without navigation bar API
     }
   }
-  return baseStatus + 40;
+  if (typeof wx.setStatusBarStyle === 'function') {
+    try {
+      wx.setStatusBarStyle({ style: 'white', fail: () => {} });
+      called = true;
+    } catch (e) {
+      // Ignore
+    }
+  }
+  return called;
+}
+
+function computeHuntHudLayout(safeTop, safeBottom, hasBoss, hasBanner) {
+  const top = Math.max(24, Number(safeTop) || 48);
+  const sbBottom = Math.max(0, Math.min(44, Number(safeBottom) || 0));
+  const windVaneY = top + 48;
+  const windReservePx = 44;
+  const bossOrBannerTop = top + 28 + windReservePx;
+  const assistBannerTop = bossOrBannerTop + (hasBoss && hasBanner ? 104 : (hasBoss ? 56 : (hasBanner ? 52 : 4)));
+  const bottomHudPx = Math.max(16, sbBottom + 14);
+  return { windVaneY, windReservePx, bossOrBannerTop, assistBannerTop, bottomHudPx, refillBottomPx: bottomHudPx + 84 };
 }
 
 /**
@@ -88,9 +144,51 @@ function createGameRootCanvas() {
   return null;
 }
 
+function createOffscreenCanvas(width, height) {
+  const w = Math.max(1, Math.round(Number(width) || 64));
+  const h = Math.max(1, Math.round(Number(height) || 64));
+  if (hasWx() && typeof wx.createOffscreenCanvas === 'function') {
+    try {
+      const oc = wx.createOffscreenCanvas({ type: '2d', width: w, height: h });
+      if (oc) {
+        oc.width = w;
+        oc.height = h;
+        return oc;
+      }
+    } catch (e) {
+      try {
+        const ocLegacy = wx.createOffscreenCanvas();
+        if (ocLegacy) {
+          ocLegacy.width = w;
+          ocLegacy.height = h;
+          return ocLegacy;
+        }
+      } catch (e2) {
+        // Fall through
+      }
+    }
+  }
+  if (hasWx() && typeof wx.createCanvas === 'function') {
+    try {
+      const c = wx.createCanvas();
+      if (c) {
+        c.width = w;
+        c.height = h;
+        return c;
+      }
+    } catch (e) {
+      // Ignore
+    }
+  }
+  return null;
+}
+
 function requestFrame(canvasNode, callback) {
   if (canvasNode && typeof canvasNode.requestAnimationFrame === 'function') {
     return canvasNode.requestAnimationFrame(callback);
+  }
+  if (typeof requestAnimationFrame === 'function') {
+    return requestAnimationFrame(callback);
   }
   return setTimeout(() => callback(Date.now()), 16);
 }
@@ -100,6 +198,14 @@ function cancelFrame(canvasNode, handle) {
   if (canvasNode && typeof canvasNode.cancelAnimationFrame === 'function') {
     try {
       canvasNode.cancelAnimationFrame(handle);
+      return;
+    } catch (err) {
+      // Fallback
+    }
+  }
+  if (typeof cancelAnimationFrame === 'function') {
+    try {
+      cancelAnimationFrame(handle);
       return;
     } catch (err) {
       // Fallback clearTimeout
@@ -158,16 +264,17 @@ function resolveCachedSprite(canvasNode, spriteKey, manifestEntry) {
   if (cachedImageMap[spriteKey] && cachedImageMap[spriteKey].loaded) {
     return cachedImageMap[spriteKey].img;
   }
-  if (!hasWx() || !canvasNode || typeof canvasNode.createImage !== 'function') {
+  if (!hasWx()) {
     return null;
   }
   if (!cachedImageMap[spriteKey]) {
     const entry = { loaded: false, img: null };
     cachedImageMap[spriteKey] = entry;
     const userDir = (wx.env && wx.env.USER_DATA_PATH) ? wx.env.USER_DATA_PATH : '';
-    const localCachePath = userDir ? `${userDir}/sh_${spriteKey}.webp` : '';
+    const localCachePath = userDir ? `${userDir}/sh_${spriteKey}.png` : '';
     const mountImg = (srcPath) => {
-      const img = canvasNode.createImage();
+      const img = createImage(canvasNode);
+      if (!img) return;
       img.onload = () => {
         entry.img = img;
         entry.loaded = true;
@@ -208,10 +315,16 @@ function getBeijingIsoNow() {
 
 module.exports = {
   hasWx,
+  isMiniGameRuntime,
+  createImage,
+  getValidMenuRect,
   getSystemMetrics,
   getSafeTopInset,
+  enforceStatusBarStyle,
+  computeHuntHudLayout,
   setupCanvas2D,
   createGameRootCanvas,
+  createOffscreenCanvas,
   requestFrame,
   cancelFrame,
   vibrateShort,
