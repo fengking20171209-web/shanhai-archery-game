@@ -608,6 +608,10 @@ def check_main_package_budget():
             errors.append(f"Missing {req_glob} in packOptions.ignore")
     if "data/*.json" not in ignored_globs:
         errors.append("Missing data/*.json in packOptions.ignore for main package slimming")
+    if ".env" not in ignored_files:
+        errors.append("Missing .env in packOptions.ignore to prevent leaking tokens into WeChat package")
+    if ".env.*" not in ignored_globs:
+        errors.append("Missing .env.* in packOptions.ignore to prevent leaking environment files")
 
     game_cfg = read_utf8_no_bom_json("game.json")
     subpkg_list = game_cfg.get("subpackages", [])

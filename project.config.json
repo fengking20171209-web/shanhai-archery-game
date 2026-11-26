@@ -117,6 +117,14 @@
       {
         "value": "game.sample.json",
         "type": "file"
+      },
+      {
+        "value": ".env",
+        "type": "file"
+      },
+      {
+        "value": ".env.*",
+        "type": "glob"
       }
     ],
     "include": []

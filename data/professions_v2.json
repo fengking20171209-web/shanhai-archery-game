@@ -154,6 +154,17 @@
         "desc": "连护三局全抗性加二十五、临时气血加二十，首尝极品永久气血加十。"
       },
       {
+        "id": "dish_warm_cold_soup",
+        "name": "暖身抗寒羹",
+        "costMaterials": { "meat_hare": 1, "fish_red_bream": 1 },
+        "altCostMaterials": { "meat_hare": 2 },
+        "resistBonus": 20,
+        "tempMaxHpBonus": 15,
+        "atkBonus": 4,
+        "durationRounds": 3,
+        "desc": "连护三局全抗性加二十、临时气血加十五，雪巅御寒固脉必备。"
+      },
+      {
         "id": "dish_braised_bear_paw",
         "name": "御制红焖熊掌",
         "costMaterials": { "meat_boss_paw": 1, "fish_yellow_carp": 1 },
@@ -231,7 +242,7 @@
       },
       {
         "id": "item_taixu_elixir",
-        "name": "太虚紫金丹",
+        "name": "太乙紫金丹",
         "kind": "elixir",
         "healRatio": 0.6,
         "qiRatio": 0.6,

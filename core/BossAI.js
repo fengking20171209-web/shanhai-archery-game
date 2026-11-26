@@ -443,7 +443,7 @@ function updateBossAI(boss, rawDt, context) {
         boss.boulder.elapsed = 0;
         boss.boulder.duration = boss.enraged ? 2.35 : 2.85;
         boss.boulder.scale = 0.45;
-        result.eventBanner = '赤焰巨野人掷出飞石！速射碎飞石令其露破绽！';
+        result.eventBanner = '赤焰雪怪王掷出飞石！速射碎飞石令其露破绽！';
       }
     }
     return result;

@@ -538,12 +538,17 @@ function createHuntController(deps) {
     enterTowerFloor10Phase2(st) {
       if (!st || !st.tower) return;
       st.tower.phase = 'floor10_phase2';
+      st.tower.pendingNextWave = false;
+      st.tower.waveIntermissionTimer = 0;
       st.towerOverseerActive = false;
       st.chaosArrayNode = null;
       st.monsters = [];
       st.tower.cloneBoss = null;
+      st.tower.cloneTriggered80 = false;
       st.tower.cloneTriggered75 = false;
+      st.tower.cloneTriggered55 = false;
       st.tower.cloneTriggered40 = false;
+      st.tower.cloneTriggered30 = false;
       st.tower.cloneCooldown = 22.0;
 
       // 五波全灭恢复 25% 气血进入阶段二
@@ -1419,6 +1424,8 @@ function createHuntController(deps) {
           st.bossDefeated = true;
           st.tower.floor10Cleared = true;
           st.tower.highestFloorClearedThisRun = 10;
+          st.tower.phase = 'cleared';
+          st.tower.cloneBoss = null;
           st.score += st.boss.score || 600;
           st.bannerText = '斩破太虚真身！第十层不周绝顶大捷！';
           st.bannerTimer = 3.5;
@@ -1427,7 +1434,7 @@ function createHuntController(deps) {
         }
         // 阶段一五凶车轮战波次首领倒下，由 update 检测首领+护卫全灭后进下一波
         st.score += st.boss.score || 180;
-        st.bannerText = `已斩杀【${st.boss.name}】，清理余孽推进下波车轮战！`;
+        st.bannerText = `已击败【${st.boss.name}】，清理余孽推进下波车轮战！`;
         st.bannerTimer = 2.4;
         return;
       }
@@ -1556,7 +1563,12 @@ function createHuntController(deps) {
           const weakR = (clone.weakspotRadius || 22) * sc * (1 + (st.playerStats.weakspotScale || 0));
           if (distWeak <= weakR || distBody <= (clone.bodyRadius || 54) * sc * 1.08) {
             const isCrit = distWeak <= weakR;
-            let rawDmg = Math.round(Ballistics.computeHitDamage(st.playerStats, clone.armor || 8, impactPoint.chargeRatio || 1.0, isCrit) * splitMult);
+            let rawDmg = Math.round(Ballistics.computeHitDamage(st.playerStats, clone.armor || 8, impactPoint.chargeRatio || 1.0, isCrit, {
+              isBoss: true,
+              extraArmorPen: impactPoint.isArmorPierce ? 12 : 0,
+              isMeteorPierce: Boolean(impactPoint.isMeteorPierce),
+              elementalType: impactPoint.elementalType || ''
+            }) * splitMult);
             if (st.tower.jinwuBuffTimer > 0 && isCrit) {
               rawDmg = Math.round(rawDmg * (1 + (st.tower.jinwuCritBonus || 0.35)));
             }
@@ -1599,7 +1611,7 @@ function createHuntController(deps) {
         PlatformAdapter.vibrateShort('heavy');
         this.spawnBurstParticles(st, res.x, res.y, '#ffb347', 14);
         this.spawnFloatText(st, res.x, res.y, '凌空碎石！首领喘息破绽！', '#ffd166', 16, true);
-        st.bannerText = '飞石已破！赤焰巨野人陷入喘息硬直，速射头部红圈！';
+        st.bannerText = '飞石已破！赤焰雪怪王陷入喘息硬直，速射头部红圈！';
         st.bannerTimer = 2.6;
         return;
       }
@@ -2037,8 +2049,8 @@ function createHuntController(deps) {
       if (!st || st.paused) return { ok: false, message: '当前不在猎场中' };
       const qty = Math.floor(Number(save.materials && save.materials.item_taixu_elixir) || 0);
       if (qty < 1) {
-        showToast('行囊中暂无【太虚紫金丹】，可赴白芷丹炉炼制');
-        return { ok: false, message: '行囊中暂无太虚紫金丹' };
+        showToast('行囊中暂无【太乙紫金丹】，可赴白芷丹炉炼制');
+        return { ok: false, message: '行囊中暂无太乙紫金丹' };
       }
       save.materials.item_taixu_elixir = qty - 1;
       if (save.materials.item_taixu_elixir <= 0) {
@@ -2052,8 +2064,8 @@ function createHuntController(deps) {
       st.qi = Math.min(maxQi, (st.qi || 0) + healQi);
       SaveContract.persistSave(save);
       AudioManager.play('sky_beam');
-      this.spawnFloatText(st, st.width * 0.5, st.height * 0.44, `太虚紫金丹！气血+${healHp} 内力+${healQi}`, '#ffd166', 16, true);
-      showToast(`服食太虚紫金丹，瞬回气血${healHp}与内力${healQi}！`);
+      this.spawnFloatText(st, st.width * 0.5, st.height * 0.44, `太乙紫金丹！气血+${healHp} 内力+${healQi}`, '#ffd166', 16, true);
+      showToast(`服食太乙紫金丹，瞬回气血${healHp}与内力${healQi}！`);
       return { ok: true, healHp, healQi, playerHp: st.playerHp, qi: st.qi };
     },
 

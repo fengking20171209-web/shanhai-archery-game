@@ -254,6 +254,7 @@ function createGameApp() {
     alchemySession: null,
     willowSession: null,
     questLastReply: '',
+    questOutroCard: null,
     toast: {
       text: '',
       timer: 0
@@ -319,6 +320,7 @@ function createGameApp() {
     ui.willowSession = null;
     ui.pendingUniqueSalvage = null;
     ui.questLastReply = '';
+    ui.questOutroCard = null;
   }
 
   function openModal(name, extra) {
@@ -1329,9 +1331,14 @@ function createGameApp() {
     }
 
     const pillQty = Math.floor(Number(save.materials && save.materials.item_xisui_pill) || 0);
-    drawButton('respec_xisui_btn', rect.x, y + 4, rect.w, 36, `服洗髓易筋丹重置潜能（现有 ${pillQty} 枚）`, {
-      bg: pillQty > 0 ? 'rgba(138, 42, 82, 0.95)' : 'rgba(48, 52, 60, 0.85)',
-      border: pillQty > 0 ? '#ffd479' : '#7c8490',
+    const freeRespecLeft = Math.floor(Number(prog.freeRespecRemaining) || 0);
+    const respecBtnLabel = freeRespecLeft > 0
+      ? `白芷免费洗髓重置潜能（余 ${freeRespecLeft} 次）`
+      : `服洗髓易筋丹重置潜能（现有 ${pillQty} 枚）`;
+    const hasRespecRight = freeRespecLeft > 0 || pillQty > 0;
+    drawButton('respec_xisui_btn', rect.x, y + 4, rect.w, 36, respecBtnLabel, {
+      bg: hasRespecRight ? 'rgba(138, 42, 82, 0.95)' : 'rgba(48, 52, 60, 0.85)',
+      border: hasRespecRight ? '#ffd479' : '#7c8490',
       fontSize: 12,
       clipRect: rect,
       onTap: () => {
@@ -1352,10 +1359,46 @@ function createGameApp() {
     const qView = QuestEngine.getCurrentQuestView(save);
     const list = QuestEngine.getQuestListView(save);
 
+    // 若刚完成交卷领奖，置顶展示凯旋结案对白（outroLines）
+    if (ui.questOutroCard && Array.isArray(ui.questOutroCard.lines) && ui.questOutroCard.lines.length > 0) {
+      const oc = ui.questOutroCard;
+      ctx.font = '11px sans-serif';
+      const wrappedOutro = [];
+      for (let i = 0; i < oc.lines.length; i += 1) {
+        const wl = wrapChineseLines(ctx, oc.lines[i], rect.w - 24, 2);
+        for (let j = 0; j < wl.length; j += 1) wrappedOutro.push(wl[j]);
+      }
+      const ocH = 74 + wrappedOutro.length * 15;
+      fillRoundRect(ctx, rect.x, y, rect.w, ocH, 10, 'rgba(34, 46, 36, 0.96)', '#92f2c4', 1.4);
+      drawPortraitCircle(ctx, canvas, oc.npcId || 'su_yueniang', rect.x + 30, y + 30, 20, '#92f2c4');
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#a8ffd0';
+      ctx.font = 'bold 12px serif';
+      ctx.fillText(`凯旋结案 · 【${oc.title}】告成`, rect.x + 58, y + 10);
+      ctx.fillStyle = '#ffe28a';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`${oc.npcName || '青松名士'}：${String(oc.rewardSummary || '').slice(0, 24)}`, rect.x + 58, y + 28);
+      ctx.fillStyle = '#ecfff4';
+      ctx.font = '11px sans-serif';
+      for (let i = 0; i < wrappedOutro.length; i += 1) {
+        ctx.fillText(wrappedOutro[i], rect.x + 12, y + 58 + i * 15);
+      }
+      ctx.restore();
+      y += ocH + 8;
+    }
+
     if (!qView.allCleared && qView.quest) {
       const q = qView.quest;
-      const lines = (q.dialogue && q.dialogue.lines) || [];
-      const cardH = 128 + lines.length * 16;
+      const rawIntroLines = Array.isArray(qView.introLines) ? qView.introLines : ((q.dialogue && q.dialogue.lines) || []);
+      ctx.font = '11px sans-serif';
+      const wrappedIntro = [];
+      for (let i = 0; i < rawIntroLines.length; i += 1) {
+        const wl = wrapChineseLines(ctx, rawIntroLines[i], rect.w - 24, 2);
+        for (let j = 0; j < wl.length; j += 1) wrappedIntro.push(wl[j]);
+      }
+      const cardH = (qView.canClaim ? 140 : 132) + wrappedIntro.length * 15;
       fillRoundRect(ctx, rect.x, y, rect.w, cardH, 10, 'rgba(30, 24, 20, 0.95)', '#ffd479', 1.3);
       drawPortraitCircle(ctx, canvas, q.npcId, rect.x + 34, y + 36, 24, '#ffd479');
 
@@ -1367,56 +1410,82 @@ function createGameApp() {
       ctx.fillText(`${qView.act ? qView.act.title : '主线'} · 【${q.title}】`, rect.x + 66, y + 10);
       ctx.fillStyle = '#92f2c4';
       ctx.font = '10px sans-serif';
-      ctx.fillText(`派发：${q.npcName} · 修行${q.requiredLevel}重 · 进度 ${qView.progressCount}/${qView.targetCount}`, rect.x + 66, y + 29);
+      const statusBadge = qView.canClaim ? '目标已成·可领赏' : `进度 ${qView.progressCount}/${qView.targetCount}`;
+      ctx.fillText(`派发：${q.npcName} · 修行${q.requiredLevel}重 · ${statusBadge}`, rect.x + 66, y + 29);
       ctx.fillStyle = '#e8dfd0';
       ctx.font = '11px sans-serif';
-      for (let i = 0; i < lines.length; i += 1) {
-        ctx.fillText(lines[i], rect.x + 12, y + 66 + i * 16);
+      for (let i = 0; i < wrappedIntro.length; i += 1) {
+        ctx.fillText(wrappedIntro[i], rect.x + 12, y + 66 + i * 15);
       }
       ctx.fillStyle = '#ffd166';
       ctx.font = '10px sans-serif';
-      ctx.fillText(`永久赏格：${q.rewardSummary}`, rect.x + 12, y + 66 + lines.length * 16 + 4);
+      ctx.fillText(`永久赏格：${String(q.rewardSummary || '').slice(0, 28)}`, rect.x + 12, y + 66 + wrappedIntro.length * 15 + 4);
       ctx.restore();
 
-      const choices = (q.dialogue && q.dialogue.choices) || [];
+      const choices = Array.isArray(qView.choices) ? qView.choices : ((q.dialogue && q.dialogue.choices) || []);
       const btnY = y + cardH - 36;
-      const halfW = (rect.w - 28) * 0.5;
-      for (let ci = 0; ci < Math.min(2, choices.length); ci += 1) {
-        const ch = choices[ci];
-        drawButton(`quest_choice_${ci}`, rect.x + 10 + ci * (halfW + 8), btnY, halfW, 28, ch.text.slice(0, 12), {
-          bg: qView.canClaim ? 'rgba(156, 48, 28, 0.96)' : 'rgba(38, 52, 66, 0.92)',
-          border: qView.canClaim ? '#ffe28a' : '#8ab4f8',
-          fontSize: 10,
+      if (qView.canClaim) {
+        drawButton('quest_claim_btn', rect.x + 10, btnY, rect.w - 20, 28, '交卷领赏 · 听取凯旋结案对白', {
+          bg: 'rgba(156, 48, 28, 0.96)',
+          border: '#ffe28a',
+          fontSize: 11,
           clipRect: rect,
           onTap: () => {
-            if (qView.canClaim) {
-              const res = QuestEngine.claimQuestReward(save, q.id, ci);
-              if (res.ok) {
-                SaveContract.persistSave(save);
-                AudioManager.play('sky_beam');
-                ui.questLastReply = res.reply || '';
-              }
-              showToast(res.message);
-            } else {
-              ui.questLastReply = ch.reply || q.objectiveText;
-              showToast(ch.reply || q.objectiveText);
+            const res = QuestEngine.claimQuestReward(save, q.id, 0);
+            if (res.ok) {
+              SaveContract.persistSave(save);
+              AudioManager.play('sky_beam');
+              ui.questOutroCard = {
+                questId: res.questId,
+                title: res.title,
+                npcId: res.npcId,
+                npcName: res.npcName,
+                lines: res.outroLines || [],
+                rewardSummary: res.rewardSummary
+              };
+              ui.questLastReply = '';
             }
+            showToast(res.message);
           }
         });
+      } else {
+        const halfW = (rect.w - 28) * 0.5;
+        for (let ci = 0; ci < Math.min(2, choices.length); ci += 1) {
+          const ch = choices[ci];
+          const tagPrefix = ch.tag ? `【${ch.tag}】` : '';
+          const btnText = `${tagPrefix}${ch.text}`.slice(0, 13);
+          drawButton(`quest_choice_${ci}`, rect.x + 10 + ci * (halfW + 8), btnY, halfW, 28, btnText, {
+            bg: 'rgba(38, 52, 66, 0.92)',
+            border: '#8ab4f8',
+            fontSize: 10,
+            clipRect: rect,
+            onTap: () => {
+              const seenRes = QuestEngine.markQuestIntroSeen(save, q.id, ci);
+              SaveContract.persistSave(save);
+              ui.questLastReply = (seenRes && seenRes.reply) || ch.reply || q.objectiveText;
+              showToast(ui.questLastReply);
+            }
+          });
+        }
       }
       y += cardH + 8;
     }
 
     if (ui.questLastReply) {
-      fillRoundRect(ctx, rect.x, y, rect.w, 34, 8, 'rgba(32, 48, 42, 0.92)', '#92f2c4', 1);
+      ctx.font = '11px sans-serif';
+      const repLines = wrapChineseLines(ctx, String(ui.questLastReply), rect.w - 20, 2);
+      const repH = 16 + repLines.length * 15;
+      fillRoundRect(ctx, rect.x, y, rect.w, repH, 8, 'rgba(32, 48, 42, 0.92)', '#92f2c4', 1);
       ctx.save();
       ctx.fillStyle = '#d8ffe8';
       ctx.font = '11px sans-serif';
       ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(String(ui.questLastReply).slice(0, 30), rect.x + 10, y + 17);
+      ctx.textBaseline = 'top';
+      for (let ri = 0; ri < repLines.length; ri += 1) {
+        ctx.fillText(repLines[ri], rect.x + 10, y + 8 + ri * 15);
+      }
       ctx.restore();
-      y += 40;
+      y += repH + 6;
     }
 
     ctx.save();
@@ -1904,7 +1973,7 @@ function createGameApp() {
         if (!ui.teaQuiz.active || !ui.teaQuiz.currentQ) return;
         if (ansCode !== ui.teaQuiz.currentQ.answer) {
           ui.teaQuiz.active = false;
-          showToast('此题略差毫厘，沈清茗笑邀阁下再试！');
+          showToast('此题略差毫厘，沈清茗笑邀小友再试！');
           return;
         }
         const nextIdx = ui.teaQuiz.stepIndex + 1;
@@ -2564,7 +2633,12 @@ function createGameApp() {
       fontSize: 11,
       clipRect: rect,
       onTap: () => {
-        ui.fishingSession = CampProfessions.createFishingSession(save);
+        const fSess = CampProfessions.createFishingSession(save);
+        if (!fSess.ok) {
+          showToast(fSess.message);
+          return;
+        }
+        ui.fishingSession = fSess;
         showToast('鱼漂入水起波纹，按住拉线稳在绿区满两秒半起竿！');
       }
     });
@@ -4054,7 +4128,7 @@ function createGameApp() {
     fillRoundRect(ctx, 20, bottomY + 35, 110 * qiPct, 5, 2.5, '#6cf0e2', null, 0);
     ctx.restore();
 
-    // 6A-2. 腰带栏【太虚紫金丹】瞬回按钮与元素涂矢状态徽标
+    // 6A-2. 腰带栏【太乙紫金丹】瞬回按钮与元素涂矢状态徽标
     ui.huntButtons.elixir = null;
     const elixirQty = Math.floor(Number(save.materials && save.materials.item_taixu_elixir) || 0);
     const activeCoatNow = (save.professions && save.professions.alchemy && save.professions.alchemy.activeCoating) || null;
@@ -5019,6 +5093,8 @@ function createGameApp() {
         })),
         charmsStashCount: (save.charms && Array.isArray(save.charms.stash)) ? save.charms.stash.length : 0,
         audio: clonePlainSnapshot(AudioManager.getDebugStatus()),
+        questLastReply: ui.questLastReply || '',
+        questOutroCard: clonePlainSnapshot(ui.questOutroCard),
         metrics: clonePlainSnapshot(metrics),
         hitTargets: ui.hitTargets.map((t) => ({ id: t.id, x: t.x, y: t.y, w: t.w, h: t.h })),
         huntButtons: clonePlainSnapshot(ui.huntButtons),

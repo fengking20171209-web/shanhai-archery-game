@@ -166,22 +166,32 @@ function pauseSessionForHide(session, nowMs) {
 
 function resumeSessionFromShow(session, nowMs) {
   if (!session || !session.active || !session.pausedAtMs) return;
-  const cur = typeof nowMs === 'number' ? nowMs : Date.now();
-  const pausedDelta = Math.max(0, cur - session.pausedAtMs);
+  const cur = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  const pausedAt = Number(session.pausedAtMs) || cur;
   session.pausedAtMs = 0;
-  if (typeof session.lastTickMs === 'number') {
-    session.lastTickMs += pausedDelta;
-  }
-  if (typeof session.startedAtMs === 'number') {
-    session.startedAtMs += pausedDelta;
+  if (cur >= pausedAt) {
+    const pausedDelta = cur - pausedAt;
+    if (typeof session.lastTickMs === 'number') {
+      session.lastTickMs += pausedDelta;
+    }
+    if (typeof session.startedAtMs === 'number') {
+      session.startedAtMs += pausedDelta;
+    }
+  } else {
+    // 系统时间异常回拨保护：校准游标至当前时间戳，杜绝负时间步长或计时器永久卡死
+    session.lastTickMs = cur;
+    if (typeof session.startedAtMs === 'number' && session.startedAtMs > cur) {
+      session.startedAtMs = cur;
+    }
   }
 }
 
 function computeElapsedStepSec(session, nowMs) {
   if (!session || !session.active || session.pausedAtMs) return 0;
-  const cur = typeof nowMs === 'number' ? nowMs : Date.now();
+  const cur = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
   const prev = typeof session.lastTickMs === 'number' ? session.lastTickMs : cur;
   session.lastTickMs = cur;
+  if (cur < prev) return 0;
   return Math.max(0, Math.min(0.5, (cur - prev) / 1000));
 }
 
@@ -283,7 +293,17 @@ function createFishingSession(saveState, options) {
   const opts = options || {};
   const nowMs = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
   const cfg = getProfCfg().fishing || {};
+  if (!opts.bypassUnlock && !isProfessionUnlocked(saveState, 'fishing')) {
+    return {
+      ok: false,
+      active: false,
+      locked: true,
+      requiredQuestId: cfg.unlockQuestId || 'act2_q1',
+      message: '完成第二幕主线【冰江灵韵】后解锁古渡垂钓'
+    };
+  }
   return {
+    ok: true,
     type: 'fishing',
     active: true,
     phase: 'reeling', // waiting -> reeling -> caught / escaped
@@ -453,6 +473,15 @@ function createMiningSession(saveState, options) {
   const nowMs = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
   const pr = ensureProfessionsState(saveState, nowMs);
   const cfg = getProfCfg().mining || {};
+  if (!opts.bypassUnlock && !isProfessionUnlocked(saveState, 'mining')) {
+    return {
+      ok: false,
+      active: false,
+      locked: true,
+      requiredQuestId: cfg.unlockQuestId || 'act1_q1',
+      message: '完成第一幕主线【断弦残铁】后解锁后山灵脉挖矿'
+    };
+  }
   if (!opts.bypassStamina && pr.mining.dailyStamina <= 0) {
     return {
       ok: false,
@@ -771,11 +800,14 @@ function reforgeEquipmentAffixes(saveState, instanceId, rngFn, nowMs) {
   const avail = pool.slice();
   const newAffixes = [];
   const baseAtk = Math.max(12, Number(item.stats && item.stats.atk) || 18);
-  const nextStats = { atk: baseAtk };
+  let nextStats = { atk: baseAtk };
 
-  // 若古宝有固有词条，保留其基础高值并叠加新重铸随机词条
+  // 若古宝有固有词条，锁定并从其不可变底板 baseStats 派生，严防反复重铸无限叠加词条属性
   if (item.rarity === 'unique' || item.rarity === 'legendary') {
-    Object.assign(nextStats, item.stats || {});
+    if (!item.baseStats || typeof item.baseStats !== 'object') {
+      item.baseStats = Object.assign({}, item.stats || {});
+    }
+    nextStats = Object.assign({}, item.baseStats);
   }
 
   for (let i = 0; i < pickCount && avail.length > 0; i += 1) {
@@ -817,6 +849,15 @@ function createCookingSession(saveState, dishId, options) {
   const opts = options || {};
   const nowMs = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
   const cfg = getProfCfg().cooking || {};
+  if (!opts.bypassUnlock && !isProfessionUnlocked(saveState, 'cooking')) {
+    return {
+      ok: false,
+      active: false,
+      locked: true,
+      requiredQuestId: cfg.unlockQuestId || 'act2_q2',
+      message: '完成第二幕主线【庖丁寻珍】后解锁御膳烹饪'
+    };
+  }
   const dish = getCookingRecipes().find((d) => d.id === dishId);
   if (!dish) return { ok: false, active: false, message: '未找到该道御膳方子' };
 
@@ -1026,6 +1067,15 @@ function createAlchemySession(saveState, recipeId, options) {
   const opts = options || {};
   const nowMs = typeof opts.nowMs === 'number' ? opts.nowMs : Date.now();
   const cfg = getProfCfg().alchemy || {};
+  if (!opts.bypassUnlock && !isProfessionUnlocked(saveState, 'alchemy')) {
+    return {
+      ok: false,
+      active: false,
+      locked: true,
+      requiredQuestId: cfg.unlockQuestId || 'act3_q1',
+      message: '完成第三幕主线【茶药同源】后解锁丹炉炼金'
+    };
+  }
   const recipe = getAlchemyRecipes().find((r) => r.id === recipeId);
   if (!recipe) return { ok: false, active: false, message: '未找到该丹方' };
   if (!saveState.materials) saveState.materials = {};
@@ -1360,6 +1410,14 @@ function isProfessionUnlocked(saveState, profKey) {
   const cfg = getProfCfg()[profKey];
   if (!cfg || !cfg.unlockQuestId) return true;
   if (QuestEngine.isFeatureUnlocked(saveState, profKey)) return true;
+  if (
+    saveState &&
+    saveState.quests &&
+    Array.isArray(saveState.quests.claimedRewardIds) &&
+    saveState.quests.claimedRewardIds.includes(cfg.unlockQuestId)
+  ) {
+    return true;
+  }
   // 若已踏入凶兽境或荒神境则全部四大副业畅通开放
   if (CharacterProgression.isDifficultyUnlocked(saveState, 'nightmare')) return true;
   return false;

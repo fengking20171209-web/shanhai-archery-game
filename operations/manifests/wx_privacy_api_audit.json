@@ -168,34 +168,34 @@
     "onHide": [
       "core/AudioManager.js:298",
       "core/AudioManager.js:299",
-      "game.js:4656",
-      "game.js:4657"
+      "game.js:4731",
+      "game.js:4732"
     ],
     "onShow": [
       "core/AudioManager.js:291",
       "core/AudioManager.js:292",
-      "game.js:4673",
-      "game.js:4674"
+      "game.js:4748",
+      "game.js:4749"
     ],
     "onTouchCancel": [
-      "game.js:4654",
-      "game.js:4654"
+      "game.js:4729",
+      "game.js:4729"
     ],
     "onTouchEnd": [
-      "game.js:4653",
-      "game.js:4653"
+      "game.js:4728",
+      "game.js:4728"
     ],
     "onTouchMove": [
-      "game.js:4652",
-      "game.js:4652"
+      "game.js:4727",
+      "game.js:4727"
     ],
     "onTouchStart": [
-      "game.js:4651",
-      "game.js:4651"
+      "game.js:4726",
+      "game.js:4726"
     ],
     "onWindowResize": [
-      "game.js:4655",
-      "game.js:4655"
+      "game.js:4730",
+      "game.js:4730"
     ],
     "preDownloadSubpackage": [
       "core/AssetLoader.js:455",
@@ -243,5 +243,5 @@
     "realDeviceUsesAuditSafeAssistInsteadOfFakePopup": true,
     "noFakeCountdownDomInAdManager": true
   },
-  "timestamp": "2026-11-26T17:57:47.386071+08:00"
+  "timestamp": "2026-11-26T19:50:32.870021+08:00"
 }

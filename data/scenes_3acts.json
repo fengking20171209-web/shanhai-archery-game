@@ -138,7 +138,7 @@
       "order": 3,
       "name": "第三境·神农幽谷",
       "subtitle": "断崖幽雾 · 秘境灵踪",
-      "desc": "深谷峭壁暗雾弥漫，山臊木客出没。镇关首领【赤焰巨野人】被准心锁定超0.9秒会立即侧滚闪避；凶兽境与荒神境下达成高分或震退三境首领后，更可惊醒第四十重终极首领【吞天饕餮】！",
+      "desc": "深谷峭壁暗雾弥漫，山臊木客出没。镇关首领【赤焰雪怪王】被准心锁定超0.9秒会立即侧滚闪避；凶兽境与荒神境下达成高分或震退三境首领后，更可惊醒第四十重终极首领【吞天饕餮】！",
       "recommendedAtk": 40,
       "defaultStage": 15,
       "stageByDifficulty": { "normal": 15, "nightmare": 26, "hell": 36 },
@@ -464,7 +464,7 @@
     {
       "id": "flame_yeti_king",
       "actId": "shennong_gorge",
-      "name": "赤焰巨野人",
+      "name": "赤焰雪怪王",
       "title": "神农幽谷镇关首领",
       "aiPattern": "yeti_evade_boulder",
       "hp": 520,
@@ -662,7 +662,7 @@
     },
     {
       "id": "flame_yeti_king",
-      "name": "赤焰巨野人",
+      "name": "赤焰雪怪王",
       "categoryLabel": "神农幽谷镇关首领",
       "realmName": "第三境·神农幽谷（满150分降临）",
       "dropDesc": "首领异兽肉、熊胆，高权重掉落传世暗金【穷奇羽箭囊】",

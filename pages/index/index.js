@@ -1188,7 +1188,7 @@ Page({
     if (ans !== quiz.currentQ.answer) {
       this.clearTeaQuizTimer();
       this.setData({ 'teaQuiz.active': false });
-      showToast('此题略差毫厘，沈清茗笑邀阁下再试！');
+      showToast('此题略差毫厘，沈清茗笑邀小友再试！');
       return;
     }
 
@@ -1961,7 +1961,7 @@ Page({
       PlatformAdapter.vibrateShort('heavy');
       this.spawnBurstParticles(st, res.x, res.y, '#ffb347', 14);
       this.spawnFloatText(st, res.x, res.y, '凌空碎石！首领喘息破绽！', '#ffd166', 16, true);
-      st.bannerText = '飞石已破！赤焰巨野人陷入喘息硬直，速射头部红圈！';
+      st.bannerText = '飞石已破！赤焰雪怪王陷入喘息硬直，速射头部红圈！';
       st.bannerTimer = 2.6;
       return;
     }

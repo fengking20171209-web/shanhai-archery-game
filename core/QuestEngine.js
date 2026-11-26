@@ -25,7 +25,8 @@ function createDefaultQuestState() {
     progress: {},
     unlockedFeatures: {},
     storyStage: 'stage1_arrival',
-    lastChoiceByQuest: {}
+    lastChoiceByQuest: {},
+    introSeenByQuest: {}
   };
 }
 
@@ -43,6 +44,7 @@ function ensureQuestState(saveState) {
     if (!q.progress || typeof q.progress !== 'object') q.progress = {};
     if (!q.unlockedFeatures || typeof q.unlockedFeatures !== 'object') q.unlockedFeatures = {};
     if (!q.lastChoiceByQuest || typeof q.lastChoiceByQuest !== 'object') q.lastChoiceByQuest = {};
+    if (!q.introSeenByQuest || typeof q.introSeenByQuest !== 'object') q.introSeenByQuest = {};
     if (!STORY_STAGE_ORDER.includes(q.storyStage)) q.storyStage = 'stage1_arrival';
   }
   syncCurrentQuestPointer(saveState);
@@ -133,6 +135,9 @@ function getCurrentQuestView(saveState) {
   const quest = getQuestById(qState.currentQuestId) || all[0];
   const act = (getQuestData().acts || []).find((a) => a.actId === quest.actId) || null;
   const evalRes = evaluateQuestStatus(saveState, quest);
+  const introLines = Array.isArray(quest.introLines) ? quest.introLines : ((quest.dialogue && quest.dialogue.lines) || []);
+  const choices = Array.isArray(quest.choices) ? quest.choices : ((quest.dialogue && quest.dialogue.choices) || []);
+  const outroLines = Array.isArray(quest.outroLines) ? quest.outroLines : ((quest.dialogue && quest.dialogue.outroLines) || []);
   return {
     allCleared: false,
     quest,
@@ -142,8 +147,49 @@ function getCurrentQuestView(saveState) {
     targetCount: evalRes.targetCount,
     canClaim: evalRes.canClaim,
     levelMet: evalRes.levelMet,
+    introLines,
+    choices,
+    outroLines,
+    introSeen: Boolean(qState.introSeenByQuest && qState.introSeenByQuest[quest.id]),
     completedCount: qState.claimedRewardIds.length,
     totalCount: all.length
+  };
+}
+
+function getQuestIntroDialog(saveState, questId) {
+  const qState = ensureQuestState(saveState);
+  const quest = getQuestById(questId || qState.currentQuestId);
+  if (!quest) return null;
+  const introLines = Array.isArray(quest.introLines) ? quest.introLines.slice() : ((quest.dialogue && quest.dialogue.lines) || []).slice();
+  const choices = Array.isArray(quest.choices) ? quest.choices.slice() : ((quest.dialogue && quest.dialogue.choices) || []).slice();
+  return {
+    questId: quest.id,
+    title: quest.title,
+    npcId: quest.npcId,
+    npcName: quest.npcName,
+    introLines,
+    choices,
+    introSeen: Boolean(qState.introSeenByQuest && qState.introSeenByQuest[quest.id])
+  };
+}
+
+function markQuestIntroSeen(saveState, questId, choiceIndex) {
+  const qState = ensureQuestState(saveState);
+  const quest = getQuestById(questId || qState.currentQuestId);
+  if (!quest) return { ok: false, message: '未找到该主线任务' };
+  qState.introSeenByQuest[quest.id] = true;
+  const choices = Array.isArray(quest.choices) ? quest.choices : ((quest.dialogue && quest.dialogue.choices) || []);
+  const idx = choiceIndex !== undefined ? Math.max(0, Math.floor(Number(choiceIndex) || 0)) : -1;
+  const picked = idx >= 0 ? (choices[idx] || choices[0] || null) : null;
+  if (picked) {
+    qState.lastChoiceByQuest[quest.id] = picked.id;
+  }
+  return {
+    ok: true,
+    questId: quest.id,
+    introSeen: true,
+    choice: picked,
+    reply: picked ? picked.reply : quest.objectiveText
   };
 }
 
@@ -186,6 +232,11 @@ function recordQuestEvent(saveState, eventType, payload) {
       }
     } else if (q.targetType === 'hunt_realm' && (eventType === 'hunt_complete' || eventType === 'tower_floor_cleared')) {
       if (data.difficulty === q.targetKey || (q.targetKey === 'hell' && eventType === 'tower_floor_cleared')) {
+        nextCount += 1;
+      }
+    } else if (q.targetType === 'hunt_realm_boss' && (eventType === 'hunt_complete' || eventType === 'tower_floor_cleared')) {
+      const defeatedAnyBoss = Boolean(data.bossDefeated || (Array.isArray(data.defeatedBossIds) && data.defeatedBossIds.length > 0));
+      if ((data.difficulty === q.targetKey && defeatedAnyBoss) || (q.targetKey === 'hell' && eventType === 'tower_floor_cleared')) {
         nextCount += 1;
       }
     } else if (q.targetType === 'hunt_realm_kills' && eventType === 'hunt_complete') {
@@ -246,11 +297,12 @@ function claimQuestReward(saveState, questId, choiceIndex, options) {
   }
   qState.claimedRewardIds.push(quest.id);
 
-  const choices = (quest.dialogue && quest.dialogue.choices) || [];
+  const choices = Array.isArray(quest.choices) ? quest.choices : ((quest.dialogue && quest.dialogue.choices) || []);
   const pickedChoice = choices[Number(choiceIndex) || 0] || choices[0] || null;
   if (pickedChoice) {
     qState.lastChoiceByQuest[quest.id] = pickedChoice.id;
   }
+  qState.introSeenByQuest[quest.id] = true;
 
   const rw = quest.rewards || {};
   const grantedItems = [];
@@ -262,6 +314,10 @@ function claimQuestReward(saveState, questId, choiceIndex, options) {
   }
   if (rw.unlockRecipe) {
     qState.unlockedFeatures[`recipe_${rw.unlockRecipe}`] = true;
+  }
+  if (rw.freeRespecCount) {
+    const addRespec = Math.max(0, Math.floor(Number(rw.freeRespecCount) || 0));
+    prog.freeRespecRemaining = Math.min(3, (Number(prog.freeRespecRemaining) || 0) + addRespec);
   }
   if (rw.arrows) {
     saveState.arrows = (Number(saveState.arrows) || 0) + Number(rw.arrows);
@@ -334,7 +390,8 @@ function claimQuestReward(saveState, questId, choiceIndex, options) {
     grantedItems.push(rareItem.name);
   }
   if (rw.guaranteedLegendary) {
-    const legItem = LootEngine.generateEquipmentByRarity('legendary', 'hell', 'leg_houyi_sun_bow');
+    const legId = rw.guaranteedLegendaryId || 'leg_houyi_sun_bow';
+    const legItem = LootEngine.generateEquipmentByRarity('legendary', 'hell', legId);
     if (!Array.isArray(saveState.bagEquipment)) saveState.bagEquipment = [];
     saveState.bagEquipment.unshift(legItem);
     grantedItems.push(legItem.name);
@@ -346,11 +403,19 @@ function claimQuestReward(saveState, questId, choiceIndex, options) {
   syncCurrentQuestPointer(saveState);
   CharacterProgression.prepareProgressionSignature(saveState);
 
+  const outroLines = Array.isArray(quest.outroLines)
+    ? quest.outroLines.slice()
+    : ((quest.dialogue && Array.isArray(quest.dialogue.outroLines)) ? quest.dialogue.outroLines.slice() : []);
+
   return {
     ok: true,
     questId: quest.id,
     title: quest.title,
-    reply: pickedChoice ? pickedChoice.reply : quest.rewardSummary,
+    npcId: quest.npcId,
+    npcName: quest.npcName,
+    outroLines,
+    reply: outroLines.length > 0 ? outroLines.join(' ') : (pickedChoice ? pickedChoice.reply : quest.rewardSummary),
+    choiceReply: pickedChoice ? pickedChoice.reply : '',
     rewardSummary: quest.rewardSummary,
     grantedItems,
     nextQuestId: qState.currentQuestId,
@@ -367,7 +432,7 @@ function getNpcTestimony(saveState, npcId) {
     return {
       npcId,
       stage: qState.storyStage,
-      lines: ['青松村山风渐冷，阁下出猎务必珍重。']
+      lines: ['青松村山风渐冷，小友出猎务必珍重。']
     };
   }
   const lines = entry[qState.storyStage] || entry.stage1_arrival || [];
@@ -387,6 +452,8 @@ module.exports = {
   getQuestById,
   evaluateQuestStatus,
   getCurrentQuestView,
+  getQuestIntroDialog,
+  markQuestIntroSeen,
   getQuestListView,
   recordQuestEvent,
   claimQuestReward,

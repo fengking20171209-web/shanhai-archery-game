@@ -991,6 +991,9 @@ def main():
             s.tower.floor10FirstCleared = true;
             s.quests.unlockedFeatures.mining = true;
             s.quests.unlockedFeatures.forging = true;
+            s.quests.unlockedFeatures.fishing = true;
+            s.quests.unlockedFeatures.cooking = true;
+            s.quests.unlockedFeatures.alchemy = true;
             SC.persistSave(s);
             rt.closeModalForPreview();
         }""")
@@ -1009,11 +1012,26 @@ def main():
             assert post_pot["progression"]["attrs"]["bili"] == bili_before + 1, f"{preset_name}: bili +1 failed"
             tap_canvas_target(page, "modal_close_btn")
 
-            # (B) 五幕主线任务卷轴对白点选
+            # (B) 五幕主线任务卷轴双段对白验证（未完成弹 introLines + 分支互动 -> 达成条件领奖弹 outroLines）
             tap_canvas_target(page, "camp_quest_scroll_btn")
             q_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
             assert q_snap["modalType"] == "quest", f"{preset_name}: quest modal did not open"
             tap_canvas_target(page, "quest_choice_0")
+            q_after_intro = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert len(q_after_intro.get("questLastReply", "")) > 0, f"{preset_name}: intro choice reply missing"
+            if preset_name == "375x667":
+                page.evaluate("""() => {
+                    const rt = window.__SHANHAI_RUNTIME__;
+                    const QE = window.__SHANHAI_CJS__.loadModule('/core/QuestEngine.js');
+                    const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+                    const s = rt.getSave();
+                    QE.recordQuestEvent(s, 'hunt_complete', { actId: 'forest_mist', difficulty: 'normal', kills: 1 });
+                    SC.persistSave(s);
+                }""")
+                page.wait_for_timeout(120)
+                tap_canvas_target(page, "quest_claim_btn")
+                q_after_claim = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+                assert q_after_claim.get("questOutroCard") and len(q_after_claim["questOutroCard"].get("lines", [])) == 2, f"{preset_name}: outroLines card did not appear after claim"
             tap_canvas_target(page, "modal_close_btn")
 
             # (C) 每日 90 秒射柳戏 + 今日山海三签

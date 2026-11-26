@@ -133,6 +133,7 @@ function createDefaultProgressionState() {
     coatingChargeBonusPct: 0,
     bagCapBonus: 0,
     charmStashCapBonus: 0,
+    freeRespecRemaining: 0,
     unlockedRealms: {
       normal: true,
       nightmare: false,
@@ -167,6 +168,7 @@ function ensureProgressionState(saveState) {
   p.coatingChargeBonusPct = Math.max(0, Math.min(1.0, Number(p.coatingChargeBonusPct) || 0));
   p.bagCapBonus = clampInt(p.bagCapBonus || 0, 0, 40);
   p.charmStashCapBonus = clampInt(p.charmStashCapBonus || 0, 0, 30);
+  p.freeRespecRemaining = clampInt(p.freeRespecRemaining || 0, 0, 3);
 
   if (!p.attrs || typeof p.attrs !== 'object') {
     p.attrs = Object.assign({}, def.attrs);
@@ -208,6 +210,7 @@ function buildCanonicalProgressionPayload(prog) {
     `coatPct=${Math.round((Number(prog.coatingChargeBonusPct) || 0) * 100)}`,
     `bagB=${clampInt(prog.bagCapBonus || 0, 0, 40)}`,
     `chB=${clampInt(prog.charmStashCapBonus || 0, 0, 30)}`,
+    `fRes=${clampInt(prog.freeRespecRemaining || 0, 0, 3)}`,
     `nm=${ur.nightmare ? 1 : 0}`,
     `hl=${ur.hell ? 1 : 0}`,
     `title=${prog.titleUnlocked ? 1 : 0}`
@@ -288,7 +291,7 @@ function getLevelCapForSave(saveState) {
 
 function getDifficultyUnlockHint(diffKey) {
   if (diffKey === 'nightmare') {
-    return '需达到修行20重且完成第三幕终战击败赤焰巨野人方可踏入凶兽境';
+    return '需达到修行20重且完成第三幕终战击败赤焰雪怪王方可踏入凶兽境';
   }
   if (diffKey === 'hell') {
     return '需达到修行40重且完成第四幕终战斩灭吞天饕餮方可踏入荒神境';
@@ -429,17 +432,14 @@ function checkItemRequirements(saveState, item) {
   };
 }
 
-function respecAttributes(saveState) {
+function respecAttributes(saveState, options) {
   if (!saveState || typeof saveState !== 'object') {
     return { ok: false, message: '存档异常' };
   }
+  const opts = options || {};
   const p = ensureProgressionState(saveState);
   if (!saveState.materials || typeof saveState.materials !== 'object') {
     saveState.materials = {};
-  }
-  const pills = Math.floor(Number(saveState.materials.item_xisui_pill) || 0);
-  if (pills < 1) {
-    return { ok: false, message: '行囊中暂无【洗髓易筋丹】，可赴白芷丹炉炼制' };
   }
   const totalRefunded =
     (p.attrs.bili - BASE_ATTR_VALUE) +
@@ -447,12 +447,22 @@ function respecAttributes(saveState) {
     (p.attrs.gengu - BASE_ATTR_VALUE) +
     (p.attrs.shenshi - BASE_ATTR_VALUE);
   if (totalRefunded <= 0) {
-    return { ok: false, message: '四维潜能皆为初始状态，无需耗丹重置' };
+    return { ok: false, message: '四维潜能皆为初始状态，无需洗髓重置' };
   }
 
-  saveState.materials.item_xisui_pill = pills - 1;
-  if (saveState.materials.item_xisui_pill <= 0) {
-    delete saveState.materials.item_xisui_pill;
+  const useFreeRespec = !opts.forceUsePill && p.freeRespecRemaining > 0;
+  const pills = Math.floor(Number(saveState.materials.item_xisui_pill) || 0);
+  if (!useFreeRespec && pills < 1) {
+    return { ok: false, message: '行囊中暂无【洗髓易筋丹】，可赴白芷丹炉炼制' };
+  }
+
+  if (useFreeRespec) {
+    p.freeRespecRemaining = Math.max(0, p.freeRespecRemaining - 1);
+  } else {
+    saveState.materials.item_xisui_pill = pills - 1;
+    if (saveState.materials.item_xisui_pill <= 0) {
+      delete saveState.materials.item_xisui_pill;
+    }
   }
 
   p.attrs.bili = BASE_ATTR_VALUE;
@@ -482,12 +492,15 @@ function respecAttributes(saveState) {
   const sealTip = temporarilySealedSlots.length > 0
     ? `；${temporarilySealedSlots.length}件器械因属性不足暂封灵效，补足潜能即复原`
     : '';
+  const lead = useFreeRespec ? '白芷免费洗髓告成！' : '服食洗髓易筋丹！';
   return {
     ok: true,
+    usedFreeRespec: useFreeRespec,
+    freeRespecRemaining: p.freeRespecRemaining,
     refundedPoints: totalRefunded,
     unspentPoints: p.unspentPoints,
     temporarilySealedSlots,
-    message: `服食洗髓易筋丹！已无损归还 ${totalRefunded} 点潜能（待分配 ${p.unspentPoints} 点）${sealTip}`
+    message: `${lead}已无损归还 ${totalRefunded} 点潜能（待分配 ${p.unspentPoints} 点）${sealTip}`
   };
 }
 

@@ -196,19 +196,42 @@ function runAllV2Tests() {
   console.log('ASSERTION_2_THREE_REALMS_RESIST_AND_TORSO_IMMUNE: PASS');
 
   // =========================================================================
-  // 断言 3：四大副业闭环、射柳戏、今日山海三签与切后台计时安全挂起
+  // 断言 3：四大副业闭环、解锁门槛对齐、射柳戏、今日山海三签与切后台计时安全挂起
   // =========================================================================
+  // 3.0 严验四大副业在未完成对应主线前均被拦截（act1_q1 挖矿 / act2_q1 垂钓 / act2_q2 烹饪 / act3_q1 炼金）
+  const lockedProfSave = SaveContract.createDefaultSave();
+  lockedProfSave.gold = 600;
+  lockedProfSave.materials.meat_deer = 4;
+  lockedProfSave.materials.fish_red_bream = 4;
+  lockedProfSave.materials.herb_snake_gall = 4;
+  assert.strictEqual(CampProfessions.isProfessionUnlocked(lockedProfSave, 'mining'), false);
+  assert.strictEqual(CampProfessions.isProfessionUnlocked(lockedProfSave, 'fishing'), false);
+  assert.strictEqual(CampProfessions.isProfessionUnlocked(lockedProfSave, 'cooking'), false);
+  assert.strictEqual(CampProfessions.isProfessionUnlocked(lockedProfSave, 'alchemy'), false);
+  assert.strictEqual(CampProfessions.createMiningSession(lockedProfSave, { nowMs: baseNow }).locked, true);
+  assert.strictEqual(CampProfessions.createFishingSession(lockedProfSave, { nowMs: baseNow }).locked, true);
+  assert.strictEqual(CampProfessions.createCookingSession(lockedProfSave, 'dish_roasted_venison', { nowMs: baseNow }).locked, true);
+  assert.strictEqual(CampProfessions.createAlchemySession(lockedProfSave, 'coat_crimson_flame', { nowMs: baseNow }).locked, true);
+
   const profSave = SaveContract.createDefaultSave();
   profSave.gold = 600;
+  profSave.progression.unlockedRealms.nightmare = true;
+  profSave.progression.unlockedRealms.hell = true;
+  CharacterProgression.prepareProgressionSignature(profSave);
   SaveContract.setDifficulty(profSave, 'hell');
 
   // 3A. 古渡垂钓：绿区保持 2.5 秒起竿 + 伴生灵珠入护身符专袋 + 写入 guofeng_matrix_save_v1
   const fishSess = CampProfessions.createFishingSession(profSave, { nowMs: baseNow });
+  assert.strictEqual(fishSess.ok, true);
   fishSess.bobberPos = fishSess.zoneCenter;
-  // 测试 onHide / onShow 挂起不流失剩余时间
+  // 测试 onHide / onShow 挂起不流失剩余时间（含回拨时钟防负时间异常保护）
   CampProfessions.pauseSessionForHide(fishSess, baseNow + 1000);
   CampProfessions.resumeSessionFromShow(fishSess, baseNow + 61000);
   assert.strictEqual(fishSess.timeLeftSec, 35, 'onHide/onShow pause must not drain profession timer');
+  CampProfessions.pauseSessionForHide(fishSess, baseNow + 61500);
+  CampProfessions.resumeSessionFromShow(fishSess, baseNow + 50000);
+  CampProfessions.stepFishingSession(fishSess, baseNow + 49000);
+  assert(fishSess.timeLeftSec >= 0 && fishSess.timeLeftSec <= 35, 'Backward clock jump must never cause negative timer');
   for (let i = 0; i < 30; i += 1) {
     fishSess.holding = fishSess.bobberPos < fishSess.zoneCenter;
     CampProfessions.stepFishingSession(fishSess, baseNow + 61000 + i * 100, 0.1);
@@ -250,6 +273,16 @@ function runAllV2Tests() {
   const reforgeRes = CampProfessions.reforgeEquipmentAffixes(profSave, rareToReforge.instanceId, () => 0.42);
   assert.strictEqual(reforgeRes.ok, true);
   assert.strictEqual(rareToReforge.reforgeCount, 1);
+
+  // 校验古宝多次重铸不无限叠加基础属性
+  const legToReforge = LootEngine.generateEquipmentByRarity('legendary', 'hell', 'leg_houyi_sun_bow');
+  const origLegAtk = legToReforge.stats.atk;
+  profSave.bagEquipment.push(legToReforge);
+  profSave.materials.ore_buzhou_meteor = 5;
+  CampProfessions.reforgeEquipmentAffixes(profSave, legToReforge.instanceId, () => 0.15);
+  CampProfessions.reforgeEquipmentAffixes(profSave, legToReforge.instanceId, () => 0.15);
+  CampProfessions.reforgeEquipmentAffixes(profSave, legToReforge.instanceId, () => 0.15);
+  assert(legToReforge.stats.atk <= origLegAtk + 40, 'Repeated legendary reforge must derive from immutable baseStats and never infinitely inflate');
 
   // 3C. 御膳烹饪：跨局抗性 + 首尝极品名菜永久 +10 气血严格幂等防刷
   profSave.materials.meat_deer = 4;
@@ -312,7 +345,7 @@ function runAllV2Tests() {
   console.log('ASSERTION_3_FOUR_PROFESSIONS_WILLOW_DAILY_LOTS: PASS');
 
   // =========================================================================
-  // 断言 4：五幕 15 主线任务流转、台词 <= 32 字、零英文零敏感词、三大永久奖励幂等防重领
+  // 断言 4：五幕 15 主线任务流转、162 条台词 <= 32 字、零英文零敏感词、9 名士全覆盖、双段对白与永久奖励幂等
   // =========================================================================
   const qData = DataRegistry.getQuests();
   assert.strictEqual(qData.acts.length, 5, 'Must have exactly 5 acts');
@@ -320,56 +353,108 @@ function runAllV2Tests() {
 
   const sensitiveWords = [
     '鲜' + '血淋漓', '碎' + '尸', '断' + '肢', '杀' + '戮', '邪' + '教', '活人' + '献祭', '鬼魂' + '索命',
-    '恶' + '魔', '地' + '狱', '屠' + '户', '流' + '血', '扣' + '血', '血' + '量', '飙' + '血', '斩' + '首', '血' + '浆', '虐' + '杀'
+    '恶' + '魔', '地' + '狱', '屠' + '户', '流' + '血', '扣' + '血', '血' + '量', '飙' + '血', '斩' + '首', '血' + '浆', '虐' + '杀',
+    '阁' + '下', '击' + '杀'
   ];
+  let checkedLineCount = 0;
   const checkCleanLine = (str, label) => {
     assert(typeof str === 'string' && str.length > 0, `Empty line at ${label}`);
     assert(!/[A-Za-z]/.test(str), `English letter found in Chinese line at ${label}: ${str}`);
     for (const sw of sensitiveWords) {
-      assert(!str.includes(sw), `Sensitive word '${sw}' found at ${label}: ${str}`);
+      assert(!str.includes(sw), `Forbidden word '${sw}' found at ${label}: ${str}`);
     }
     assert(str.length <= 32, `Dialogue line exceeds 32 chars (${str.length}) at ${label}: ${str}`);
+    checkedLineCount += 1;
   };
 
+  const mainQuestNpcSet = new Set();
   for (const q of qData.quests) {
-    assert(q.dialogue && Array.isArray(q.dialogue.lines) && q.dialogue.lines.length >= 3 && q.dialogue.lines.length <= 4,
-      `Quest ${q.id} must have 3-4 lines`);
-    q.dialogue.lines.forEach((ln, idx) => checkCleanLine(ln, `${q.id}.lines[${idx}]`));
-    assert(Array.isArray(q.dialogue.choices) && q.dialogue.choices.length === 2, `Quest ${q.id} must have 2 choices`);
-    q.dialogue.choices.forEach((ch, idx) => {
+    mainQuestNpcSet.add(q.npcId);
+    assert(!q.objectiveText.includes('击' + '杀') && !q.objectiveText.includes('阁' + '下'), `Quest ${q.id} objectiveText non-compliant`);
+    assert(Array.isArray(q.introLines) && q.introLines.length === 3, `Quest ${q.id} must have exactly 3 introLines`);
+    assert(Array.isArray(q.choices) && q.choices.length === 2, `Quest ${q.id} must have exactly 2 choices`);
+    assert(Array.isArray(q.outroLines) && q.outroLines.length === 2, `Quest ${q.id} must have exactly 2 outroLines`);
+    assert(q.dialogue && Array.isArray(q.dialogue.lines) && q.dialogue.lines.length === 3, `Quest ${q.id} must keep backward-compatible dialogue.lines`);
+    q.introLines.forEach((ln, idx) => checkCleanLine(ln, `${q.id}.introLines[${idx}]`));
+    q.choices.forEach((ch, idx) => {
+      assert(typeof ch.tag === 'string' && ch.tag.length > 0, `Quest ${q.id}.choices[${idx}] missing tag`);
       checkCleanLine(ch.text, `${q.id}.choices[${idx}].text`);
       checkCleanLine(ch.reply, `${q.id}.choices[${idx}].reply`);
     });
+    q.outroLines.forEach((ln, idx) => checkCleanLine(ln, `${q.id}.outroLines[${idx}]`));
   }
 
-  // 验证 9 位驻守名士 × 3 阶段证言完整、合规且 <= 32 字
+  // 验证 9 位驻守名士 100% 覆盖主线 + 3 阶段证言（共 27 句，合计 162 句）
   const expectedNineNpcs = [
     'su_yueniang', 'tieshou_laohu', 'bai_zhi', 'shen_qingming', 'river_fisher',
     'zheng_paoding', 'lu_qingzhou', 'xiao_hanyi', 'qingqiu_fox'
   ];
   for (const nid of expectedNineNpcs) {
+    assert(mainQuestNpcSet.has(nid), `NPC ${nid} must appear as main quest giver`);
     const entry = qData.npcTestimonies[nid];
     assert(entry, `Missing npcTestimonies for ${nid}`);
     for (const stg of ['stage1_arrival', 'stage2_truth', 'stage3_endgame']) {
-      assert(Array.isArray(entry[stg]) && entry[stg].length >= 2 && entry[stg].length <= 3,
-        `NPC ${nid}.${stg} must have 2-3 testimony lines`);
+      assert(Array.isArray(entry[stg]) && entry[stg].length === 1,
+        `NPC ${nid}.${stg} must have 1 finalized testimony line`);
       entry[stg].forEach((ln, idx) => checkCleanLine(ln, `npcTestimonies.${nid}.${stg}[${idx}]`));
     }
   }
+  assert.strictEqual(checkedLineCount, 162, `Must verify all 162 finalized narrative lines (got ${checkedLineCount})`);
 
-  // 全流程通关 15 个主线任务并核验永久奖励与严防重复领取
+  // 核对关键纠偏任务绑定：act2_q2 郑庖丁【庖丁寻珍】、act5_q2 青丘灵狐【九尾窥天】(50重)
+  const qAct2Q2 = QuestEngine.getQuestById('act2_q2');
+  assert.strictEqual(qAct2Q2.npcId, 'zheng_paoding');
+  assert.strictEqual(qAct2Q2.title, '庖丁寻珍');
+  assert.strictEqual(qAct2Q2.rewards.materials.dish_warm_cold_soup, 2);
+  const qAct5Q2 = QuestEngine.getQuestById('act5_q2');
+  assert.strictEqual(qAct5Q2.npcId, 'qingqiu_fox');
+  assert.strictEqual(qAct5Q2.title, '九尾窥天');
+  assert.strictEqual(qAct5Q2.requiredLevel, 50);
+
+  // 全流程通关 15 个主线任务：校验双段触发（接取 introSeen -> 领奖 outroLines）、白芷免费洗髓特权、四大副业依次解锁与永久奖励严防重复领取
   const qSave = SaveContract.createDefaultSave();
   qSave.progression.level = 60;
   qSave.progression.unspentPoints = 59 * 5;
   CharacterProgression.prepareProgressionSignature(qSave);
 
   for (const q of qData.quests) {
+    const introDlg = QuestEngine.getQuestIntroDialog(qSave, q.id);
+    assert.strictEqual(introDlg.introLines.length, 3);
+    const seenRes = QuestEngine.markQuestIntroSeen(qSave, q.id, 0);
+    assert.strictEqual(seenRes.ok, true);
+    assert.strictEqual(seenRes.introSeen, true);
+
     const claimRes = QuestEngine.claimQuestReward(qSave, q.id, 0, { forceComplete: true });
     assert.strictEqual(claimRes.ok, true, `Quest ${q.id} claim must succeed`);
+    assert(Array.isArray(claimRes.outroLines) && claimRes.outroLines.length === 2, `Quest ${q.id} claim must return 2 outroLines`);
+
+    if (q.id === 'act1_q1') assert.strictEqual(CampProfessions.isProfessionUnlocked(qSave, 'mining'), true);
+    if (q.id === 'act2_q1') assert.strictEqual(CampProfessions.isProfessionUnlocked(qSave, 'fishing'), true);
+    if (q.id === 'act2_q2') {
+      assert.strictEqual(CampProfessions.isProfessionUnlocked(qSave, 'cooking'), true);
+      assert.strictEqual(qSave.materials.dish_warm_cold_soup, 2);
+      const eatWarm = CampProfessions.consumeCookedDish(qSave, 'dish_warm_cold_soup', SaveContract.applyNextRoundBuff);
+      assert.strictEqual(eatWarm.ok, true);
+    }
+    if (q.id === 'act3_q1') assert.strictEqual(CampProfessions.isProfessionUnlocked(qSave, 'alchemy'), true);
+
     const dupRes = QuestEngine.claimQuestReward(qSave, q.id, 0, { forceComplete: true });
     assert.strictEqual(dupRes.ok, false, `Quest ${q.id} duplicate claim MUST be blocked`);
     assert.strictEqual(dupRes.code, 'already_claimed');
   }
+
+  // 验证白芷免费洗髓特权（来自 act1_q2）守恒退点且不消耗洗髓丹，用完后再退才消耗洗髓丹
+  assert.strictEqual(qSave.progression.freeRespecRemaining, 1, 'act1_q2 must grant exactly 1 Bai Zhi free respec privilege');
+  const allocBeforeFree = CharacterProgression.allocateAttribute(qSave, 'bili', 20);
+  assert.strictEqual(allocBeforeFree.ok, true);
+  const pillsBeforeFree = qSave.materials.item_xisui_pill || 0;
+  const freeRespecOut = CharacterProgression.respecAttributes(qSave);
+  assert.strictEqual(freeRespecOut.ok, true);
+  assert.strictEqual(freeRespecOut.usedFreeRespec, true);
+  assert.strictEqual(qSave.progression.freeRespecRemaining, 0);
+  assert.strictEqual(qSave.materials.item_xisui_pill || 0, pillsBeforeFree, 'Free respec must NOT consume xisui pill');
+  assert.strictEqual(CharacterProgression.validatePotentialInvariant(qSave).valid, true);
+  assert.strictEqual(qSave.progression.unspentPoints, 59 * 5 + 15);
 
   assert.strictEqual(qSave.progression.permanentQuestPoints, 15, 'Total permanent quest potential points must equal exactly +15');
   assert.strictEqual(qSave.progression.unspentPoints, 59 * 5 + 15, 'Level 60 + 15 quests must equal 310 max potential points');

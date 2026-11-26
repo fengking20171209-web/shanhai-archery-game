@@ -99,7 +99,7 @@ const ASSET_SLOTS = {
 
   iron_bear_king: { key: 'iron_bear_king', category: 'boss', path: 'assets_main/art/boss_xiong.webp', name: '玄铁黑熊王', sealText: '熊王', sealColor: '#e07a5f' },
   sky_eagle_king: { key: 'sky_eagle_king', category: 'boss', path: 'subpackages/pkg_art_hd/art/boss_diao.webp', fallbackKey: 'iron_bear_king', name: '苍穹金雕王', sealText: '雕王', sealColor: '#f4d35e' },
-  flame_yeti_king: { key: 'flame_yeti_king', category: 'boss', path: 'subpackages/pkg_art_hd/art/boss_yerenwang.webp', fallbackKey: 'iron_bear_king', name: '赤焰巨野人', sealText: '焰王', sealColor: '#ff6b4a' },
+  flame_yeti_king: { key: 'flame_yeti_king', category: 'boss', path: 'subpackages/pkg_art_hd/art/boss_yerenwang.webp', fallbackKey: 'iron_bear_king', name: '赤焰雪怪王', sealText: '焰王', sealColor: '#ff6b4a' },
   boss_taotie: { key: 'boss_taotie', category: 'boss', path: 'subpackages/pkg_art_hd/art/boss_taotie.webp', fallbackKey: 'iron_bear_king', name: '吞天饕餮', sealText: '饕餮', sealColor: '#ffb703' },
   tower_wave1_bear: { key: 'tower_wave1_bear', category: 'boss', path: 'subpackages/pkg_art_hd/art/boss_xiong_berserk.webp', fallbackKey: 'iron_bear_king', name: '狂化·玄铁黑熊王', sealText: '狂熊', sealColor: '#ff5252' },
   tower_wave2_diao: { key: 'tower_wave2_diao', category: 'boss', path: 'subpackages/pkg_art_hd/art/boss_diao_bone.webp', fallbackKey: 'iron_bear_king', name: '青丘·蚀骨蛊雕', sealText: '蛊雕', sealColor: '#b388ff' },
