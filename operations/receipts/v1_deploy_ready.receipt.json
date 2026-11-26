@@ -8,9 +8,9 @@
   "save_contract_verified": true,
   "redlines_clean": true,
   "summary_metrics": {
-    "packagedKB": 1792.45,
-    "packagedMB": 1.75,
-    "totalAllPackagesMB": 4.473,
+    "packagedKB": 1798.65,
+    "packagedMB": 1.756,
+    "totalAllPackagesMB": 4.479,
     "subpackages": {
       "pkg_art_hd": {
         "count": 29,
@@ -29,8 +29,8 @@
     "breakdown": {
       "codeAndData": {
         "count": 22,
-        "bytes": 739757,
-        "kb": 722.42
+        "bytes": 746109,
+        "kb": 728.62
       },
       "artPng": {
         "count": 26,
@@ -66,7 +66,7 @@
         "qty": 3,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-26T11:35:00+08:00"
+        "updatedAt": "2026-11-26T16:34:25+08:00"
       },
       "taotieStageVerified": 3,
       "riverBaitVerified": {
@@ -75,7 +75,7 @@
         "qty": 2,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-26T11:35:00+08:00"
+        "updatedAt": "2026-11-26T16:34:25+08:00"
       },
       "assetSlotCount": 48,
       "packagedArtReadyCount": 48,
@@ -97,7 +97,7 @@
   "diagnostics": {
     "core_modules": {
       "lineCounts": {
-        "game.js": 3747,
+        "game.js": 3750,
         "game.json": 18,
         "app.js": 23,
         "app.json": 16,
@@ -109,17 +109,17 @@
         "core/Ballistics.js": 590,
         "core/BossAI.js": 709,
         "core/LootEngine.js": 670,
-        "core/SaveContract.js": 2137,
-        "core/AudioManager.js": 983,
+        "core/SaveContract.js": 2214,
+        "core/AudioManager.js": 984,
         "core/AdGuard.js": 185,
-        "core/AdManager.js": 637,
+        "core/AdManager.js": 684,
         "core/AssetLoader.js": 522,
         "core/AssetManifest.js": 196,
         "core/TowerController.js": 515,
         "core/StoryEngine.js": 343,
         "core/CampMinigames.js": 618,
-        "core/HuntingRenderer.js": 1160,
-        "core/HuntController.js": 2114,
+        "core/HuntingRenderer.js": 1170,
+        "core/HuntController.js": 2118,
         "subpackages/pkg_art_hd/game.js": 204,
         "subpackages/pkg_audio/game.js": 89,
         "pages/index/index.js": 2258,
@@ -170,11 +170,11 @@
       "violations": []
     },
     "package_budget": {
-      "packagedBytes": 1835465,
-      "packagedKB": 1792.45,
-      "packagedMB": 1.75,
-      "totalAllPackagesBytes": 4690619,
-      "totalAllPackagesMB": 4.473,
+      "packagedBytes": 1841817,
+      "packagedKB": 1798.65,
+      "packagedMB": 1.756,
+      "totalAllPackagesBytes": 4696971,
+      "totalAllPackagesMB": 4.479,
       "subpackages": {
         "pkg_art_hd": {
           "count": 29,
@@ -195,8 +195,8 @@
       "breakdown": {
         "codeAndData": {
           "count": 22,
-          "bytes": 739757,
-          "kb": 722.42
+          "bytes": 746109,
+          "kb": 728.62
         },
         "artPng": {
           "count": 26,
@@ -237,7 +237,7 @@
           "qty": 3,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-26T11:35:00+08:00"
+          "updatedAt": "2026-11-26T16:34:25+08:00"
         },
         "taotieStageVerified": 3,
         "riverBaitVerified": {
@@ -246,7 +246,7 @@
           "qty": 2,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-26T11:35:00+08:00"
+          "updatedAt": "2026-11-26T16:34:25+08:00"
         },
         "assetSlotCount": 48,
         "packagedArtReadyCount": 48,
@@ -271,5 +271,5 @@
       "errors": []
     }
   },
-  "timestamp": "2026-11-26T11:35:00.402531+08:00"
+  "timestamp": "2026-11-26T16:34:26.516210+08:00"
 }
