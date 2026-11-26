@@ -2,7 +2,10 @@
  * 提审纯净模式与快速部署热插拔开关
  */
 const ReleaseConfig = Object.freeze({
-  VERSION: '1.1.0',
+  VERSION: '2.0.0',
+  // 联机与热配模式开关（未配云函数地址时零报错静默回退自然周确定性种子）
+  ONLINE_MODE: true,
+  CLOUD_SEED_ENDPOINT: '',
   // 首版提审默认开启纯净模式：隐藏调试光柱开关，未填真实广告ID时自动平滑降级为每日3次免费侠客援助
   AUDIT_SAFE_MODE: true,
   // 首版默认纯本地离线零延迟秒开；待36首CDN配乐与SSR立绘压制完成后改为 true 即可热接管

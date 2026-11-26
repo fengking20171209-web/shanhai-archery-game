@@ -1,0 +1,247 @@
+{
+  "project": "shanhai-archery-miniapp",
+  "version": "2.0.0",
+  "auditPassed": true,
+  "scannedFileCount": 25,
+  "privacyGuideAlignment": "设备信息 + 腾讯官方广告组件 + 匿名开放数据域数值同步（零敏感个人隐私越权接口）",
+  "uniqueWxApis": [
+    "__isPreviewShim",
+    "createCanvas",
+    "createImage",
+    "createInnerAudioContext",
+    "createOffscreenCanvas",
+    "createRewardedVideoAd",
+    "downloadFile",
+    "env",
+    "getFileSystemManager",
+    "getMenuButtonBoundingClientRect",
+    "getOpenDataContext",
+    "getPerformance",
+    "getStorageSync",
+    "getSystemInfoSync",
+    "getWindowInfo",
+    "loadSubpackage",
+    "onAudioInterruptionBegin",
+    "onAudioInterruptionEnd",
+    "onHide",
+    "onShow",
+    "onTouchCancel",
+    "onTouchEnd",
+    "onTouchMove",
+    "onTouchStart",
+    "onWindowResize",
+    "preDownloadSubpackage",
+    "request",
+    "setInnerAudioOption",
+    "setNavigationBarColor",
+    "setStatusBarStyle",
+    "setStorageSync",
+    "shareAppMessage",
+    "showToast",
+    "vibrateShort"
+  ],
+  "apiCallCounts": {
+    "__isPreviewShim": 4,
+    "createCanvas": 5,
+    "createImage": 2,
+    "createInnerAudioContext": 6,
+    "createOffscreenCanvas": 3,
+    "createRewardedVideoAd": 5,
+    "downloadFile": 2,
+    "env": 3,
+    "getFileSystemManager": 4,
+    "getMenuButtonBoundingClientRect": 2,
+    "getOpenDataContext": 2,
+    "getPerformance": 2,
+    "getStorageSync": 2,
+    "getSystemInfoSync": 2,
+    "getWindowInfo": 2,
+    "loadSubpackage": 2,
+    "onAudioInterruptionBegin": 2,
+    "onAudioInterruptionEnd": 2,
+    "onHide": 4,
+    "onShow": 4,
+    "onTouchCancel": 2,
+    "onTouchEnd": 2,
+    "onTouchMove": 2,
+    "onTouchStart": 2,
+    "onWindowResize": 2,
+    "preDownloadSubpackage": 2,
+    "request": 2,
+    "setInnerAudioOption": 2,
+    "setNavigationBarColor": 2,
+    "setStatusBarStyle": 2,
+    "setStorageSync": 2,
+    "shareAppMessage": 2,
+    "showToast": 4,
+    "vibrateShort": 2
+  },
+  "apiLocations": {
+    "__isPreviewShim": [
+      "core/AdManager.js:225",
+      "core/AdManager.js:232",
+      "core/AdManager.js:242",
+      "game.js:207"
+    ],
+    "createCanvas": [
+      "core/PlatformAdapter.js:11",
+      "core/PlatformAdapter.js:138",
+      "core/PlatformAdapter.js:140",
+      "core/PlatformAdapter.js:171",
+      "core/PlatformAdapter.js:173"
+    ],
+    "createImage": [
+      "core/PlatformAdapter.js:15",
+      "core/PlatformAdapter.js:17"
+    ],
+    "createInnerAudioContext": [
+      "core/AudioManager.js:154",
+      "core/AudioManager.js:158",
+      "core/AudioManager.js:161",
+      "core/AudioManager.js:337",
+      "core/AudioManager.js:642",
+      "core/AudioManager.js:828"
+    ],
+    "createOffscreenCanvas": [
+      "core/PlatformAdapter.js:150",
+      "core/PlatformAdapter.js:152",
+      "core/PlatformAdapter.js:160"
+    ],
+    "createRewardedVideoAd": [
+      "core/AdGuard.js:64",
+      "core/AdGuard.js:114",
+      "core/AdManager.js:241",
+      "core/AdManager.js:327",
+      "core/AdManager.js:567"
+    ],
+    "downloadFile": [
+      "core/PlatformAdapter.js:291",
+      "core/PlatformAdapter.js:292"
+    ],
+    "env": [
+      "core/PlatformAdapter.js:273",
+      "core/PlatformAdapter.js:273",
+      "core/PlatformAdapter.js:273"
+    ],
+    "getFileSystemManager": [
+      "core/AudioManager.js:712",
+      "core/AudioManager.js:725",
+      "core/PlatformAdapter.js:284",
+      "core/PlatformAdapter.js:285"
+    ],
+    "getMenuButtonBoundingClientRect": [
+      "core/PlatformAdapter.js:35",
+      "core/PlatformAdapter.js:37"
+    ],
+    "getOpenDataContext": [
+      "core/OnlineSeedSync.js:159",
+      "core/OnlineSeedSync.js:161"
+    ],
+    "getPerformance": [
+      "core/AdManager.js:138",
+      "core/AdManager.js:140"
+    ],
+    "getStorageSync": [
+      "core/PlatformAdapter.js:227",
+      "core/PlatformAdapter.js:229"
+    ],
+    "getSystemInfoSync": [
+      "core/PlatformAdapter.js:57",
+      "core/PlatformAdapter.js:57"
+    ],
+    "getWindowInfo": [
+      "core/PlatformAdapter.js:55",
+      "core/PlatformAdapter.js:56"
+    ],
+    "loadSubpackage": [
+      "core/AssetLoader.js:468",
+      "core/AssetLoader.js:470"
+    ],
+    "onAudioInterruptionBegin": [
+      "core/AudioManager.js:313",
+      "core/AudioManager.js:314"
+    ],
+    "onAudioInterruptionEnd": [
+      "core/AudioManager.js:328",
+      "core/AudioManager.js:329"
+    ],
+    "onHide": [
+      "core/AudioManager.js:298",
+      "core/AudioManager.js:299",
+      "game.js:4656",
+      "game.js:4657"
+    ],
+    "onShow": [
+      "core/AudioManager.js:291",
+      "core/AudioManager.js:292",
+      "game.js:4673",
+      "game.js:4674"
+    ],
+    "onTouchCancel": [
+      "game.js:4654",
+      "game.js:4654"
+    ],
+    "onTouchEnd": [
+      "game.js:4653",
+      "game.js:4653"
+    ],
+    "onTouchMove": [
+      "game.js:4652",
+      "game.js:4652"
+    ],
+    "onTouchStart": [
+      "game.js:4651",
+      "game.js:4651"
+    ],
+    "onWindowResize": [
+      "game.js:4655",
+      "game.js:4655"
+    ],
+    "preDownloadSubpackage": [
+      "core/AssetLoader.js:455",
+      "core/AssetLoader.js:457"
+    ],
+    "request": [
+      "core/OnlineSeedSync.js:92",
+      "core/OnlineSeedSync.js:107"
+    ],
+    "setInnerAudioOption": [
+      "core/AudioManager.js:268",
+      "core/AudioManager.js:269"
+    ],
+    "setNavigationBarColor": [
+      "core/PlatformAdapter.js:91",
+      "core/PlatformAdapter.js:93"
+    ],
+    "setStatusBarStyle": [
+      "core/PlatformAdapter.js:99",
+      "core/PlatformAdapter.js:101"
+    ],
+    "setStorageSync": [
+      "core/PlatformAdapter.js:245",
+      "core/PlatformAdapter.js:247"
+    ],
+    "shareAppMessage": [
+      "core/AdManager.js:504",
+      "core/AdManager.js:516"
+    ],
+    "showToast": [
+      "core/SaveContract.js:582",
+      "core/SaveContract.js:584",
+      "core/SaveContract.js:1540",
+      "core/SaveContract.js:1542"
+    ],
+    "vibrateShort": [
+      "core/PlatformAdapter.js:218",
+      "core/PlatformAdapter.js:220"
+    ]
+  },
+  "forbiddenPrivacyHits": [],
+  "undeclaredApiHits": [],
+  "adManagerRealDeviceSafety": {
+    "previewModeBoundToPreviewShimOnly": true,
+    "realDeviceUsesAuditSafeAssistInsteadOfFakePopup": true,
+    "noFakeCountdownDomInAdManager": true
+  },
+  "timestamp": "2026-11-26T17:57:47.386071+08:00"
+}

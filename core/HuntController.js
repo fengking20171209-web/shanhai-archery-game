@@ -14,6 +14,10 @@ const AssetLoader = require('./AssetLoader');
 const StoryEngine = require('./StoryEngine');
 const CampMinigames = require('./CampMinigames');
 const TowerController = require('./TowerController');
+const CharacterProgression = require('./CharacterProgression');
+const QuestEngine = require('./QuestEngine');
+const CampProfessions = require('./CampProfessions');
+const OnlineSeedSync = require('./OnlineSeedSync');
 
 function seedAmbientParticles(ambientPool, themeId, w, h) {
   if (!ambientPool) return;
@@ -92,6 +96,7 @@ function formatStatsLine(stats) {
   if (stats.bossDmgBonus) parts.push(`首领伤+${Math.round(stats.bossDmgBonus * 100)}%`);
   if (stats.weakCritBonus) parts.push(`弱点暴伤+${Math.round(stats.weakCritBonus * 100)}%`);
   if (stats.arrowRecoverChance) parts.push(`回箭+${Math.round(stats.arrowRecoverChance * 100)}%`);
+  if (stats.allResist) parts.push(`全抗+${stats.allResist}%`);
   if (stats.mf) parts.push(`寻宝率+${stats.mf}%`);
   if (stats.bossTimeSave) parts.push(`减扣时${stats.bossTimeSave}秒`);
   if (stats.stayExtend) parts.push(`停留+${Math.round(stats.stayExtend * 100)}%`);
@@ -247,10 +252,15 @@ function createHuntController(deps) {
         arrowsFired: 0,
         arrowsGainedInCombat: 0,
         armorPierceArrows: Math.max(0, Math.floor(Number(save.materials && save.materials.arrow_armor_pierce) || 0)),
+        meteorPierceArrows: Math.max(0, Math.floor(Number(save.materials && save.materials.arrow_meteor_pierce) || 0)),
         extraArrowsGranted: effStats.extraArrows,
         qi: effStats.qiCap,
-        playerMaxHp: 100,
-        playerHp: 100,
+        playerMaxHp: Math.max(100, Number(effStats.maxHp) || 100),
+        playerHp: Math.max(100, Number(effStats.maxHp) || 100),
+        killsCount: 0,
+        weakspotHitsCount: 0,
+        usedElementalCoating: false,
+        defeatedTorsoImmuneElite: false,
         playerInvulnTimer: 0,
         bossSupplyMax: 2,
         bossSupplyUsed: 0,
@@ -383,10 +393,15 @@ function createHuntController(deps) {
         arrowsFired: 0,
         arrowsGainedInCombat: 0,
         armorPierceArrows: session.startingArmorPierceArrows || 12,
+        meteorPierceArrows: Math.max(0, Math.floor(Number(save.materials && save.materials.arrow_meteor_pierce) || 0)),
         extraArrowsGranted: 0,
         qi: effStats.qiCap,
-        playerMaxHp: 120,
-        playerHp: 120,
+        playerMaxHp: Math.max(120, Number(effStats.maxHp) || 120),
+        playerHp: Math.max(120, Number(effStats.maxHp) || 120),
+        killsCount: 0,
+        weakspotHitsCount: 0,
+        usedElementalCoating: false,
+        defeatedTorsoImmuneElite: false,
         playerInvulnTimer: 0,
         bossSupplyMax: 1,
         bossSupplyUsed: 0,
@@ -799,6 +814,16 @@ function createHuntController(deps) {
       // 4. 刷怪与通天塔推进逻辑
       if (st.isTowerMode && st.tower) {
         const tw = st.tower;
+        // 通天塔不周劫数契约「朔风乱流」：周期性剧烈侧风改道
+        if (tw.contracts && tw.contracts.wind_turbulence) {
+          tw.windTurbulenceTimer = (Number(tw.windTurbulenceTimer) || 3.5) - dtWorld;
+          if (tw.windTurbulenceTimer <= 0) {
+            tw.windTurbulenceTimer = 3.8;
+            const dir = tw.rng() < 0.5 ? -1 : 1;
+            st.env.windForce = Math.round(dir * (0.95 + tw.rng() * 0.65) * 100) / 100;
+            st.stageTier.windScale = 0.95;
+          }
+        }
         if (tw.phase === 'climb') {
           st.spawnTimer -= dtWorld;
           const aliveCnt = st.monsters.filter((m) => m.alive).length;
@@ -1154,7 +1179,13 @@ function createHuntController(deps) {
 
     applyPlayerDamage(st, damage, timePenaltySec) {
       if (!st) return { survived: false, shieldTriggered: false };
-      const dmg = Math.max(0, Math.round(Number(damage) || 0));
+      const resistMult = (st.playerStats && typeof st.playerStats.resistDamageMult === 'number')
+        ? st.playerStats.resistDamageMult
+        : 1.0;
+      const dmg = Math.max(1, Math.round((Number(damage) || 0) * resistMult));
+      const scaledTimePenalty = timePenaltySec > 0
+        ? Math.round(timePenaltySec * resistMult * 10) / 10
+        : 0;
       const effects = (st.playerStats && st.playerStats.legendaryEffects) || {};
 
       // 【青丘九尾佩】：每场首领战自动抵挡1次致命伤害，并触发3秒「凝神缓时」
@@ -1176,14 +1207,14 @@ function createHuntController(deps) {
       st.aim.drawElapsed = 0;
       st.aim.chargeRatio = 0;
       st.playerHp = Math.max(0, st.playerHp - dmg);
-      if (timePenaltySec > 0) {
-        st.timeLeft = Math.max(0, st.timeLeft - timePenaltySec);
+      if (scaledTimePenalty > 0) {
+        st.timeLeft = Math.max(0, st.timeLeft - scaledTimePenalty);
       }
       PlatformAdapter.vibrateShort('heavy');
       AudioManager.play('boss_roar');
       this.triggerShake(0.32);
-      const lossLine = timePenaltySec > 0
-        ? `首领重击 气血-${dmg} 余时-${timePenaltySec.toFixed(1)}秒`
+      const lossLine = scaledTimePenalty > 0
+        ? `首领重击 气血-${dmg} 余时-${scaledTimePenalty.toFixed(1)}秒`
         : `首领重击 气血-${dmg}`;
       this.spawnFloatText(st, st.width * 0.5, st.height * 0.42, lossLine, '#ff6b57', 17, true);
 
@@ -1289,12 +1320,25 @@ function createHuntController(deps) {
         typeof tier.entryPauseMaxSec === 'number' ? tier.entryPauseMaxSec : 0.55
       );
 
+      // 凶兽境精英附带 1 条凶煞词缀；荒神境精英附带 2 条复合词缀且带「躯干玄甲」
+      const isEliteTarget = Boolean(cfg.isElite);
+      const eliteAffixes = isEliteTarget ? CharacterProgression.rollEliteAffixes(save.difficulty) : [];
+      const hasSwiftWind = eliteAffixes.some((a) => a.id === 'swift_wind');
+      const hasStoneSkin = eliteAffixes.some((a) => a.id === 'stone_skin');
+      const hasSoulShock = eliteAffixes.some((a) => a.id === 'soul_shock');
+      const torsoPhysImmune = Boolean(isEliteTarget && save.difficulty === 'hell');
+      const finalSpeed = hasSwiftWind ? Math.round(effSpeed * 1.30 * 10) / 10 : effSpeed;
+
       st.monsters.push({
         uid: `m_${Date.now()}_${Math.random()}`,
         id: cfg.id,
-        name: cfg.name,
+        name: eliteAffixes.length > 0 ? `${cfg.name}·${eliteAffixes.map((a) => a.label).join('')}` : cfg.name,
         archetype: cfg.archetype || 'agile',
-        isElite: Boolean(cfg.isElite),
+        isElite: isEliteTarget,
+        eliteAffixes,
+        hasStoneSkin,
+        hasSoulShock,
+        torsoPhysImmune,
         silhouetteType: cfg.silhouetteType,
         color: cfg.color,
         drops: cfg.drops || [],
@@ -1303,7 +1347,7 @@ function createHuntController(deps) {
         hp: maxHp,
         armor: cfg.armor || 0,
         baseSpeed: cfg.speed,
-        speed: effSpeed,
+        speed: finalSpeed,
         speedScale,
         entryPauseLeft: entryPause,
         entryPauseTotal: entryPause,
@@ -1618,8 +1662,32 @@ function createHuntController(deps) {
           this.spawnFloatText(st, m.x, m.y - 28, `拓得【${m.name}残卷】`, '#7ef5dd', 13, true);
         }
 
+        if (res.isCrit) {
+          st.weakspotHitsCount = (st.weakspotHitsCount || 0) + 1;
+          CampProfessions.recordDailyLotProgress(save, 'lot_weakspot', 1);
+        }
+        if (impactPoint.elementalType) {
+          st.usedElementalCoating = true;
+          if (impactPoint.elementalType === 'fire') {
+            this.spawnBurstParticles(st, res.x, res.y, '#ff6b35', 10);
+          } else if (impactPoint.elementalType === 'frost') {
+            m.speed = Math.max(18, Math.round(m.speed * 0.72 * 10) / 10);
+            this.spawnBurstParticles(st, res.x, res.y, '#70d6ff', 10);
+          } else if (impactPoint.elementalType === 'thunder') {
+            this.spawnBurstParticles(st, res.x, res.y, '#c084fc', 10);
+          }
+        }
         if (m.hp <= 0) {
           m.alive = false;
+          st.killsCount = (st.killsCount || 0) + 1;
+          if (m.torsoPhysImmune && impactPoint.elementalType) {
+            st.defeatedTorsoImmuneElite = true;
+            QuestEngine.recordQuestEvent(save, 'elemental_pierce_kill', {
+              difficulty: save.difficulty,
+              defeatedTorsoImmuneElite: true,
+              usedElementalCoating: true
+            });
+          }
           st.score += m.score + (res.isCrit ? 8 : 0);
           if (st.isTowerMode && st.tower) {
             const qDrop = LootEngine.rollTowerSpiritQuiverDrop(m.isGauntletGuard ? 'gauntlet_guard' : 'minion', st.tower.rng);
@@ -1834,7 +1902,18 @@ function createHuntController(deps) {
       if (st.infiniteBaseArrows || st.arrowsLeft > 0) {
         const shotArrow = Ballistics.spawnArrowShot(st.pools.arrowPool, st.aim, st.width, st.height, st.env.windForce, st.playerStats, st.stageTier);
         shotArrow.isSplitArrow = false;
-        if (st.armorPierceArrows > 0) {
+        // 消耗破甲陨铁箭簇（优先）或常规破甲灵箭
+        if ((st.meteorPierceArrows || 0) > 0) {
+          shotArrow.isMeteorPierce = true;
+          shotArrow.isArmorPierce = true;
+          st.meteorPierceArrows -= 1;
+          if (!st.isTowerMode && save.materials && (Number(save.materials.arrow_meteor_pierce) || 0) > 0) {
+            save.materials.arrow_meteor_pierce -= 1;
+            if (save.materials.arrow_meteor_pierce <= 0) {
+              delete save.materials.arrow_meteor_pierce;
+            }
+          }
+        } else if (st.armorPierceArrows > 0) {
           shotArrow.isArmorPierce = true;
           st.armorPierceArrows -= 1;
           if (!st.isTowerMode && save.materials && (Number(save.materials.arrow_armor_pierce) || 0) > 0) {
@@ -1843,6 +1922,12 @@ function createHuntController(deps) {
               delete save.materials.arrow_armor_pierce;
             }
           }
+        }
+        // 消耗炼金元素涂矢膏附魔充能（可全额击穿荒神境躯干玄甲物免）
+        const usedCoat = CampProfessions.consumeOneElementalCoatingCharge(save);
+        if (usedCoat) {
+          shotArrow.elementalType = usedCoat.element;
+          st.usedElementalCoating = true;
         }
         // 玄灵箭袋「三连贯月」：每次放箭额外分裂 2 道 35% 伤害灵矢
         if (st.tripleVolleyTimer > 0) {
@@ -1944,6 +2029,32 @@ function createHuntController(deps) {
       }
       this._focusToggleLocked = false;
       st.aim.focusHeld = false;
+    },
+
+    useBeltTaixuElixir() {
+      const st = this.combat;
+      const save = getSave();
+      if (!st || st.paused) return { ok: false, message: '当前不在猎场中' };
+      const qty = Math.floor(Number(save.materials && save.materials.item_taixu_elixir) || 0);
+      if (qty < 1) {
+        showToast('行囊中暂无【太虚紫金丹】，可赴白芷丹炉炼制');
+        return { ok: false, message: '行囊中暂无太虚紫金丹' };
+      }
+      save.materials.item_taixu_elixir = qty - 1;
+      if (save.materials.item_taixu_elixir <= 0) {
+        delete save.materials.item_taixu_elixir;
+      }
+      const maxHp = st.playerMaxHp || 100;
+      const maxQi = (st.playerStats && st.playerStats.qiCap) || 100;
+      const healHp = Math.round(maxHp * 0.60);
+      const healQi = Math.round(maxQi * 0.60);
+      st.playerHp = Math.min(maxHp, (st.playerHp || 0) + healHp);
+      st.qi = Math.min(maxQi, (st.qi || 0) + healQi);
+      SaveContract.persistSave(save);
+      AudioManager.play('sky_beam');
+      this.spawnFloatText(st, st.width * 0.5, st.height * 0.44, `太虚紫金丹！气血+${healHp} 内力+${healQi}`, '#ffd166', 16, true);
+      showToast(`服食太虚紫金丹，瞬回气血${healHp}与内力${healQi}！`);
+      return { ok: true, healHp, healQi, playerHp: st.playerHp, qi: st.qi };
     },
 
     requestBossSupplyAd(entrySource) {
@@ -2210,6 +2321,23 @@ function createHuntController(deps) {
           save.statsRecord.highestScore = st.score;
         }
 
+        // v2.0 结算修行历练、升级潜能点、推进五幕主线任务并同步开放数据域
+        const rawExpGain = Math.max(
+          25,
+          Math.round((st.score || 0) * 0.65 + (st.killsCount || 0) * 18 + (st.bossDefeated ? 160 : 0))
+        );
+        const expRes = CharacterProgression.grantExp(save, rawExpGain);
+        const questUpdate = QuestEngine.recordQuestEvent(save, 'hunt_complete', {
+          actId: st.actCfg ? st.actCfg.id : '',
+          difficulty: save.difficulty,
+          kills: Math.max(1, st.killsCount || 0),
+          bossDefeated: Boolean(st.bossDefeated),
+          defeatedBossIds: st.defeatedBossIdList || [],
+          usedElementalCoating: Boolean(st.usedElementalCoating),
+          defeatedTorsoImmuneElite: Boolean(st.defeatedTorsoImmuneElite)
+        });
+        OnlineSeedSync.postOpenDataScore(save, st.score);
+
         let followup = null;
         if (st.bossDefeated && save.difficulty !== 'normal') {
           const encCfg = allData.dialogues.encounters;
@@ -2244,6 +2372,10 @@ function createHuntController(deps) {
           doubleApplied,
           materialLines,
           gearLines,
+          expGained: expRes ? expRes.gained : 0,
+          levelsGained: expRes ? expRes.levelsGained : 0,
+          currentLevel: expRes ? expRes.level : 1,
+          questNewlyReady: (questUpdate && questUpdate.newlyReady) || [],
           bountyClaimed: false
         };
         onConcluded({ settlement, followup });

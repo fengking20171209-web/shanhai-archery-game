@@ -1090,6 +1090,134 @@ module.exports = {
         "sellPrice": 3,
         "rarity": "common",
         "desc": "熔炼闲置凡品与灵品器械所得精铁，可供铁匠铺锻造打磨。"
+      },
+      "fish_yellow_carp": {
+        "id": "fish_yellow_carp",
+        "name": "金鳞黄河鲤",
+        "category": "fish",
+        "sellPrice": 18,
+        "rarity": "rare",
+        "desc": "古渡垂钓所得金鳞灵鱼，入锅烹制醒神御膳。"
+      },
+      "fish_frost_turtle": {
+        "id": "fish_frost_turtle",
+        "name": "寒潭玄龟",
+        "category": "fish",
+        "sellPrice": 28,
+        "rarity": "rare",
+        "desc": "古渡垂钓珍稀玄龟，可煨制极品抗煞灵汤。"
+      },
+      "fish_red_bream": {
+        "id": "fish_red_bream",
+        "name": "赤尾鲂",
+        "category": "fish",
+        "sellPrice": 12,
+        "rarity": "magic",
+        "desc": "古渡清甜河鲂，搭配猎肉烹制行军御膳。"
+      },
+      "ore_cold_iron": {
+        "id": "ore_cold_iron",
+        "name": "寒铁矿",
+        "category": "ore",
+        "sellPrice": 8,
+        "rarity": "magic",
+        "desc": "青松灵脉所出寒铁，供老胡锻造二十重阶梯重弓。"
+      },
+      "ore_crimson_copper": {
+        "id": "ore_crimson_copper",
+        "name": "赤铜髓",
+        "category": "ore",
+        "sellPrice": 16,
+        "rarity": "rare",
+        "desc": "灵脉深处赤金矿髓，供老胡锻造四十重神弓与陨铁箭簇。"
+      },
+      "ore_buzhou_meteor": {
+        "id": "ore_buzhou_meteor",
+        "name": "不周陨铁",
+        "category": "ore",
+        "sellPrice": 35,
+        "rarity": "unique",
+        "desc": "天柱坠落幽紫陨铁，可锻六十重镇岳弓或重铸珍品古宝词条。"
+      },
+      "arrow_meteor_pierce": {
+        "id": "arrow_meteor_pierce",
+        "name": "破甲陨铁箭簇",
+        "category": "consumable",
+        "sellPrice": 9,
+        "rarity": "rare",
+        "desc": "陨铁淬炼箭簇，专克凶兽与荒神境石肤精怪。"
+      },
+      "coat_crimson_flame": {
+        "id": "coat_crimson_flame",
+        "name": "赤焰涂矢膏",
+        "category": "coating",
+        "sellPrice": 16,
+        "rarity": "rare",
+        "desc": "本草丹炉所炼赤焰涂膏，附魔羽箭全额击穿荒神境躯干玄甲物免。"
+      },
+      "coat_frost_venom": {
+        "id": "coat_frost_venom",
+        "name": "寒霜淬毒露",
+        "category": "coating",
+        "sellPrice": 18,
+        "rarity": "rare",
+        "desc": "本草丹炉寒霜灵露，减速破甲并击穿荒神境躯干玄甲物免。"
+      },
+      "coat_thunder_ward": {
+        "id": "coat_thunder_ward",
+        "name": "惊雷破煞散",
+        "category": "coating",
+        "sellPrice": 24,
+        "rarity": "unique",
+        "desc": "本草丹炉雷火秘散，连锁落雷击穿荒神境躯干玄甲物免。"
+      },
+      "item_taixu_elixir": {
+        "id": "item_taixu_elixir",
+        "name": "太虚紫金丹",
+        "category": "elixir",
+        "sellPrice": 22,
+        "rarity": "rare",
+        "desc": "猎场腰带栏瞬服灵丹，立刻回复六成气血与内力。"
+      },
+      "item_xisui_pill": {
+        "id": "item_xisui_pill",
+        "name": "洗髓易筋丹",
+        "category": "respec",
+        "sellPrice": 35,
+        "rarity": "unique",
+        "desc": "潜能修行面板服食，无损归还全部已分配四维潜能点数。"
+      },
+      "dish_roasted_venison": {
+        "id": "dish_roasted_venison",
+        "name": "芦雪庵炙鹿肉",
+        "category": "dish",
+        "sellPrice": 20,
+        "rarity": "rare",
+        "desc": "出猎前食用，连护三局全抗性加二十五、临时气血加二十。"
+      },
+      "dish_braised_bear_paw": {
+        "id": "dish_braised_bear_paw",
+        "name": "御制红焖熊掌",
+        "category": "dish",
+        "sellPrice": 32,
+        "rarity": "rare",
+        "desc": "出猎前食用，连护三局全抗性加四十、临时气血加三十五。"
+      },
+      "dish_golden_carp_soup": {
+        "id": "dish_golden_carp_soup",
+        "name": "金鳞醒神羹",
+        "category": "dish",
+        "sellPrice": 26,
+        "rarity": "rare",
+        "desc": "出猎前食用，连护三局全抗性加三十二并加快丹田回气。"
+      },
+      "dish_frost_turtle_broth": {
+        "id": "dish_frost_turtle_broth",
+        "name": "寒潭玄龟汤",
+        "category": "dish",
+        "sellPrice": 38,
+        "rarity": "unique",
+        "desc": "出猎前食用，连护三局全抗性加四十五、临时气血加四十。"
       }
     },
     "rarityTiers": {
@@ -1214,6 +1342,9 @@ module.exports = {
         "subType": "heavy_crossbow",
         "rarity": "rare",
         "price": 280,
+        "requirements": {
+          "bili": 45
+        },
         "stats": {
           "atk": 36,
           "armorPen": 10,
@@ -1389,6 +1520,15 @@ module.exports = {
         "isFloat": true,
         "prefix": "定风之",
         "suffix": "·留踪"
+      },
+      {
+        "key": "allResist",
+        "label": "煞气寒毒全抗",
+        "min": 5,
+        "max": 18,
+        "isFloat": false,
+        "prefix": "辟煞之",
+        "suffix": "·固元"
       }
     ],
     "rareAffixPool": [
@@ -1465,6 +1605,9 @@ module.exports = {
         "subType": "two_hand_bow",
         "slotLabel": "武器",
         "rarity": "legendary",
+        "requirements": {
+          "bili": 85
+        },
         "legendaryEffectId": "houyi_sun_burn_pierce",
         "legendaryEffectName": "落日灼穿",
         "legendaryEffectDesc": "满蓄力射击附带灼烧穿透，对首领要害伤害+45%",
@@ -1485,6 +1628,9 @@ module.exports = {
         "subType": "heavy_crossbow",
         "slotLabel": "武器",
         "rarity": "legendary",
+        "requirements": {
+          "shenshi": 80
+        },
         "legendaryEffectId": "kunlun_frost_slow",
         "legendaryEffectName": "寒霜凝滞",
         "legendaryEffectDesc": "命中首领令其移速与攻击前摇减速35%（持续2秒）",
@@ -1493,6 +1639,7 @@ module.exports = {
           "atk": 58,
           "armorPen": 20,
           "drawSpeedBonus": 0.15,
+          "allResist": 12,
           "mf": 22
         },
         "lore": "昆仑玄冰淬炼而成的机括重弩，矢落生霜，令凶兽步履维艰。"
@@ -1504,6 +1651,9 @@ module.exports = {
         "subType": "quiver",
         "slotLabel": "箭袋",
         "rarity": "legendary",
+        "requirements": {
+          "shenfa": 90
+        },
         "legendaryEffectId": "baibu_weakspot_recycle",
         "legendaryEffectName": "穿杨续箭",
         "legendaryEffectDesc": "命中要害有40%概率不消耗箭矢，并额外回收1支破甲灵箭",
@@ -1524,6 +1674,9 @@ module.exports = {
         "subType": "talisman",
         "slotLabel": "护身符",
         "rarity": "legendary",
+        "requirements": {
+          "shenshi": 75
+        },
         "legendaryEffectId": "qingqiu_death_defy",
         "legendaryEffectName": "九尾护主",
         "legendaryEffectDesc": "每场首领战自动抵挡1次致命伤害，并触发3秒凝神缓时",
@@ -1531,6 +1684,7 @@ module.exports = {
         "stats": {
           "atk": 18,
           "bossTimeSave": 1.5,
+          "allResist": 15,
           "mf": 32
         },
         "lore": "青丘仙狐凝灵所化九尾古玉佩，危急刹那替主挡劫、凝滞光阴。"
@@ -1542,6 +1696,10 @@ module.exports = {
         "subType": "two_hand_bow",
         "slotLabel": "武器",
         "rarity": "legendary",
+        "requirements": {
+          "bili": 85,
+          "gengu": 40
+        },
         "legendaryEffectId": "xingtian_earthbreaker_split_shield",
         "legendaryEffectName": "断岳破妄",
         "legendaryEffectDesc": "散射灵矢伤害+40%，命中魔神幻身与护盾造成双倍破甲伤害",
@@ -1705,6 +1863,9 @@ module.exports = {
           "slot": "mainHand",
           "subType": "two_hand_bow",
           "rarity": "rare",
+          "requirements": {
+            "bili": 45
+          },
           "stats": {
             "atk": 38,
             "armorPen": 12,
@@ -1764,9 +1925,13 @@ module.exports = {
           "slot": "armor",
           "subType": "armor",
           "rarity": "rare",
+          "requirements": {
+            "gengu": 50
+          },
           "stats": {
             "atk": 14,
             "armorPen": 7,
+            "allResist": 14,
             "bossTimeSave": 1.6,
             "mf": 18
           }
@@ -3249,5 +3414,1254 @@ module.exports = {
         }
       }
     ]
+  },
+  "quests": {
+    "schemaVersion": "2.0.0",
+    "zeroUgcCompliant": true,
+    "motifTitle": "苍梧子之谜 · 五幕宿命长卷",
+    "acts": [
+      {
+        "actId": "act1",
+        "order": 1,
+        "title": "第一幕：迷雾寻踪",
+        "realm": "normal",
+        "realmLabel": "凡尘境",
+        "levelRange": [
+          1,
+          7
+        ],
+        "region": "迷雾深林",
+        "summary": "黑煞重锁青松林，断弦残铁再现师尊昔年暗记。"
+      },
+      {
+        "actId": "act2",
+        "order": 2,
+        "title": "第二幕：雪巅寒盟",
+        "realm": "normal",
+        "realmLabel": "凡尘境",
+        "levelRange": [
+          8,
+          14
+        ],
+        "region": "绝顶雪山",
+        "summary": "寒江冰封灵珠隐，风口金雕衔来天枢残印。"
+      },
+      {
+        "actId": "act3",
+        "order": 3,
+        "title": "第三幕：幽谷绝笔",
+        "realm": "normal",
+        "realmLabel": "凡尘境",
+        "levelRange": [
+          15,
+          20
+        ],
+        "region": "神农幽谷",
+        "summary": "丹炉试火辟妖氛，断崖箭刻道破十年孤忠。"
+      },
+      {
+        "actId": "act4",
+        "order": 4,
+        "title": "第四幕：凶渊弑神",
+        "realm": "nightmare",
+        "realmLabel": "凶兽境",
+        "levelRange": [
+          21,
+          40
+        ],
+        "region": "凶渊祭坛",
+        "summary": "黑煞压境抗性骤寒，奉师命射碎饕餮心牢。"
+      },
+      {
+        "actId": "act5",
+        "order": 5,
+        "title": "第五幕：不周封圣",
+        "realm": "hell",
+        "realmLabel": "荒神境",
+        "levelRange": [
+          41,
+          60
+        ],
+        "region": "不周通天塔",
+        "summary": "玄火破妄登十层绝顶，斩双生幻影重定山海。"
+      }
+    ],
+    "quests": [
+      {
+        "id": "act1_q1",
+        "actId": "act1",
+        "order": 1,
+        "title": "断弦残铁",
+        "requiredLevel": 1,
+        "npcId": "tieshou_laohu",
+        "npcName": "铁手老胡",
+        "objectiveText": "入迷雾深林狩猎一局，寻回老胡重锤与黑煞断箭",
+        "targetType": "hunt_act",
+        "targetKey": "forest_mist",
+        "targetCount": 1,
+        "rewardSummary": "解锁灵脉挖矿与百炼锻造，赠精铁羽箭三十",
+        "rewards": {
+          "unlocks": [
+            "mining",
+            "forging"
+          ],
+          "arrows": 30
+        },
+        "dialogue": {
+          "lines": [
+            "十年未见苍梧子，昨夜林口却拾得这半截黑煞断箭。",
+            "箭尾三道回纹乃你师门独记，连我百炼重锤都震落林中。",
+            "去迷雾深林走一遭，把重锤与余铁寻回来，炉火该重燃了。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "若真是师尊箭迹，我自去探明。",
+              "reply": "冷沉克制，倒有几分苍梧子当年的风骨。拿好羽箭去吧。"
+            },
+            {
+              "id": "care",
+              "text": "老胡可曾伤着筋骨？重锤我来寻。",
+              "reply": "一把老骨头还撑得住，只怕山里黑煞比十年前更重了。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act1_q2",
+        "actId": "act1",
+        "order": 2,
+        "title": "瘴泉清源",
+        "requiredLevel": 4,
+        "npcId": "bai_zhi",
+        "npcName": "医女白芷",
+        "objectiveText": "肃清迷雾深林狂化凶兽并取清灵蛇胆净泉",
+        "targetType": "hunt_kills",
+        "targetKey": "forest_mist",
+        "targetCount": 3,
+        "rewardSummary": "解锁山林药圃，赠首枚洗髓易筋丹",
+        "rewards": {
+          "unlocks": [
+            "herbarium_garden"
+          ],
+          "materials": {
+            "item_xisui_pill": 1
+          }
+        },
+        "dialogue": {
+          "lines": [
+            "昨夜一阵黑煞掠过药泉，林间凶猪与鸣蛇尽数发狂。",
+            "泉水已染妖氛，须取清灵蛇胆入泉方能镇住寒毒蔓延。",
+            "此番清源归来，我便赠你一枚洗髓易筋丹，重塑筋骨根基。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "狂兽阻道，一箭肃清便是。",
+              "reply": "锋芒虽利，切记护住气海，切莫让泉边妖氛近身。"
+            },
+            {
+              "id": "care",
+              "text": "药圃无恙否？我即刻取胆净泉。",
+              "reply": "有劳挂怀，药圃晨露尚存，静候你平安归村。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act1_q3",
+        "actId": "act1",
+        "order": 3,
+        "title": "玄熊镇印",
+        "requiredLevel": 7,
+        "npcId": "su_yueniang",
+        "npcName": "苏月娘",
+        "objectiveText": "击败迷雾深林镇关首领【玄铁黑熊王】",
+        "targetType": "defeat_boss",
+        "targetKey": "iron_bear_king",
+        "targetCount": 1,
+        "rewardSummary": "永久增加五点自由潜能，首通必得珍品器械",
+        "rewards": {
+          "permanentAttrPoints": 5,
+          "guaranteedRare": true
+        },
+        "dialogue": {
+          "lines": [
+            "进山樵夫惊魂归来，说玄铁黑熊王脊背插着一柄镇魂铁矢。",
+            "那箭羽暗纹我认得，十年前苍梧子临行前曾在我客栈擦拭半宿。",
+            "去射落那头狂化熊王，取出残筒中的师门遗卷，莫让它祸乱林口。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "不论箭出谁手，狂兽必当镇封。",
+              "reply": "说得决断。残卷若在熊脊箭筒里，定能助你臂力精进。"
+            },
+            {
+              "id": "care",
+              "text": "月娘莫忧，我定将遗卷安然带回。",
+              "reply": "我温着姜汤等你。若逢熊王扑击，切记瞄准胸口月牙破招。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act2_q1",
+        "actId": "act2",
+        "order": 4,
+        "title": "冰河古篓",
+        "requiredLevel": 8,
+        "npcId": "river_fisher",
+        "npcName": "江畔渔翁",
+        "objectiveText": "入绝顶雪山驱散寒潭精怪，寻回玄竹鱼篓",
+        "targetType": "hunt_act",
+        "targetKey": "snow_peak",
+        "targetCount": 1,
+        "rewardSummary": "解锁古渡垂钓与护身符专袋，赠避水寒玉珠",
+        "rewards": {
+          "unlocks": [
+            "fishing",
+            "charm_bag"
+          ],
+          "charm": {
+            "charmId": "quest_water_jade_pearl",
+            "charmType": "small_charm",
+            "name": "避水寒玉珠",
+            "rarity": "rare",
+            "allResist": 8,
+            "mf": 4,
+            "atk": 2
+          }
+        },
+        "dialogue": {
+          "lines": [
+            "前日雾中走过个黑衣断弓客，所过之处寒潭一夜封冰。",
+            "老朽那只玄竹鱼篓与半生温养的寒玉珠皆被冰崖精怪叼走。",
+            "你既要登雪巅追迹，顺手替老朽夺回鱼篓，此珠便归你佩身。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "顺路清剿雪岭精怪，鱼篓必还。",
+              "reply": "爽快！此珠可御八分寒毒，雪巅风冽正合你用。"
+            },
+            {
+              "id": "care",
+              "text": "老丈寒江莫再涉险，我去雪崖寻回。",
+              "reply": "哈哈，老朽守着古渡钓风便好，雪岭上的事全仰仗小友了。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act2_q2",
+        "actId": "act2",
+        "order": 5,
+        "title": "庖丁解煞",
+        "requiredLevel": 11,
+        "npcId": "zheng_paoding",
+        "npcName": "郑庖丁",
+        "objectiveText": "于绝顶雪山狩猎三只精怪并携鲜肉交予郑庖丁",
+        "targetType": "hunt_kills",
+        "targetKey": "snow_peak",
+        "targetCount": 3,
+        "rewardSummary": "解锁御膳烹饪，赠《芦雪庵炙鹿肉》食谱",
+        "rewards": {
+          "unlocks": [
+            "cooking"
+          ],
+          "unlockRecipe": "dish_roasted_venison"
+        },
+        "dialogue": {
+          "lines": [
+            "雪山妖氛渐浓，普通兽肉里都渗了丝丝黑煞寒气。",
+            "寻常炙烤去不掉煞毒，须以庖丁认穴刀法剔筋，再借灵鱼同煨。",
+            "替我带回雪岭鲜肉重开冰窖，我教你一道御寒壮气的炙鹿肉。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "鲜肉即刻取来，莫误行军膳补。",
+              "reply": "好刀配好箭，有你带回灵肉，我定替你煨出克煞御膳。"
+            },
+            {
+              "id": "care",
+              "text": "有劳郑师傅费心除煞，我去取料。",
+              "reply": "山里寒重，进雪峰前务必添足羽箭，切莫空腹硬撑。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act2_q3",
+        "actId": "act2",
+        "order": 6,
+        "title": "金雕霜心",
+        "requiredLevel": 14,
+        "npcId": "xiao_hanyi",
+        "npcName": "萧寒衣",
+        "objectiveText": "击败绝顶雪山镇关首领【苍穹金雕王】",
+        "targetType": "defeat_boss",
+        "targetKey": "sky_eagle_king",
+        "targetCount": 1,
+        "rewardSummary": "主角永久增加二十点最大气血上限",
+        "rewards": {
+          "permanentHp": 20
+        },
+        "dialogue": {
+          "lines": [
+            "风口那头苍穹金雕王吞了半枚天枢残印，双翼一振便搅乱朔风。",
+            "我亲眼见黑雾中的旧羿留了它一命，似是故意留作磨砺试锋。",
+            "射落金雕取不冻炽心交予郑庖丁煨汤，你的气血根基将脱胎换骨。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "既是试锋之石，我便一箭穿心。",
+              "reply": "好气魄。待它变线俯冲露腹刹那放箭，绝不留情。"
+            },
+            {
+              "id": "care",
+              "text": "多谢萧兄相告破绽，我这便登顶。",
+              "reply": "雪岭横风变幻无常，先观风向再满弦，萧某在崖下观战。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act3_q1",
+        "actId": "act3",
+        "order": 7,
+        "title": "茶药同源",
+        "requiredLevel": 15,
+        "npcId": "shen_qingming",
+        "coNpcId": "bai_zhi",
+        "npcName": "沈清茗",
+        "objectiveText": "入神农幽谷夺回《山海本草》孤卷",
+        "targetType": "hunt_act",
+        "targetKey": "shennong_gorge",
+        "targetCount": 1,
+        "rewardSummary": "解锁本草炼金与元素涂矢配方，赠赤焰涂矢膏二份",
+        "rewards": {
+          "unlocks": [
+            "alchemy"
+          ],
+          "materials": {
+            "coat_crimson_flame": 2
+          }
+        },
+        "dialogue": {
+          "lines": [
+            "幽谷灯笼木客盗走了白芷珍藏的《山海本草》丹火孤卷。",
+            "茶火与丹火本就同源，若无此卷调和寒热药性，便炼不出破煞涂膏。",
+            "烦请入幽谷夺回孤卷，我引茶馆文武灵火助白芷为你开炉炼丹。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "区区木客盗卷，片刻便取回。",
+              "reply": "幽谷木客身披坚木甲，先饮一盏破绽茶再入谷更稳妥。"
+            },
+            {
+              "id": "care",
+              "text": "清茗与白芷莫急，孤卷必完壁归赵。",
+              "reply": "茶炉已温，白芷的八卦丹炉也备妥了，静候阁下凯旋。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act3_q2",
+        "actId": "act3",
+        "order": 8,
+        "title": "百草辟邪",
+        "requiredLevel": 18,
+        "npcId": "lu_qingzhou",
+        "coNpcId": "bai_zhi",
+        "npcName": "陆轻舟",
+        "objectiveText": "于神农幽谷狩猎四只精怪采集黑曜精魄与奇草",
+        "targetType": "hunt_kills",
+        "targetKey": "shennong_gorge",
+        "targetCount": 4,
+        "rewardSummary": "主角永久提升百分之十煞气与寒毒全抗性",
+        "rewards": {
+          "permanentResist": 10
+        },
+        "dialogue": {
+          "lines": [
+            "商队探马回报，神农幽谷深处煞压如铅，寻常猎手入之筋脉欲裂。",
+            "白芷说若集齐幽谷黑曜精魄与辟邪奇草，可缝制贴身百草香囊。",
+            "陆某虽不善挽弓，却知深渊凶险，切记先成此囊再探断崖。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "抗煞之物不可或缺，我自去采集。",
+              "reply": "识时务者为俊杰，这笔稳赚不赔的买卖陆某定替你筹划周全。"
+            },
+            {
+              "id": "care",
+              "text": "多谢陆掌柜奔走打探，我这就进谷。",
+              "reply": "自家弟兄不说两家话，香囊缝成后足可抵御十成寒煞侵骨。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act3_q3",
+        "actId": "act3",
+        "order": 9,
+        "title": "石壁绝笔",
+        "requiredLevel": 20,
+        "npcId": "su_yueniang",
+        "npcName": "苏月娘",
+        "objectiveText": "修行二十重击败神农幽谷【赤焰巨野人】，照亮断崖绝笔",
+        "targetType": "defeat_boss",
+        "targetKey": "flame_yeti_king",
+        "targetCount": 1,
+        "rewardSummary": "突破二十重境界锁，正式解锁第二周目【凶兽境】",
+        "rewards": {
+          "unlockRealm": "nightmare",
+          "advanceStoryStage": "stage2_truth"
+        },
+        "dialogue": {
+          "lines": [
+            "赤焰巨野人守在幽谷断崖前，崖壁上隐约有箭簇刻就的苍劲绝笔。",
+            "“吾心已为饕餮牢笼，勿念师恩，来深渊射碎吾心。”",
+            "十年误解今日方明——师尊从未堕魔，他是在等你能亲手了结此劫。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "师命既下，纵是凶渊我也必往。",
+              "reply": "眼角无泪而弓弦愈稳……他若地下有知，定然宽慰。"
+            },
+            {
+              "id": "care",
+              "text": "师尊独扛十年苦痛，我定亲手送他解脱。",
+              "reply": "去吧，突破二十重踏入凶兽境，村中九杰皆为你铸箭备膳。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act4_q1",
+        "actId": "act4",
+        "order": 10,
+        "title": "逆煞试锋",
+        "requiredLevel": 24,
+        "npcId": "xiao_hanyi",
+        "npcName": "萧寒衣",
+        "objectiveText": "于【凶兽境】负抗重压下完成一局前哨狩猎",
+        "targetType": "hunt_realm",
+        "targetKey": "nightmare",
+        "targetCount": 1,
+        "rewardSummary": "行囊与护身符专袋永久扩容，赠太虚紫金丹三枚",
+        "rewards": {
+          "bagCapBonus": 10,
+          "charmStashCapBonus": 10,
+          "materials": {
+            "item_taixu_elixir": 3
+          }
+        },
+        "dialogue": {
+          "lines": [
+            "踏入凶兽境，天地黑煞骤压二成五，精怪皆生疾风石肤震魂凶性。",
+            "不食御膳抗煞、不淬陨铁破甲，三息之间便会气血溃散。",
+            "先去前哨试锋一局，活着回来，我替你重整行囊与紫金救命丹。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "区区二成五煞压，正合磨砺箭意。",
+              "reply": "狂而不盲方能活命，切记御膳护盾不可断档。"
+            },
+            {
+              "id": "care",
+              "text": "谢萧兄提点凶境凶险，我定步步为营。",
+              "reply": "太虚紫金丹留作绝境保命之用，前哨试锋务必谨慎。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act4_q2",
+        "actId": "act4",
+        "order": 11,
+        "title": "碎印熔炉",
+        "requiredLevel": 32,
+        "npcId": "tieshou_laohu",
+        "coNpcId": "qingqiu_fox",
+        "npcName": "铁手老胡",
+        "objectiveText": "于凶兽境狩猎五只精怪夺取锁魂石并于熔炉击碎",
+        "targetType": "hunt_realm_kills",
+        "targetKey": "nightmare",
+        "targetCount": 5,
+        "rewardSummary": "赠不周陨铁三块、双词条灵珠，永久加五点潜能",
+        "rewards": {
+          "materials": {
+            "ore_buzhou_meteor": 3
+          },
+          "permanentAttrPoints": 5,
+          "charm": {
+            "charmId": "quest_soul_forge_pearl",
+            "charmType": "large_charm",
+            "name": "碎印玄火灵珠",
+            "rarity": "rare",
+            "allResist": 12,
+            "mf": 8,
+            "armorPen": 5
+          }
+        },
+        "dialogue": {
+          "lines": [
+            "青丘灵狐探得饕餮以邪化锁魂石汲取凶渊煞气，强续残躯。",
+            "把那块锁魂石从凶境夺来，搁在我百炼炉砧上三锤砸碎！",
+            "碎石所得不周陨铁皆归你重铸神兵，残灵淬体更可增五点潜能。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "夺石碎印，断它凶渊气脉。",
+              "reply": "铁砧已烧赤红，只要石头到手，老胡替你震碎这邪印！"
+            },
+            {
+              "id": "care",
+              "text": "烦请老胡与灵狐护持熔炉，我这就夺石。",
+              "reply": "灵狐布下清光护阵，放心去吧，青松炉火绝不会熄。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act4_q3",
+        "actId": "act4",
+        "order": 12,
+        "title": "吞天伏诛",
+        "requiredLevel": 40,
+        "npcId": "su_yueniang",
+        "npcName": "苏月娘",
+        "objectiveText": "修行四十重于凶兽境神农祭坛击败三阶段【吞天饕餮】",
+        "targetType": "defeat_boss",
+        "targetKey": "taotie_world_boss",
+        "targetCount": 1,
+        "rewardSummary": "首通必得暗金古宝，突破四十重解锁【荒神境】",
+        "rewards": {
+          "guaranteedLegendary": true,
+          "unlockRealm": "hell",
+          "advanceStoryStage": "stage3_endgame"
+        },
+        "dialogue": {
+          "lines": [
+            "神农祭坛黑云压顶，吞天饕餮三阶真身已破师尊最后一线神智。",
+            "箭穿核印那刻，苍梧子最后一缕清魂含笑化烟，遥指不周天柱。",
+            "凶神虽伏，窃取天柱残印的幕后黑影已在荒神境暗处现形。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "师尊安息，幕后窃印者绝不轻饶。",
+              "reply": "四十重境界已破，前面便是五成煞压的荒神绝境，珍重。"
+            },
+            {
+              "id": "care",
+              "text": "谨遵师尊遗志，待荡平天柱再祭清酒。",
+              "reply": "全村九杰都在青松等你归来，携这件传世古宝踏入荒神境吧。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act5_q1",
+        "actId": "act5",
+        "order": 13,
+        "title": "玄火破妄",
+        "requiredLevel": 45,
+        "npcId": "bai_zhi",
+        "npcName": "医女白芷",
+        "objectiveText": "在【荒神境】使用元素涂矢膏击穿躯干玄甲物免精英",
+        "targetType": "elemental_pierce_hell",
+        "targetKey": "hell",
+        "targetCount": 1,
+        "rewardSummary": "所有元素涂矢单次附魔可用箭数永久提升二成五",
+        "rewards": {
+          "coatingChargeBonusPct": 0.25
+        },
+        "dialogue": {
+          "lines": [
+            "荒神境精英皆披躯干玄甲，寻常物理箭失非要害减伤足有八成。",
+            "唯以本草丹炉所炼赤焰、寒霜、惊雷涂矢膏附魔，方可全额破妄。",
+            "亲手试箭破开一尊玄甲精英，我将替你改良药引令涂矢续航大增。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "玄甲虽厚，玄火一矢即可焚穿。",
+              "reply": "神识愈强则涂矢玄火愈炽，莫忘出猎前先涂膏上弦。"
+            },
+            {
+              "id": "care",
+              "text": "劳烦白芷连夜试药，我这就去破阵。",
+              "reply": "荒神境寒煞压境五成，务必配齐御膳与灵珠再行出发。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act5_q2",
+        "actId": "act5",
+        "order": 14,
+        "title": "九尾窥天",
+        "requiredLevel": 52,
+        "npcId": "qingqiu_fox",
+        "npcName": "青丘灵狐",
+        "objectiveText": "在【荒神境】猎场或通天塔试炼查明万妖蚀天幻影踪迹",
+        "targetType": "hunt_realm",
+        "targetKey": "hell",
+        "targetCount": 1,
+        "rewardSummary": "开启通天塔不周劫数契约，永久寻宝吉运加十五",
+        "rewards": {
+          "unlocks": [
+            "tower_jiedu"
+          ],
+          "permanentMf": 15
+        },
+        "dialogue": {
+          "lines": [
+            "九尾灵目终于看破迷障——窃取不周残印者乃万妖蚀天幻影。",
+            "它盘踞通天塔第十层，借十重不周劫数吸纳三境残煞重塑魔胎。",
+            "点亮塔前试炼碑便可自选劫度契约，青丘愿赐十五分吉运相随。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "幕后黑手既现，便登塔将其抹除。",
+              "reply": "十劫越险而古宝愈明，愿你满载暗金神光踏破王座。"
+            },
+            {
+              "id": "care",
+              "text": "多谢灵狐仙子窥破天机，共护山海。",
+              "reply": "十载孤忠不该白费，青丘瑞气将伴你直到天柱重明之日。"
+            }
+          ]
+        }
+      },
+      {
+        "id": "act5_q3",
+        "actId": "act5",
+        "order": 15,
+        "title": "天柱封圣",
+        "requiredLevel": 60,
+        "npcId": "xiao_hanyi",
+        "npcName": "萧寒衣",
+        "objectiveText": "满修行六十重登顶通天塔第十层，斩灭五凶与双生幻影",
+        "targetType": "tower_floor10_clear",
+        "targetKey": "floor10",
+        "targetCount": 1,
+        "rewardSummary": "永久加五点潜能，解锁暗金称号【山海封圣·守山神羿】",
+        "rewards": {
+          "permanentAttrPoints": 5,
+          "unlockTitle": "山海封圣·守山神羿"
+        },
+        "dialogue": {
+          "lines": [
+            "修行六十重已至大成，通天塔第十层五凶与双生幻影正候君临。",
+            "射碎幽紫幻身震慑真身，一箭定鼎不周天柱，此役关乎山海百年清宁。",
+            "去吧，自今日起，天下神羿之名当归于你。"
+          ],
+          "choices": [
+            {
+              "id": "cold",
+              "text": "一矢定天柱，万妖尽化烟。",
+              "reply": "痛快！萧某执剑在此恭迎山海封圣之日。"
+            },
+            {
+              "id": "care",
+              "text": "不负师尊与青松诸位十年相守。",
+              "reply": "归来之时，青松客栈满坛桂花酿，我与九杰同贺封圣。"
+            }
+          ]
+        }
+      }
+    ],
+    "npcTestimonies": {
+      "su_yueniang": {
+        "stage1_arrival": [
+          "十年前苍梧子临入不周山那夜，在我灶前只讨了半碗姜汤。",
+          "他走时留下一句莫寻我，客栈檐灯却替他多亮了整整十个寒冬。"
+        ],
+        "stage2_truth": [
+          "原来他不是忘情负义，是怕心脉凶魂失控伤了满村故人。",
+          "你去神农祭坛前，一定把这碗温酒带在身上，替我敬他一盏。"
+        ],
+        "stage3_endgame": [
+          "饕餮既已伏诛，他总算不必再受十年锁心之苦了。",
+          "待你荡平不周天柱归来，这青松客栈岁岁为你留着暖灯。"
+        ]
+      },
+      "tieshou_laohu": {
+        "stage1_arrival": [
+          "老夫打铁四十载，闭着眼也摸得出苍梧子那张断弓的钢火气。",
+          "黑煞断箭上并无入魔戾气，倒像是他在强行收力留着活口。"
+        ],
+        "stage2_truth": [
+          "怪不得他当年临走把百炼图谱全留给了我，原是早知此生难归。",
+          "把不周陨铁拿来，老胡倾尽余生也要替你打出一张弑神好弓！"
+        ],
+        "stage3_endgame": [
+          "那一箭射碎锁魂石的声响，老胡这辈子都忘不了。",
+          "天柱十劫再硬，也硬不过咱们青松百炼炉淬出的锋芒！"
+        ]
+      },
+      "bai_zhi": {
+        "stage1_arrival": [
+          "我检视过熊王脊背的残箭，箭簇竟沾着抑制狂煞的安神草汁。",
+          "若苍梧子真已入魔，又怎会在临战前仍替山林压制瘴毒？"
+        ],
+        "stage2_truth": [
+          "以己身经脉为牢封镇饕餮凶魂，十年如一日承受寒毒噬心……",
+          "丹炉已起，我必倾尽《山海本草》绝学，助你炼出破妄玄火。"
+        ],
+        "stage3_endgame": [
+          "山林瘴气已散大半，药圃今晨开出了十年未见的九叶灵芝。",
+          "你登塔前切记带足太虚紫金丹与涂矢膏，切莫逞强硬抗。"
+        ]
+      },
+      "shen_qingming": {
+        "stage1_arrival": [
+          "十年前苍梧子来喝最后那盏云雾毛峰时，执盏之手竟微不可察地颤着。",
+          "茶汤映人影，他眸中分明全是决绝，哪里有半分贪妄迷乱。"
+        ],
+        "stage2_truth": [
+          "一盏清茶敬孤忠，十年风雪独自咽，世人却还在妄议他堕魔。",
+          "此番入凶渊，我以文武灵火助白芷炼丹，茶香长伴君弦。"
+        ],
+        "stage3_endgame": [
+          "茶烟平直而不散，卦象显示天柱清气将复。",
+          "待你封圣归来，清茗亲手击拂一盏顾渚紫笋为君洗尘。"
+        ]
+      },
+      "river_fisher": {
+        "stage1_arrival": [
+          "寒江水纹最诚实，那黑衣断弓客踏冰而过时，江鱼非但未逃反皆俯首。",
+          "分明是怀着大慈悲的守山人，怎会被谣传成祸乱三境的魔头？"
+        ],
+        "stage2_truth": [
+          "以身饲牢镇凶兽，这般担山气魄，老朽活了一甲子也只见过他一人。",
+          "古渡寒潭已浮出避水灵珠，拿去护身，切莫让凶渊寒毒近骨。"
+        ],
+        "stage3_endgame": [
+          "如今黄河古渡风平浪静，连镇河大鲤都跃出水面贺捷。",
+          "不周绝顶多朔风，带着追风灵珠上塔，必能一矢贯云。"
+        ]
+      },
+      "zheng_paoding": {
+        "stage1_arrival": [
+          "俺是个粗人不懂大道理，只认得那张断弓留下的豁口绝非野兽所咬。",
+          "被黑煞染过的兽肉发乌发寒，可得靠俺的认穴刀法替你剔净。"
+        ],
+        "stage2_truth": [
+          "苍梧老爷子当年常来俺摊上给村里孤寡买肉，俺就说他绝不会变坏！",
+          "凶兽境煞气伤身，俺把压箱底的四道御膳方子全掏出来给你顶上！"
+        ],
+        "stage3_endgame": [
+          "凶渊一战打得漂亮！俺今早多煨了两锅红焖熊掌给你壮行。",
+          "登通天塔体力消耗大，吃饱喝足了再上去把那幻影掀翻！"
+        ]
+      },
+      "lu_qingzhou": {
+        "stage1_arrival": [
+          "陆某走南闯北见多识广，总觉得三境兽潮爆发得太过蹊跷。",
+          "像是有人故意把苍梧子的行踪放给商队，好引天下猎手互相残杀。"
+        ],
+        "stage2_truth": [
+          "果然！石壁绝笔证实了一切，真正藏在暗处拨弄风云的另有其人。",
+          "军械柜珍藏底价尽数向你敞开，百草辟邪香囊定要贴身佩稳。"
+        ],
+        "stage3_endgame": [
+          "账册算清了，窃取不周残印的万妖幻影就是十年劫祸的元凶。",
+          "商盟上下全押在你这一箭上，陆某备好厚赏静候封圣喜讯！"
+        ]
+      },
+      "xiao_hanyi": {
+        "stage1_arrival": [
+          "雪岭上我与那黑雾残影交过一招，他刻意收了七分箭劲。",
+          "那等返璞归真的控弦修为，天下除苍梧子外再无第二人。"
+        ],
+        "stage2_truth": [
+          "十年前他独自扛起天塌之祸，如今轮到你接过这柄守山之弓。",
+          "凶兽境负抗压境最验心志，唯有破釜沉舟方能斩破饕餮心牢。"
+        ],
+        "stage3_endgame": [
+          "饕餮已灭，你的箭锋里如今真有了几分神羿镇岳的气象。",
+          "通天塔第十层双生幻影诡谲难测，切记先破幽紫幻身再定乾坤。"
+        ]
+      },
+      "qingqiu_fox": {
+        "stage1_arrival": [
+          "林间灵气早告诉我，那披着黑雾的孤影怀里藏着一缕未灭青灯。",
+          "凡俗肉眼只见煞气翻涌，却不知那是镇魂古契在苦苦支撑。"
+        ],
+        "stage2_truth": [
+          "锁魂石上的妖氛绝非饕餮本源，乃是天柱之巅垂落的蚀天诡影。",
+          "碎印之时青丘愿借你一缕仙泽，助你早日步入神识通明之境。"
+        ],
+        "stage3_endgame": [
+          "九尾已锁住万妖蚀天幻影真身，不周十劫试炼碑为你大开。",
+          "去摘下那顶暗金封圣桂冠吧，山海百年瑞气尽聚君身。"
+        ]
+      }
+    }
+  },
+  "professions": {
+    "schemaVersion": "2.0.0",
+    "zeroUgcCompliant": true,
+    "fishing": {
+      "id": "fishing",
+      "name": "古渡垂钓",
+      "npcId": "river_fisher",
+      "npcName": "江畔渔翁",
+      "unlockQuestId": "act2_q1",
+      "durationSec": 35,
+      "holdTargetSec": 2.5,
+      "iaaPlacementId": "prof_fishing_golden_hook",
+      "iaaRewardName": "龙涎金钩",
+      "fishPool": [
+        {
+          "id": "fish_yellow_carp",
+          "name": "金鳞黄河鲤",
+          "rarity": "rare",
+          "weight": 42,
+          "sellPrice": 18,
+          "desc": "黄河古渡金鳞灵鱼，入锅煨羹醒神抗煞。"
+        },
+        {
+          "id": "fish_frost_turtle",
+          "name": "寒潭玄龟",
+          "rarity": "rare",
+          "weight": 26,
+          "sellPrice": 28,
+          "desc": "寒潭深处灵龟，煨汤可大幅抵御寒毒煞气。"
+        },
+        {
+          "id": "fish_red_bream",
+          "name": "赤尾鲂",
+          "rarity": "magic",
+          "weight": 32,
+          "sellPrice": 12,
+          "desc": "肉质清甜的赤尾河鲂，御膳常用鲜材。"
+        }
+      ],
+      "pearlPool": [
+        {
+          "pearlId": "pearl_water_jade",
+          "name": "避水寒玉珠",
+          "charmType": "small_charm",
+          "rarity": "rare",
+          "allResist": 9,
+          "mf": 4,
+          "atk": 2,
+          "desc": "伴生寒玉灵珠，常驻护身符专袋提升全抗与寻宝吉运。"
+        },
+        {
+          "pearlId": "pearl_wind_chaser",
+          "name": "追风灵珠",
+          "charmType": "small_charm",
+          "rarity": "rare",
+          "shenfaBonus": 5,
+          "qiRegenBonus": 2,
+          "mf": 5,
+          "atk": 3,
+          "desc": "古渡灵气凝成的追风宝珠，常驻护身符专袋加快回气与身法。"
+        }
+      ],
+      "matrixBaitItem": {
+        "itemId": "bait_musk_liver",
+        "name": "山海麝香肝饵",
+        "rarity": "magic"
+      }
+    },
+    "mining": {
+      "id": "mining",
+      "name": "灵脉挖矿",
+      "npcId": "tieshou_laohu",
+      "npcName": "铁手老胡",
+      "unlockQuestId": "act1_q1",
+      "durationSec": 40,
+      "gridSize": 9,
+      "molePenaltySec": 3,
+      "dailyStaminaMax": 3,
+      "iaaPlacementId": "prof_mining_mountain_pick",
+      "iaaRewardName": "开山神镐",
+      "iaaDailyLimit": 2,
+      "ores": [
+        {
+          "id": "ore_cold_iron",
+          "name": "寒铁矿",
+          "color": "#8be9fd",
+          "rarity": "magic",
+          "weight": 55,
+          "sellPrice": 8
+        },
+        {
+          "id": "ore_crimson_copper",
+          "name": "赤铜髓",
+          "color": "#ffb86c",
+          "rarity": "rare",
+          "weight": 32,
+          "sellPrice": 16
+        },
+        {
+          "id": "ore_buzhou_meteor",
+          "name": "不周陨铁",
+          "color": "#bd93f9",
+          "rarity": "unique",
+          "weight": 13,
+          "sellPrice": 35
+        }
+      ],
+      "steppedBows": [
+        {
+          "recipeId": "bow_step_20",
+          "name": "寒铁·落雁重弓",
+          "tierLevel": 20,
+          "costMaterials": {
+            "ore_cold_iron": 6
+          },
+          "costGold": 80,
+          "item": {
+            "templateId": "step_bow_20",
+            "name": "寒铁·落雁重弓",
+            "slot": "mainHand",
+            "subType": "two_hand_bow",
+            "rarity": "rare",
+            "requirements": {
+              "bili": 35
+            },
+            "stats": {
+              "atk": 36,
+              "armorPen": 10,
+              "allResist": 6,
+              "mf": 12
+            }
+          }
+        },
+        {
+          "recipeId": "bow_step_40",
+          "name": "赤铜·裂云神弓",
+          "tierLevel": 40,
+          "costMaterials": {
+            "ore_crimson_copper": 6,
+            "ore_cold_iron": 4
+          },
+          "costGold": 180,
+          "item": {
+            "templateId": "step_bow_40",
+            "name": "赤铜·裂云神弓",
+            "slot": "mainHand",
+            "subType": "two_hand_bow",
+            "rarity": "rare",
+            "requirements": {
+              "bili": 55
+            },
+            "stats": {
+              "atk": 50,
+              "armorPen": 16,
+              "allResist": 10,
+              "bossDmgBonus": 0.16,
+              "mf": 18
+            }
+          }
+        },
+        {
+          "recipeId": "bow_step_60",
+          "name": "不周·陨铁镇岳弓",
+          "tierLevel": 60,
+          "costMaterials": {
+            "ore_buzhou_meteor": 4,
+            "ore_crimson_copper": 4
+          },
+          "costGold": 320,
+          "item": {
+            "templateId": "step_bow_60",
+            "name": "不周·陨铁镇岳弓",
+            "slot": "mainHand",
+            "subType": "two_hand_bow",
+            "rarity": "unique",
+            "requirements": {
+              "bili": 80
+            },
+            "stats": {
+              "atk": 68,
+              "armorPen": 24,
+              "allResist": 14,
+              "bossDmgBonus": 0.24,
+              "mf": 24
+            }
+          }
+        }
+      ],
+      "meteorArrowRecipe": {
+        "id": "craft_meteor_arrows",
+        "name": "破甲陨铁箭簇",
+        "outputItemId": "arrow_meteor_pierce",
+        "outputQty": 12,
+        "costMaterials": {
+          "ore_cold_iron": 2,
+          "ore_crimson_copper": 1
+        },
+        "costGold": 25,
+        "desc": "无视凶兽与荒神境石肤减伤，额外附加十八点破甲。"
+      },
+      "reforgeCost": {
+        "oreId": "ore_buzhou_meteor",
+        "oreQty": 1,
+        "gold": 35
+      }
+    },
+    "cooking": {
+      "id": "cooking",
+      "name": "御膳烹饪",
+      "npcId": "zheng_paoding",
+      "npcName": "郑庖丁",
+      "unlockQuestId": "act2_q2",
+      "durationSec": 30,
+      "sweetMin": 42,
+      "sweetMax": 68,
+      "firstTasteHpBonus": 10,
+      "maxFirstTasteHpTotal": 40,
+      "iaaPlacementId": "prof_cooking_royal_aid",
+      "iaaRewardName": "御厨神助",
+      "dishes": [
+        {
+          "id": "dish_roasted_venison",
+          "name": "芦雪庵炙鹿肉",
+          "costMaterials": {
+            "meat_deer": 1,
+            "fish_red_bream": 1
+          },
+          "altCostMaterials": {
+            "meat_hare": 2
+          },
+          "resistBonus": 25,
+          "tempMaxHpBonus": 20,
+          "atkBonus": 6,
+          "durationRounds": 3,
+          "desc": "连护三局全抗性加二十五、临时气血加二十，首尝极品永久气血加十。"
+        },
+        {
+          "id": "dish_braised_bear_paw",
+          "name": "御制红焖熊掌",
+          "costMaterials": {
+            "meat_boss_paw": 1,
+            "fish_yellow_carp": 1
+          },
+          "altCostMaterials": {
+            "meat_boar": 2
+          },
+          "resistBonus": 40,
+          "tempMaxHpBonus": 35,
+          "atkBonus": 10,
+          "durationRounds": 3,
+          "desc": "连护三局全抗性加四十、临时气血加三十五，首尝极品永久气血加十。"
+        },
+        {
+          "id": "dish_golden_carp_soup",
+          "name": "金鳞醒神羹",
+          "costMaterials": {
+            "fish_yellow_carp": 1,
+            "meat_hare": 1
+          },
+          "altCostMaterials": {
+            "fish_yellow_carp": 1
+          },
+          "resistBonus": 32,
+          "tempMaxHpBonus": 25,
+          "qiRegenBonus": 4,
+          "atkBonus": 4,
+          "durationRounds": 3,
+          "desc": "连护三局全抗性加三十二、临时气血加二十五并加快回气。"
+        },
+        {
+          "id": "dish_frost_turtle_broth",
+          "name": "寒潭玄龟汤",
+          "costMaterials": {
+            "fish_frost_turtle": 1,
+            "meat_deer": 1
+          },
+          "altCostMaterials": {
+            "fish_frost_turtle": 1
+          },
+          "resistBonus": 45,
+          "tempMaxHpBonus": 40,
+          "atkBonus": 5,
+          "durationRounds": 3,
+          "desc": "连护三局全抗性加四十五、临时气血加四十，荒神境硬抗寒煞上品。"
+        }
+      ]
+    },
+    "alchemy": {
+      "id": "alchemy",
+      "name": "本草炼金",
+      "npcId": "bai_zhi",
+      "npcName": "医女白芷",
+      "unlockQuestId": "act3_q1",
+      "durationSec": 32,
+      "iaaPlacementId": "prof_alchemy_purple_fire",
+      "iaaRewardName": "太乙紫火",
+      "recipes": [
+        {
+          "id": "coat_crimson_flame",
+          "name": "赤焰涂矢膏",
+          "kind": "coating",
+          "element": "fire",
+          "baseCharges": 12,
+          "costMaterials": {
+            "herb_snake_gall": 1
+          },
+          "costGold": 22,
+          "desc": "附魔十二支羽箭：灼烧连爆并全额击穿荒神境躯干玄甲物免。"
+        },
+        {
+          "id": "coat_frost_venom",
+          "name": "寒霜淬毒露",
+          "kind": "coating",
+          "element": "frost",
+          "baseCharges": 12,
+          "costMaterials": {
+            "herb_snake_gall": 1
+          },
+          "costGold": 24,
+          "desc": "附魔十二支羽箭：寒霜减速破甲并全额击穿躯干玄甲物免。"
+        },
+        {
+          "id": "coat_thunder_ward",
+          "name": "惊雷破煞散",
+          "kind": "coating",
+          "element": "thunder",
+          "baseCharges": 12,
+          "costMaterials": {
+            "herb_bear_gall": 1
+          },
+          "costGold": 32,
+          "desc": "附魔十二支羽箭：连锁落雷并全额击穿荒神境躯干玄甲物免。"
+        },
+        {
+          "id": "item_taixu_elixir",
+          "name": "太虚紫金丹",
+          "kind": "elixir",
+          "healRatio": 0.6,
+          "qiRatio": 0.6,
+          "costMaterials": {
+            "herb_morning_dew": 1
+          },
+          "costGold": 28,
+          "desc": "猎场腰带栏瞬服：立刻回复六成气血与六成丹田内力。"
+        },
+        {
+          "id": "item_xisui_pill",
+          "name": "洗髓易筋丹",
+          "kind": "respec",
+          "costMaterials": {
+            "herb_bear_gall": 1
+          },
+          "costGold": 45,
+          "desc": "潜能修行面板服食：无损归还全部已分配四维潜能点数。"
+        }
+      ]
+    },
+    "willowArchery": {
+      "id": "willow_archery",
+      "name": "百步穿杨·射柳戏",
+      "durationSec": 90,
+      "baseArrows": 5,
+      "iaaPlacementId": "prof_willow_extra_arrows",
+      "iaaExtraArrows": 2,
+      "challenges": [
+        {
+          "id": "willow_coin",
+          "name": "顺风悬丝铜钱",
+          "targetRadius": 18,
+          "points": 100,
+          "hint": "随风轻摆，看准中孔一箭穿绳"
+        },
+        {
+          "id": "willow_lanterns",
+          "name": "一箭连穿三走马灯",
+          "targetRadius": 22,
+          "points": 150,
+          "hint": "待三盏灯影重合刹那松弦"
+        },
+        {
+          "id": "willow_fruit",
+          "name": "反弹石壁落果枝",
+          "targetRadius": 20,
+          "points": 150,
+          "hint": "借崖壁反角巧击山果枝头"
+        }
+      ],
+      "clearRewards": {
+        "gold": 45,
+        "materials": {
+          "herb_morning_dew": 1,
+          "bait_musk_liver": 2
+        }
+      }
+    },
+    "dailyThreeLots": {
+      "title": "今日山海三签",
+      "chestName": "守山日俸匣",
+      "goals": [
+        {
+          "id": "lot_leisure",
+          "label": "完成一局射柳戏或古渡垂钓",
+          "target": 1
+        },
+        {
+          "id": "lot_craft",
+          "label": "锻造、烹饪或炼丹任意一次",
+          "target": 1
+        },
+        {
+          "id": "lot_weakspot",
+          "label": "猎场或通天塔累计要害命中八次",
+          "target": 8
+        }
+      ],
+      "rewards": {
+        "gold": 80,
+        "materials": {
+          "arrow_armor_pierce": 6,
+          "ore_cold_iron": 2,
+          "herb_morning_dew": 1
+        }
+      }
+    },
+    "towerContracts": {
+      "maxJieDu": 10,
+      "contracts": [
+        {
+          "id": "wind_turbulence",
+          "name": "朔风乱流",
+          "jieDuWeight": 3,
+          "desc": "周期性剧烈侧风改道，考验听风预判。",
+          "dropBonusPct": 15
+        },
+        {
+          "id": "phantom_mirror",
+          "name": "幻影迷踪",
+          "jieDuWeight": 4,
+          "desc": "第十层魔神于八成、五成五、三成气血三段召分身。",
+          "dropBonusPct": 22
+        },
+        {
+          "id": "iron_shell",
+          "name": "玄甲护体",
+          "jieDuWeight": 3,
+          "desc": "非要害普通物理伤害降低五成，须瞄要害或元素涂矢。",
+          "dropBonusPct": 18
+        }
+      ]
+    }
   }
 };

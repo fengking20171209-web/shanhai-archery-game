@@ -1,0 +1,315 @@
+{
+  "schemaVersion": "2.0.0",
+  "zeroUgcCompliant": true,
+  "fishing": {
+    "id": "fishing",
+    "name": "古渡垂钓",
+    "npcId": "river_fisher",
+    "npcName": "江畔渔翁",
+    "unlockQuestId": "act2_q1",
+    "durationSec": 35,
+    "holdTargetSec": 2.5,
+    "iaaPlacementId": "prof_fishing_golden_hook",
+    "iaaRewardName": "龙涎金钩",
+    "fishPool": [
+      { "id": "fish_yellow_carp", "name": "金鳞黄河鲤", "rarity": "rare", "weight": 42, "sellPrice": 18, "desc": "黄河古渡金鳞灵鱼，入锅煨羹醒神抗煞。" },
+      { "id": "fish_frost_turtle", "name": "寒潭玄龟", "rarity": "rare", "weight": 26, "sellPrice": 28, "desc": "寒潭深处灵龟，煨汤可大幅抵御寒毒煞气。" },
+      { "id": "fish_red_bream", "name": "赤尾鲂", "rarity": "magic", "weight": 32, "sellPrice": 12, "desc": "肉质清甜的赤尾河鲂，御膳常用鲜材。" }
+    ],
+    "pearlPool": [
+      {
+        "pearlId": "pearl_water_jade",
+        "name": "避水寒玉珠",
+        "charmType": "small_charm",
+        "rarity": "rare",
+        "allResist": 9,
+        "mf": 4,
+        "atk": 2,
+        "desc": "伴生寒玉灵珠，常驻护身符专袋提升全抗与寻宝吉运。"
+      },
+      {
+        "pearlId": "pearl_wind_chaser",
+        "name": "追风灵珠",
+        "charmType": "small_charm",
+        "rarity": "rare",
+        "shenfaBonus": 5,
+        "qiRegenBonus": 2,
+        "mf": 5,
+        "atk": 3,
+        "desc": "古渡灵气凝成的追风宝珠，常驻护身符专袋加快回气与身法。"
+      }
+    ],
+    "matrixBaitItem": {
+      "itemId": "bait_musk_liver",
+      "name": "山海麝香肝饵",
+      "rarity": "magic"
+    }
+  },
+  "mining": {
+    "id": "mining",
+    "name": "灵脉挖矿",
+    "npcId": "tieshou_laohu",
+    "npcName": "铁手老胡",
+    "unlockQuestId": "act1_q1",
+    "durationSec": 40,
+    "gridSize": 9,
+    "molePenaltySec": 3,
+    "dailyStaminaMax": 3,
+    "iaaPlacementId": "prof_mining_mountain_pick",
+    "iaaRewardName": "开山神镐",
+    "iaaDailyLimit": 2,
+    "ores": [
+      { "id": "ore_cold_iron", "name": "寒铁矿", "color": "#8be9fd", "rarity": "magic", "weight": 55, "sellPrice": 8 },
+      { "id": "ore_crimson_copper", "name": "赤铜髓", "color": "#ffb86c", "rarity": "rare", "weight": 32, "sellPrice": 16 },
+      { "id": "ore_buzhou_meteor", "name": "不周陨铁", "color": "#bd93f9", "rarity": "unique", "weight": 13, "sellPrice": 35 }
+    ],
+    "steppedBows": [
+      {
+        "recipeId": "bow_step_20",
+        "name": "寒铁·落雁重弓",
+        "tierLevel": 20,
+        "costMaterials": { "ore_cold_iron": 6 },
+        "costGold": 80,
+        "item": {
+          "templateId": "step_bow_20",
+          "name": "寒铁·落雁重弓",
+          "slot": "mainHand",
+          "subType": "two_hand_bow",
+          "rarity": "rare",
+          "requirements": { "bili": 35 },
+          "stats": { "atk": 36, "armorPen": 10, "allResist": 6, "mf": 12 }
+        }
+      },
+      {
+        "recipeId": "bow_step_40",
+        "name": "赤铜·裂云神弓",
+        "tierLevel": 40,
+        "costMaterials": { "ore_crimson_copper": 6, "ore_cold_iron": 4 },
+        "costGold": 180,
+        "item": {
+          "templateId": "step_bow_40",
+          "name": "赤铜·裂云神弓",
+          "slot": "mainHand",
+          "subType": "two_hand_bow",
+          "rarity": "rare",
+          "requirements": { "bili": 55 },
+          "stats": { "atk": 50, "armorPen": 16, "allResist": 10, "bossDmgBonus": 0.16, "mf": 18 }
+        }
+      },
+      {
+        "recipeId": "bow_step_60",
+        "name": "不周·陨铁镇岳弓",
+        "tierLevel": 60,
+        "costMaterials": { "ore_buzhou_meteor": 4, "ore_crimson_copper": 4 },
+        "costGold": 320,
+        "item": {
+          "templateId": "step_bow_60",
+          "name": "不周·陨铁镇岳弓",
+          "slot": "mainHand",
+          "subType": "two_hand_bow",
+          "rarity": "unique",
+          "requirements": { "bili": 80 },
+          "stats": { "atk": 68, "armorPen": 24, "allResist": 14, "bossDmgBonus": 0.24, "mf": 24 }
+        }
+      }
+    ],
+    "meteorArrowRecipe": {
+      "id": "craft_meteor_arrows",
+      "name": "破甲陨铁箭簇",
+      "outputItemId": "arrow_meteor_pierce",
+      "outputQty": 12,
+      "costMaterials": { "ore_cold_iron": 2, "ore_crimson_copper": 1 },
+      "costGold": 25,
+      "desc": "无视凶兽与荒神境石肤减伤，额外附加十八点破甲。"
+    },
+    "reforgeCost": {
+      "oreId": "ore_buzhou_meteor",
+      "oreQty": 1,
+      "gold": 35
+    }
+  },
+  "cooking": {
+    "id": "cooking",
+    "name": "御膳烹饪",
+    "npcId": "zheng_paoding",
+    "npcName": "郑庖丁",
+    "unlockQuestId": "act2_q2",
+    "durationSec": 30,
+    "sweetMin": 42,
+    "sweetMax": 68,
+    "firstTasteHpBonus": 10,
+    "maxFirstTasteHpTotal": 40,
+    "iaaPlacementId": "prof_cooking_royal_aid",
+    "iaaRewardName": "御厨神助",
+    "dishes": [
+      {
+        "id": "dish_roasted_venison",
+        "name": "芦雪庵炙鹿肉",
+        "costMaterials": { "meat_deer": 1, "fish_red_bream": 1 },
+        "altCostMaterials": { "meat_hare": 2 },
+        "resistBonus": 25,
+        "tempMaxHpBonus": 20,
+        "atkBonus": 6,
+        "durationRounds": 3,
+        "desc": "连护三局全抗性加二十五、临时气血加二十，首尝极品永久气血加十。"
+      },
+      {
+        "id": "dish_braised_bear_paw",
+        "name": "御制红焖熊掌",
+        "costMaterials": { "meat_boss_paw": 1, "fish_yellow_carp": 1 },
+        "altCostMaterials": { "meat_boar": 2 },
+        "resistBonus": 40,
+        "tempMaxHpBonus": 35,
+        "atkBonus": 10,
+        "durationRounds": 3,
+        "desc": "连护三局全抗性加四十、临时气血加三十五，首尝极品永久气血加十。"
+      },
+      {
+        "id": "dish_golden_carp_soup",
+        "name": "金鳞醒神羹",
+        "costMaterials": { "fish_yellow_carp": 1, "meat_hare": 1 },
+        "altCostMaterials": { "fish_yellow_carp": 1 },
+        "resistBonus": 32,
+        "tempMaxHpBonus": 25,
+        "qiRegenBonus": 4,
+        "atkBonus": 4,
+        "durationRounds": 3,
+        "desc": "连护三局全抗性加三十二、临时气血加二十五并加快回气。"
+      },
+      {
+        "id": "dish_frost_turtle_broth",
+        "name": "寒潭玄龟汤",
+        "costMaterials": { "fish_frost_turtle": 1, "meat_deer": 1 },
+        "altCostMaterials": { "fish_frost_turtle": 1 },
+        "resistBonus": 45,
+        "tempMaxHpBonus": 40,
+        "atkBonus": 5,
+        "durationRounds": 3,
+        "desc": "连护三局全抗性加四十五、临时气血加四十，荒神境硬抗寒煞上品。"
+      }
+    ]
+  },
+  "alchemy": {
+    "id": "alchemy",
+    "name": "本草炼金",
+    "npcId": "bai_zhi",
+    "npcName": "医女白芷",
+    "unlockQuestId": "act3_q1",
+    "durationSec": 32,
+    "iaaPlacementId": "prof_alchemy_purple_fire",
+    "iaaRewardName": "太乙紫火",
+    "recipes": [
+      {
+        "id": "coat_crimson_flame",
+        "name": "赤焰涂矢膏",
+        "kind": "coating",
+        "element": "fire",
+        "baseCharges": 12,
+        "costMaterials": { "herb_snake_gall": 1 },
+        "costGold": 22,
+        "desc": "附魔十二支羽箭：灼烧连爆并全额击穿荒神境躯干玄甲物免。"
+      },
+      {
+        "id": "coat_frost_venom",
+        "name": "寒霜淬毒露",
+        "kind": "coating",
+        "element": "frost",
+        "baseCharges": 12,
+        "costMaterials": { "herb_snake_gall": 1 },
+        "costGold": 24,
+        "desc": "附魔十二支羽箭：寒霜减速破甲并全额击穿躯干玄甲物免。"
+      },
+      {
+        "id": "coat_thunder_ward",
+        "name": "惊雷破煞散",
+        "kind": "coating",
+        "element": "thunder",
+        "baseCharges": 12,
+        "costMaterials": { "herb_bear_gall": 1 },
+        "costGold": 32,
+        "desc": "附魔十二支羽箭：连锁落雷并全额击穿荒神境躯干玄甲物免。"
+      },
+      {
+        "id": "item_taixu_elixir",
+        "name": "太虚紫金丹",
+        "kind": "elixir",
+        "healRatio": 0.6,
+        "qiRatio": 0.6,
+        "costMaterials": { "herb_morning_dew": 1 },
+        "costGold": 28,
+        "desc": "猎场腰带栏瞬服：立刻回复六成气血与六成丹田内力。"
+      },
+      {
+        "id": "item_xisui_pill",
+        "name": "洗髓易筋丹",
+        "kind": "respec",
+        "costMaterials": { "herb_bear_gall": 1 },
+        "costGold": 45,
+        "desc": "潜能修行面板服食：无损归还全部已分配四维潜能点数。"
+      }
+    ]
+  },
+  "willowArchery": {
+    "id": "willow_archery",
+    "name": "百步穿杨·射柳戏",
+    "durationSec": 90,
+    "baseArrows": 5,
+    "iaaPlacementId": "prof_willow_extra_arrows",
+    "iaaExtraArrows": 2,
+    "challenges": [
+      { "id": "willow_coin", "name": "顺风悬丝铜钱", "targetRadius": 18, "points": 100, "hint": "随风轻摆，看准中孔一箭穿绳" },
+      { "id": "willow_lanterns", "name": "一箭连穿三走马灯", "targetRadius": 22, "points": 150, "hint": "待三盏灯影重合刹那松弦" },
+      { "id": "willow_fruit", "name": "反弹石壁落果枝", "targetRadius": 20, "points": 150, "hint": "借崖壁反角巧击山果枝头" }
+    ],
+    "clearRewards": {
+      "gold": 45,
+      "materials": {
+        "herb_morning_dew": 1,
+        "bait_musk_liver": 2
+      }
+    }
+  },
+  "dailyThreeLots": {
+    "title": "今日山海三签",
+    "chestName": "守山日俸匣",
+    "goals": [
+      { "id": "lot_leisure", "label": "完成一局射柳戏或古渡垂钓", "target": 1 },
+      { "id": "lot_craft", "label": "锻造、烹饪或炼丹任意一次", "target": 1 },
+      { "id": "lot_weakspot", "label": "猎场或通天塔累计要害命中八次", "target": 8 }
+    ],
+    "rewards": {
+      "gold": 80,
+      "materials": {
+        "arrow_armor_pierce": 6,
+        "ore_cold_iron": 2,
+        "herb_morning_dew": 1
+      }
+    }
+  },
+  "towerContracts": {
+    "maxJieDu": 10,
+    "contracts": [
+      {
+        "id": "wind_turbulence",
+        "name": "朔风乱流",
+        "jieDuWeight": 3,
+        "desc": "周期性剧烈侧风改道，考验听风预判。",
+        "dropBonusPct": 15
+      },
+      {
+        "id": "phantom_mirror",
+        "name": "幻影迷踪",
+        "jieDuWeight": 4,
+        "desc": "第十层魔神于八成、五成五、三成气血三段召分身。",
+        "dropBonusPct": 22
+      },
+      {
+        "id": "iron_shell",
+        "name": "玄甲护体",
+        "jieDuWeight": 3,
+        "desc": "非要害普通物理伤害降低五成，须瞄要害或元素涂矢。",
+        "dropBonusPct": 18
+      }
+    ]
+  }
+}

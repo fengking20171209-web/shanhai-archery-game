@@ -55,6 +55,10 @@
         "type": "folder"
       },
       {
+        "value": "docs/**",
+        "type": "glob"
+      },
+      {
         "value": "raw_art",
         "type": "folder"
       },

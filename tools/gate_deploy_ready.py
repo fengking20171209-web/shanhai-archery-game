@@ -45,6 +45,10 @@ def check_all_core_modules():
         "core/TowerController.js": 180,
         "core/StoryEngine.js": 120,
         "core/CampMinigames.js": 160,
+        "core/CharacterProgression.js": 200,
+        "core/QuestEngine.js": 180,
+        "core/CampProfessions.js": 350,
+        "core/OnlineSeedSync.js": 100,
         "core/HuntingRenderer.js": 220,
         "core/HuntController.js": 200,
         "subpackages/pkg_art_hd/game.js": 10,
@@ -189,7 +193,9 @@ const mapping = {
   equipment: 'equipment_seed.json',
   characters: 'characters_10.json',
   dialogues: 'dialogues_v1.json',
-  tower: 'tower_10floors.json'
+  tower: 'tower_10floors.json',
+  quests: 'quests_5acts.json',
+  professions: 'professions_v2.json'
 };
 for (const [key, fname] of Object.entries(mapping)) {
   const diskJson = JSON.parse(fs.readFileSync(path.join(process.cwd(), 'data', fname), 'utf8'));
@@ -227,6 +233,8 @@ assert.deepStrictEqual(wxData.equipment, bundle.equipment);
 assert.deepStrictEqual(wxData.characters, bundle.characters);
 assert.deepStrictEqual(wxData.dialogues, bundle.dialogues);
 assert.deepStrictEqual(wxData.tower, bundle.tower);
+assert.deepStrictEqual(wxData.quests, bundle.quests);
+assert.deepStrictEqual(wxData.professions, bundle.professions);
 delete global.wx;
 delete require.cache[require.resolve('./core/DataRegistry')];
 console.log(JSON.stringify({ parityTablesVerified: Object.keys(mapping).length, wxReadFileCount }));
@@ -415,7 +423,10 @@ def check_zero_ugc_and_copy():
         hits.append("pages/index/index.js: showToast must not truncate assist message at 26 chars")
 
     # 扫描 pages/、core/、data/ 面向玩家的字符串：零英文夹杂、零敏感词（恶魔/地狱/屠户/流血/扣血）
-    audit_sensitive = ["恶" + "魔", "地" + "狱", "屠" + "户", "流" + "血", "扣" + "血", "血" + "量"]
+    audit_sensitive = [
+        "恶" + "魔", "地" + "狱", "屠" + "户", "流" + "血", "扣" + "血", "血" + "量",
+        "鲜" + "血淋漓", "断" + "肢", "杀" + "戮", "邪" + "教", "活人" + "献祭", "鬼魂" + "索命",
+    ]
 
     # 1) WXML 可见文本节点检查（先整体剥除多行标签，再检查节点文本与条件渲染分支字面量）
     wxml_nc = re.sub(r"<!--[\s\S]*?-->", "", wxml_text)
@@ -435,7 +446,7 @@ def check_zero_ugc_and_copy():
                 hits.append(f"pages/index/index.wxml:seg{idx}: sensitive word '{sw}' -> {combined}")
 
     # 2) data/*.json 含中文展示字段检查
-    for jname in ("scenes_3acts.json", "equipment_seed.json", "characters_10.json", "dialogues_v1.json", "tower_10floors.json"):
+    for jname in ("scenes_3acts.json", "equipment_seed.json", "characters_10.json", "dialogues_v1.json", "tower_10floors.json", "quests_5acts.json", "professions_v2.json"):
         jdata = read_utf8_no_bom_json(f"data/{jname}")
 
         def walk_json(obj, jpath=""):
@@ -606,7 +617,7 @@ def check_main_package_budget():
             errors.append(f"Missing subpackage '{req_sp}' in game.json")
 
     excluded_data_json_bytes = 0
-    for jname in ("scenes_3acts.json", "equipment_seed.json", "characters_10.json", "dialogues_v1.json", "tower_10floors.json"):
+    for jname in ("scenes_3acts.json", "equipment_seed.json", "characters_10.json", "dialogues_v1.json", "tower_10floors.json", "quests_5acts.json", "professions_v2.json"):
         jp = os.path.join(ROOT, "data", jname)
         if os.path.isfile(jp):
             excluded_data_json_bytes += os.path.getsize(jp)
@@ -2713,7 +2724,7 @@ def main():
     bj_tz = datetime.timezone(datetime.timedelta(hours=8))
     receipt = {
         "project": "shanhai-archery-miniapp",
-        "version": "1.1.0",
+        "version": "2.0.0",
         "all_core_modules_implemented": c1,
         "data_and_sfx_complete": c2,
         "zero_ugc_and_compliant_copy": c3,

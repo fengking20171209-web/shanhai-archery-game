@@ -201,6 +201,7 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       legendaryEffectId: chosen.legendaryEffectId || '',
       legendaryEffectName: chosen.legendaryEffectName || '',
       legendaryEffectDesc: chosen.legendaryEffectDesc || '',
+      requirements: chosen.requirements ? Object.assign({}, chosen.requirements) : undefined,
       affixes: effectAffix,
       stats: Object.assign({}, chosen.stats),
       lore: chosen.lore || ''
@@ -277,6 +278,19 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
     itemName = `${firstAf.prefix}${base.name}${secondAf ? secondAf.suffix : '·精锻'}`;
   }
 
+  let requirements;
+  if (rarity === 'rare') {
+    if (base.subType === 'two_hand_bow' || base.subType === 'heavy_crossbow') {
+      requirements = { bili: 45 };
+    } else if (base.slot === 'armor') {
+      requirements = { gengu: 50 };
+    } else if (base.subType === 'quiver' || base.subType === 'hand_crossbow') {
+      requirements = { shenfa: 40 };
+    } else {
+      requirements = { shenshi: 35 };
+    }
+  }
+
   return {
     instanceId: makeItemId(rarity === 'rare' ? 'eq_r' : 'eq_m', explicitRng),
     templateId: base.baseId,
@@ -286,6 +300,7 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
     rarity,
     rarityTier: rarity,
     qualityLabel: rarity === 'rare' ? '珍品' : '灵品',
+    requirements,
     affixes,
     stats
   };
@@ -652,9 +667,11 @@ function rollTowerSettlementLoot(options) {
   let legendaryItem = null;
   let guaranteedReason = '';
 
-  const baseEssence = Math.round(floorReached * 4 + (floor10Cleared ? 24 : 0));
+  const jieDu = Math.max(0, Math.min(10, Math.floor(Number(opts.jieDu) || 0)));
+  const jieDuBonusRate = jieDu * 0.025;
+  const baseEssence = Math.round((floorReached * 4 + (floor10Cleared ? 24 : 0)) * (1 + jieDu * 0.12));
   const essenceGain = isDoubleAppraisal ? baseEssence * 2 : baseEssence;
-  const goldGain = Math.round(floorReached * 42 + (floor10Cleared ? 220 : 0));
+  const goldGain = Math.round((floorReached * 42 + (floor10Cleared ? 220 : 0)) * (1 + jieDu * 0.10));
 
   // 第 10 层首通 100% 必出 1 件未拥有暗金古宝
   if (floor10Cleared && !isDoubleAppraisal && !opts.floor10FirstCleared && allLegendaries.length > 0) {
@@ -677,9 +694,10 @@ function rollTowerSettlementLoot(options) {
       guaranteedReason = '通天塔满三点独立暗金保底触发';
       pityReset = true;
     } else {
-      const legRate = isDoubleAppraisal
+      const baseLegRate = isDoubleAppraisal
         ? (floorReached >= 10 ? 0.35 : 0.16)
         : (floor10Cleared ? 0.25 : (floorReached >= 6 ? 0.08 : 0.02));
+      const legRate = Math.min(0.65, baseLegRate + jieDuBonusRate);
       if (rand() < legRate) {
         const chosen = allLegendaries[Math.floor(rand() * allLegendaries.length)];
         legendaryItem = generateEquipmentByRarity('legendary', 'hell', chosen ? chosen.uniqueId : null, rand);

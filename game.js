@@ -21,11 +21,15 @@ const CampMinigames = require('./core/CampMinigames');
 const LootEngine = require('./core/LootEngine');
 const HuntController = require('./core/HuntController');
 const TowerController = require('./core/TowerController');
+const CharacterProgression = require('./core/CharacterProgression');
+const QuestEngine = require('./core/QuestEngine');
+const CampProfessions = require('./core/CampProfessions');
+const OnlineSeedSync = require('./core/OnlineSeedSync');
 
 const DIFFICULTY_OPTIONS = [
-  { key: 'normal', label: '凡尘境', desc: '纯白练箭 · 护符封印' },
-  { key: 'nightmare', label: '凶兽境', desc: '蓝黄精炼 · 奇遇开启' },
-  { key: 'hell', label: '荒神境', desc: '暗金光柱 · 饕餮试炼' }
+  { key: 'normal', label: '凡尘境', desc: '一至二十重 · 零抗惩' },
+  { key: 'nightmare', label: '凶兽境', desc: '廿一至四十重 · 抗降二五' },
+  { key: 'hell', label: '荒神境', desc: '四一至六十重 · 抗降五十' }
 ];
 
 const SLOT_LABELS = {
@@ -67,6 +71,7 @@ const CAMP_BUILDINGS = [
 
 const SHOP_TABS = [
   { key: 'meat', label: '解兽卖肉' },
+  { key: 'cooking', label: '御膳灶台' },
   { key: 'herb', label: '白鹤药篓' },
   { key: 'supplies', label: '杂货军械' },
   { key: 'cellar', label: '御膳冰窖' }
@@ -204,6 +209,7 @@ function createGameApp() {
   }
   AudioManager.init(Boolean(save.settings && save.settings.muted));
   AudioManager.playBgm('camp');
+  OnlineSeedSync.syncWeeklyConfig();
 
   // 预热主包 WebP 贴图，并在首屏进入营地后静默触发双分包预下载与异步预载
   function prewarmAllSprites() {
@@ -242,6 +248,12 @@ function createGameApp() {
     forgeGame: null,
     dissectGame: null,
     bestiaryPuzzle: null,
+    fishingSession: null,
+    miningSession: null,
+    cookingSession: null,
+    alchemySession: null,
+    willowSession: null,
+    questLastReply: '',
     toast: {
       text: '',
       timer: 0
@@ -251,6 +263,7 @@ function createGameApp() {
       back: null,
       mute: null,
       focus: null,
+      elixir: null,
       refill: null,
       settle: null,
       bossSupply: null,
@@ -299,7 +312,13 @@ function createGameApp() {
     ui.forgeGame = null;
     ui.dissectGame = null;
     ui.bestiaryPuzzle = null;
+    ui.fishingSession = null;
+    ui.miningSession = null;
+    ui.cookingSession = null;
+    ui.alchemySession = null;
+    ui.willowSession = null;
     ui.pendingUniqueSalvage = null;
+    ui.questLastReply = '';
   }
 
   function openModal(name, extra) {
@@ -588,13 +607,20 @@ function createGameApp() {
       curY += giftBarH + 8;
     }
 
-    // 3A. 猎手状态与资源铭牌卡
+    // 3A. 猎手状态与资源铭牌卡（含修行重数、自由潜能红点与暗金封圣动态铭牌）
     const heroCfg = getActiveHeroCfg();
     const effStats = SaveContract.computeEffectiveStats(save);
+    const prog = CharacterProgression.ensureProgressionState(save);
     const remainFree = AdGuard.getRemainingFreeAssists(save);
-    const heroCardH = save.nextRoundBuff && save.nextRoundBuff.teaName ? 112 : 94;
+    const hasTitle = Boolean(prog.titleUnlocked && prog.titleName);
+    const hasBuffLine = Boolean(save.nextRoundBuff && save.nextRoundBuff.teaName);
+    const heroCardH = (hasBuffLine ? 120 : 102) + (hasTitle ? 18 : 0);
 
-    fillRoundRect(ctx, padX, curY, innerW, heroCardH, 12, 'rgba(22, 27, 34, 0.9)', 'rgba(230, 190, 116, 0.45)', 1.2);
+    if (hasTitle) {
+      drawLegendaryGlowCard(ctx, padX, curY, innerW, heroCardH, 12, 'rgba(26, 20, 14, 0.94)');
+    } else {
+      fillRoundRect(ctx, padX, curY, innerW, heroCardH, 12, 'rgba(22, 27, 34, 0.9)', 'rgba(230, 190, 116, 0.45)', 1.2);
+    }
     drawPortraitCircle(ctx, canvas, heroCfg.id, padX + 36, curY + 42, 26, '#e6be74');
     registerHit('hero_portrait_tap', padX + 8, curY + 12, 58, 60, () => {
       openModal('roster');
@@ -603,25 +629,53 @@ function createGameApp() {
     const textX = padX + 72;
     ctx.save();
     ctx.fillStyle = '#f8e5bd';
-    ctx.font = 'bold 14px sans-serif';
+    ctx.font = 'bold 13px sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText(`${heroCfg.name} · ${heroCfg.title}`, textX, curY + 11);
+    ctx.fillText(`${heroCfg.name} · 修行${prog.level}重`, textX, curY + 9);
+
+    let titleOffset = 0;
+    if (hasTitle) {
+      const shimmer = 0.72 + 0.28 * Math.sin(Date.now() * 0.006);
+      ctx.fillStyle = `rgba(255, 214, 102, ${shimmer.toFixed(2)})`;
+      ctx.font = 'bold 11px serif';
+      ctx.fillText(`★ ${prog.titleName}`, textX, curY + 26);
+      titleOffset = 18;
+    }
 
     ctx.fillStyle = '#d3c7b4';
     ctx.font = '11px sans-serif';
     ctx.fillText(
       `猎金 ${save.gold}  |  羽箭 ${save.arrows}  |  精粹 ${save.essence || 0}`,
       textX,
-      curY + 32
+      curY + 29 + titleOffset
     );
-    ctx.fillStyle = '#9ec7b8';
+    ctx.fillStyle = effStats.netResist < 0 ? '#ff9b82' : '#9ec7b8';
     ctx.fillText(
-      `伤害 ${effStats.atk}  破甲 ${effStats.armorPen}  寻宝 ${effStats.mf}%  内力 ${effStats.qiCap}`,
+      `伤害 ${effStats.atk}  全抗 ${effStats.netResist}%  寻宝 ${effStats.mf}%  气血 ${effStats.maxHp}`,
       textX,
-      curY + 49
+      curY + 46 + titleOffset
     );
     ctx.restore();
+
+    // 右上角【潜能修行】按钮 + 自由潜能点国风红点角标
+    const potBtnW = prog.unspentPoints > 0 ? 74 : 62;
+    drawButton(
+      'camp_potential_btn',
+      padX + innerW - potBtnW - 8,
+      curY + 7,
+      potBtnW,
+      22,
+      prog.unspentPoints > 0 ? `可加点(${prog.unspentPoints})` : '潜能修行',
+      {
+        bg: prog.unspentPoints > 0 ? 'rgba(176, 44, 30, 0.96)' : 'rgba(42, 54, 72, 0.92)',
+        border: prog.unspentPoints > 0 ? '#ffe082' : '#8ab4f8',
+        fontSize: 10,
+        radius: 6,
+        clipRect,
+        onTap: () => openModal('potential')
+      }
+    );
 
     // 免费补满基础羽箭 + 快捷购箭 + 侠客援手补箭三联按钮
     const rowAvailW = innerW - 80;
@@ -630,11 +684,12 @@ function createGameApp() {
     const buyW = Math.floor(rowAvailW * 0.30);
     const assistW = rowAvailW - refillW - buyW - gapB * 2;
     const lowArrows = (save.arrows || 0) < 30;
+    const btnRowY = curY + 66 + titleOffset;
 
     drawButton(
       'camp_free_refill_arrows',
       textX,
-      curY + 66,
+      btnRowY,
       refillW,
       22,
       '免费补满',
@@ -655,7 +710,7 @@ function createGameApp() {
     drawButton(
       'camp_buy_arrows',
       textX + refillW + gapB,
-      curY + 66,
+      btnRowY,
       buyW,
       22,
       '购箭二十',
@@ -682,7 +737,7 @@ function createGameApp() {
     drawButton(
       'camp_free_assist',
       textX + refillW + buyW + gapB * 2,
-      curY + 66,
+      btnRowY,
       assistW,
       22,
       `侠客援手(${remainFree}/${ReleaseConfig.DAILY_FREE_ASSIST_MAX})`,
@@ -708,29 +763,87 @@ function createGameApp() {
       }
     );
 
-    if (save.nextRoundBuff && save.nextRoundBuff.teaName) {
+    if (hasBuffLine) {
       ctx.save();
       ctx.fillStyle = '#92f2c4';
       ctx.font = '11px sans-serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
+      const resAdd = Number(save.nextRoundBuff.resistBonus) || 0;
+      const resStr = resAdd > 0 ? ` · 全抗+${resAdd}%` : '';
       ctx.fillText(
-        `已奉茶韵：${save.nextRoundBuff.teaName}（余${save.nextRoundBuff.remainingRounds || 1}局）`,
+        `已奉膳茶：${save.nextRoundBuff.teaName}${resStr}（余${save.nextRoundBuff.remainingRounds || 1}局）`,
         padX + 12,
-        curY + 93
+        btnRowY + 27
       );
       ctx.restore();
     }
 
-    curY += heroCardH + 10;
+    curY += heroCardH + 8;
 
-    // 3B. 三重难度境界切换条
+    // 3A-2. 当前五幕主线卷轴 + 今日山海三签 + 每日休闲射柳戏快捷条
+    const qView = QuestEngine.getCurrentQuestView(save);
+    const lotsView = CampProfessions.getDailyThreeLotsView(save);
+    const qBarH = 44;
+    fillRoundRect(
+      ctx,
+      padX,
+      curY,
+      innerW,
+      qBarH,
+      9,
+      qView.canClaim ? 'rgba(108, 44, 24, 0.95)' : 'rgba(24, 30, 40, 0.92)',
+      qView.canClaim ? '#ffd479' : 'rgba(216, 182, 118, 0.45)',
+      qView.canClaim ? 1.5 : 1
+    );
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = qView.canClaim ? '#ffe58f' : '#f4d694';
+    ctx.font = 'bold 11px serif';
+    const qProgTag = qView.canClaim ? '（可领赏）' : `(${qView.progressCount}/${qView.targetCount})`;
+    const qTitleLine = qView.allCleared
+      ? '五幕宿命长卷已圆满（15/15）'
+      : `主线卷轴·【${qView.quest.title}】${qProgTag}`;
+    ctx.fillText(qTitleLine, padX + 10, curY + 6);
+    ctx.fillStyle = '#bcc8d6';
+    ctx.font = '10px sans-serif';
+    const qSubLine = qView.allCleared
+      ? '苍梧子遗志已成，山海清宁'
+      : String(qView.quest.objectiveText || '').slice(0, 22);
+    ctx.fillText(qSubLine, padX + 10, curY + 24);
+    ctx.restore();
+    registerHit('camp_quest_scroll_btn', padX, curY, innerW - 146, qBarH, () => {
+      openModal('quest');
+    }, clipRect);
+
+    drawButton('camp_daily_lots_btn', padX + innerW - 142, curY + 8, 68, 28, `三签(${lotsView.doneCount}/3)`, {
+      bg: lotsView.canClaim ? 'rgba(164, 96, 22, 0.96)' : 'rgba(34, 52, 66, 0.92)',
+      border: lotsView.canClaim ? '#ffe28a' : '#7cc4fa',
+      fontSize: 10,
+      radius: 7,
+      clipRect,
+      onTap: () => openModal('dailyLots')
+    });
+    drawButton('camp_willow_btn', padX + innerW - 70, curY + 8, 62, 28, '射柳戏', {
+      bg: 'rgba(38, 86, 62, 0.94)',
+      border: '#81c995',
+      fontSize: 10,
+      radius: 7,
+      clipRect,
+      onTap: () => openModal('willow')
+    });
+
+    curY += qBarH + 8;
+
+    // 3B. 三周目难度境界切换条（凡尘境 1-20重 / 凶兽境 21-40重 / 荒神境 41-60重）
     const diffGap = 8;
     const diffW = (innerW - diffGap * 2) / 3;
     for (let i = 0; i < DIFFICULTY_OPTIONS.length; i += 1) {
       const opt = DIFFICULTY_OPTIONS[i];
       const dx = padX + i * (diffW + diffGap);
       const active = save.difficulty === opt.key;
+      const unlocked = CharacterProgression.isDifficultyUnlocked(save, opt.key);
       fillRoundRect(
         ctx,
         dx,
@@ -738,24 +851,29 @@ function createGameApp() {
         diffW,
         42,
         9,
-        active ? 'rgba(146, 48, 30, 0.94)' : 'rgba(24, 30, 38, 0.85)',
-        active ? '#ffd479' : 'rgba(160, 146, 118, 0.42)',
+        active ? 'rgba(146, 48, 30, 0.94)' : (unlocked ? 'rgba(24, 30, 38, 0.85)' : 'rgba(22, 24, 28, 0.72)'),
+        active ? '#ffd479' : (unlocked ? 'rgba(160, 146, 118, 0.42)' : 'rgba(110, 110, 110, 0.35)'),
         active ? 1.6 : 1
       );
       ctx.save();
       ctx.textAlign = 'center';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = active ? '#fff5d6' : '#d6cab6';
+      ctx.fillStyle = active ? '#fff5d6' : (unlocked ? '#d6cab6' : '#858d96');
       ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(opt.label, dx + diffW * 0.5, curY + 6);
+      ctx.fillText(unlocked ? opt.label : `${opt.label}·锁`, dx + diffW * 0.5, curY + 6);
       ctx.fillStyle = active ? '#f6d59a' : '#96a0ac';
       ctx.font = '10px sans-serif';
       ctx.fillText(opt.desc, dx + diffW * 0.5, curY + 24);
       ctx.restore();
       registerHit(`diff_${opt.key}`, dx, curY, diffW, 42, () => {
-        SaveContract.setDifficulty(save, opt.key);
+        const sw = CharacterProgression.trySwitchDifficulty(save, opt.key);
+        if (!sw.ok) {
+          showToast(sw.message);
+          return;
+        }
+        SaveContract.persistSave(save);
         AudioManager.play('hit_meat');
-        showToast(`已切换至【${opt.label}】！`);
+        showToast(sw.message);
       }, clipRect);
     }
 
@@ -865,6 +983,23 @@ function createGameApp() {
       ctx.fillText(towerLines[tl], padX + 68, curY + 26 + tl * 13);
     }
     ctx.restore();
+    const towerJieDu = TowerController.computeTowerJieDu(save.tower && save.tower.selectedJieDuContracts);
+    drawButton(
+      'tower_contract_btn',
+      padX + innerW - 128,
+      curY + 15,
+      52,
+      30,
+      towerJieDu > 0 ? `${towerJieDu}劫` : '劫数',
+      {
+        bg: 'rgba(64, 34, 88, 0.94)',
+        border: '#c084fc',
+        fontSize: 11,
+        radius: 8,
+        clipRect,
+        onTap: () => openModal('towerContract')
+      }
+    );
     drawButton(
       'start_tower_btn',
       padX + innerW - 72,
@@ -905,7 +1040,8 @@ function createGameApp() {
       const row = Math.floor(i / 2);
       const bx = padX + col * (tileW + colGap);
       const by = curY + row * (tileH + 6);
-      const lockedSmith = b.id === 'smith' && save.difficulty === 'normal';
+      const smithUnlocked = save.difficulty !== 'normal' || QuestEngine.isFeatureUnlocked(save, 'mining') || QuestEngine.isFeatureUnlocked(save, 'forging');
+      const lockedSmith = b.id === 'smith' && !smithUnlocked;
 
       fillRoundRect(
         ctx,
@@ -929,12 +1065,12 @@ function createGameApp() {
       ctx.fillText(b.title, bx + 54, by + 13);
       ctx.fillStyle = lockedSmith ? '#7c8187' : '#a8b6c4';
       ctx.font = '10px sans-serif';
-      ctx.fillText(lockedSmith ? '需切凶兽或荒神境' : b.sub, bx + 54, by + 34);
+      ctx.fillText(lockedSmith ? '完成断弦残铁开炉' : b.sub, bx + 54, by + 34);
       ctx.restore();
 
       registerHit(`building_${b.id}`, bx, by, tileW, tileH, () => {
         if (lockedSmith) {
-          showToast('老胡铁匠铺需在【凶兽境】或【荒神境】开炉！');
+          showToast('完成第一幕任务【断弦残铁】或踏入凶兽境即可开启灵脉铁匠铺！');
           return;
         }
         openModal(b.id);
@@ -972,13 +1108,18 @@ function createGameApp() {
 
     const titles = {
       newbieGift: '初入山海 · 新手大礼包',
+      potential: '潜能修行 · 四维自由加点',
+      quest: '苍梧遗卷 · 五幕主线任务',
+      willow: '百步穿杨 · 每日射柳戏',
+      dailyLots: '今日山海三签 · 守山日俸',
+      towerContract: '不周劫数契约 · 每周天象',
       roster: '青松名士录 · 五美五杰',
       bondStory: '名士羁绊与山海绝学',
       teahouse: '清风茶馆 · 沈清茗',
-      herbarium: '山林药圃 · 白芷本草',
-      smith: '百炼铁匠铺 · 铁手老胡',
-      fishery: '古渡鱼篓 · 江畔渔翁',
-      shop: '山脚杂货铺与御膳冰窖',
+      herbarium: '山林药圃与本草丹炉 · 白芷',
+      smith: '灵脉挖矿与百炼铁匠铺 · 老胡',
+      fishery: '古渡垂钓与跨游鱼篓 · 渔翁',
+      shop: '山脚杂货、御膳灶台与冰窖',
       bag: '随身行囊与护身符专袋',
       bestiary: '大荒博物 · 山海兽谱',
       settlement: '本局猎获结算',
@@ -1038,6 +1179,16 @@ function createGameApp() {
 
     if (ui.modalType === 'newbieGift') {
       endY = drawNewbieGiftModal(bodyRect, startY);
+    } else if (ui.modalType === 'potential') {
+      endY = drawPotentialModal(bodyRect, startY);
+    } else if (ui.modalType === 'quest') {
+      endY = drawQuestModal(bodyRect, startY);
+    } else if (ui.modalType === 'willow') {
+      endY = drawWillowModal(bodyRect, startY);
+    } else if (ui.modalType === 'dailyLots') {
+      endY = drawDailyLotsModal(bodyRect, startY);
+    } else if (ui.modalType === 'towerContract') {
+      endY = drawTowerContractModal(bodyRect, startY);
     } else if (ui.modalType === 'roster') {
       endY = drawRosterModal(bodyRect, startY);
     } else if (ui.modalType === 'bondStory') {
@@ -1071,6 +1222,451 @@ function createGameApp() {
     ui.modalScrollY = clamp(ui.modalScrollY, 0, ui.modalMaxScroll);
 
     ctx.restore();
+  }
+
+  function drawPotentialModal(rect, startY) {
+    let y = startY;
+    const prog = CharacterProgression.ensureProgressionState(save);
+    const effStats = SaveContract.computeEffectiveStats(save);
+    const expReq = CharacterProgression.getExpRequiredForLevel(prog.level);
+
+    // 顶部修行重数、历练条与待分配潜能
+    fillRoundRect(ctx, rect.x, y, rect.w, 86, 10, 'rgba(30, 26, 22, 0.94)', '#ffd479', 1.2);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffe599';
+    ctx.font = 'bold 14px serif';
+    const paragonStr = prog.paragonPoints > 0 ? ` · 封圣印记+${prog.paragonPoints}%寻宝` : '';
+    ctx.fillText(`当前境界：修行${prog.level}重（待分配潜能 ${prog.unspentPoints} 点）`, rect.x + 12, y + 10);
+    ctx.fillStyle = '#c4cdd6';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(`历练进度：${prog.exp}/${expReq}${paragonStr}`, rect.x + 12, y + 32);
+    ctx.fillStyle = effStats.netResist < 0 ? '#ff8a75' : '#92f2c4';
+    ctx.fillText(
+      `总伤 ${effStats.atk} · 破甲 ${effStats.armorPen} · 蓄力提速+${Math.round(effStats.drawSpeedBonus * 100)}% · 净抗性 ${effStats.netResist}%`,
+      rect.x + 12,
+      y + 50
+    );
+    ctx.fillStyle = '#a8d8f0';
+    ctx.fillText(
+      `气血 ${effStats.maxHp} · 内力 ${effStats.qiCap} · 寻宝吉运 ${effStats.mf}% · 元素增伤+${Math.round((effStats.elemDmgBonus || 0) * 100)}%`,
+      rect.x + 12,
+      y + 67
+    );
+    ctx.restore();
+    y += 94;
+
+    const attrRows = [
+      { key: 'bili', name: '臂力', desc: '每点物理伤害加一点八，每满十五加一破甲硬直（重弓穿戴门槛）', color: '#ff9f43' },
+      { key: 'shenfa', name: '身法', desc: '提升拉弓蓄力速、要害容错半径与要害暴击（轻弓箭壶门槛）', color: '#7bdcb5' },
+      { key: 'gengu', name: '根骨', desc: '每点气血加六、受击稳固，每满五点加一成自然抗性（重甲门槛）', color: '#f28b82' },
+      { key: 'shenshi', name: '神识', desc: '每点内力加四、元素涂矢增伤，每满四点加一寻宝（灵弩秘佩门槛）', color: '#8ab4f8' }
+    ];
+
+    for (let i = 0; i < attrRows.length; i += 1) {
+      const row = attrRows[i];
+      const curVal = prog.attrs[row.key] || 15;
+      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(24, 30, 38, 0.92)', row.color, 1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = row.color;
+      ctx.font = 'bold 13px sans-serif';
+      ctx.fillText(`${row.name}：${curVal}`, rect.x + 12, y + 8);
+      ctx.fillStyle = '#b9c6d4';
+      ctx.font = '10px sans-serif';
+      const dLines = wrapChineseLines(ctx, row.desc, rect.w - 118, 2);
+      for (let li = 0; li < dLines.length; li += 1) {
+        ctx.fillText(dLines[li], rect.x + 12, y + 27 + li * 13);
+      }
+      ctx.restore();
+
+      drawButton(`attr_add1_${row.key}`, rect.x + rect.w - 98, y + 16, 42, 28, '+1', {
+        disabled: prog.unspentPoints <= 0,
+        bg: 'rgba(42, 92, 68, 0.95)',
+        border: '#92f2c4',
+        fontSize: 12,
+        clipRect: rect,
+        onTap: () => {
+          const res = CharacterProgression.allocateAttribute(save, row.key, 1);
+          SaveContract.persistSave(save);
+          if (res.ok) AudioManager.play('hit_crit');
+          showToast(res.message);
+        }
+      });
+      drawButton(`attr_add5_${row.key}`, rect.x + rect.w - 50, y + 16, 42, 28, '+5', {
+        disabled: prog.unspentPoints <= 0,
+        bg: 'rgba(148, 62, 28, 0.95)',
+        border: '#ffd479',
+        fontSize: 12,
+        clipRect: rect,
+        onTap: () => {
+          const res = CharacterProgression.allocateAttribute(save, row.key, 5);
+          SaveContract.persistSave(save);
+          if (res.ok) AudioManager.play('hit_crit');
+          showToast(res.message);
+        }
+      });
+      y += 66;
+    }
+
+    // 标红提示因属性不足而暂封的已穿戴器械
+    for (let i = 0; i < SaveContract.EQUIPMENT_SLOTS.length; i += 1) {
+      const slot = SaveContract.EQUIPMENT_SLOTS[i];
+      const st = effStats.slotStates[slot];
+      if (st && st.item && st.attrSealed) {
+        fillRoundRect(ctx, rect.x, y, rect.w, 34, 8, 'rgba(92, 22, 22, 0.92)', '#ff6b6b', 1.2);
+        ctx.save();
+        ctx.fillStyle = '#ff9c9c';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(`【${st.item.name}】${st.sealReason}（补足潜能即恢复）`, rect.x + 10, y + 17);
+        ctx.restore();
+        y += 40;
+      }
+    }
+
+    const pillQty = Math.floor(Number(save.materials && save.materials.item_xisui_pill) || 0);
+    drawButton('respec_xisui_btn', rect.x, y + 4, rect.w, 36, `服洗髓易筋丹重置潜能（现有 ${pillQty} 枚）`, {
+      bg: pillQty > 0 ? 'rgba(138, 42, 82, 0.95)' : 'rgba(48, 52, 60, 0.85)',
+      border: pillQty > 0 ? '#ffd479' : '#7c8490',
+      fontSize: 12,
+      clipRect: rect,
+      onTap: () => {
+        const res = CharacterProgression.respecAttributes(save);
+        if (res.ok) {
+          SaveContract.persistSave(save);
+          AudioManager.play('sky_beam');
+        }
+        showToast(res.message);
+      }
+    });
+    y += 48;
+    return y;
+  }
+
+  function drawQuestModal(rect, startY) {
+    let y = startY;
+    const qView = QuestEngine.getCurrentQuestView(save);
+    const list = QuestEngine.getQuestListView(save);
+
+    if (!qView.allCleared && qView.quest) {
+      const q = qView.quest;
+      const lines = (q.dialogue && q.dialogue.lines) || [];
+      const cardH = 128 + lines.length * 16;
+      fillRoundRect(ctx, rect.x, y, rect.w, cardH, 10, 'rgba(30, 24, 20, 0.95)', '#ffd479', 1.3);
+      drawPortraitCircle(ctx, canvas, q.npcId, rect.x + 34, y + 36, 24, '#ffd479');
+
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffe28a';
+      ctx.font = 'bold 13px serif';
+      ctx.fillText(`${qView.act ? qView.act.title : '主线'} · 【${q.title}】`, rect.x + 66, y + 10);
+      ctx.fillStyle = '#92f2c4';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`派发：${q.npcName} · 修行${q.requiredLevel}重 · 进度 ${qView.progressCount}/${qView.targetCount}`, rect.x + 66, y + 29);
+      ctx.fillStyle = '#e8dfd0';
+      ctx.font = '11px sans-serif';
+      for (let i = 0; i < lines.length; i += 1) {
+        ctx.fillText(lines[i], rect.x + 12, y + 66 + i * 16);
+      }
+      ctx.fillStyle = '#ffd166';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`永久赏格：${q.rewardSummary}`, rect.x + 12, y + 66 + lines.length * 16 + 4);
+      ctx.restore();
+
+      const choices = (q.dialogue && q.dialogue.choices) || [];
+      const btnY = y + cardH - 36;
+      const halfW = (rect.w - 28) * 0.5;
+      for (let ci = 0; ci < Math.min(2, choices.length); ci += 1) {
+        const ch = choices[ci];
+        drawButton(`quest_choice_${ci}`, rect.x + 10 + ci * (halfW + 8), btnY, halfW, 28, ch.text.slice(0, 12), {
+          bg: qView.canClaim ? 'rgba(156, 48, 28, 0.96)' : 'rgba(38, 52, 66, 0.92)',
+          border: qView.canClaim ? '#ffe28a' : '#8ab4f8',
+          fontSize: 10,
+          clipRect: rect,
+          onTap: () => {
+            if (qView.canClaim) {
+              const res = QuestEngine.claimQuestReward(save, q.id, ci);
+              if (res.ok) {
+                SaveContract.persistSave(save);
+                AudioManager.play('sky_beam');
+                ui.questLastReply = res.reply || '';
+              }
+              showToast(res.message);
+            } else {
+              ui.questLastReply = ch.reply || q.objectiveText;
+              showToast(ch.reply || q.objectiveText);
+            }
+          }
+        });
+      }
+      y += cardH + 8;
+    }
+
+    if (ui.questLastReply) {
+      fillRoundRect(ctx, rect.x, y, rect.w, 34, 8, 'rgba(32, 48, 42, 0.92)', '#92f2c4', 1);
+      ctx.save();
+      ctx.fillStyle = '#d8ffe8';
+      ctx.font = '11px sans-serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(ui.questLastReply).slice(0, 30), rect.x + 10, y + 17);
+      ctx.restore();
+      y += 40;
+    }
+
+    ctx.save();
+    ctx.fillStyle = '#f2d394';
+    ctx.font = 'bold 12px serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`五幕宿命主线总录（已成 ${qView.completedCount}/${qView.totalCount}）`, rect.x + 2, y);
+    ctx.restore();
+    y += 20;
+
+    for (let i = 0; i < list.length; i += 1) {
+      const item = list[i];
+      const statusText = item.status === 'claimed'
+        ? '已圆满'
+        : (item.status === 'ready_to_claim' ? '可领赏' : (item.status === 'active' ? '进行中' : `修行${item.requiredLevel}重`));
+      const borderColor = item.status === 'claimed'
+        ? 'rgba(123, 220, 181, 0.5)'
+        : (item.status === 'ready_to_claim' ? '#ffd479' : 'rgba(140, 150, 165, 0.35)');
+      fillRoundRect(ctx, rect.x, y, rect.w, 46, 8, 'rgba(22, 28, 36, 0.92)', borderColor, 1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = item.status === 'claimed' ? '#92f2c4' : '#fae7c2';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(`${item.order}. 【${item.title}】(${statusText})`, rect.x + 10, y + 7);
+      ctx.fillStyle = '#aeb9c4';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(String(item.rewardSummary).slice(0, 26), rect.x + 10, y + 25);
+      ctx.restore();
+      y += 52;
+    }
+    return y;
+  }
+
+  function drawWillowModal(rect, startY) {
+    let y = startY;
+    if (!ui.willowSession) {
+      ui.willowSession = CampProfessions.createWillowArcherySession(save);
+    }
+    const ws = ui.willowSession;
+    fillRoundRect(ctx, rect.x, y, rect.w, 62, 10, 'rgba(26, 42, 34, 0.94)', '#81c995', 1.2);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#d8ffe4';
+    ctx.font = 'bold 13px serif';
+    ctx.fillText(`百步穿杨·射柳戏 · 余时 ${Math.ceil(ws.timeLeftSec)}秒 · 柳箭 ${ws.arrowsLeft}`, rect.x + 12, y + 10);
+    ctx.fillStyle = '#a8d4bc';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(`每日固定天象种子靶场 · 零反击解压 · 当前得分 ${ws.score}`, rect.x + 12, y + 34);
+    ctx.restore();
+    y += 70;
+
+    for (let i = 0; i < ws.targets.length; i += 1) {
+      const t = ws.targets[i];
+      fillRoundRect(ctx, rect.x, y, rect.w, 72, 9, 'rgba(22, 30, 38, 0.92)', t.hit ? '#7bdcb5' : '#ffd479', 1.1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = t.hit ? '#92f2c4' : '#ffe28a';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`${i + 1}. ${t.name}${t.hit ? ' · 已巧中！' : ''}`, rect.x + 10, y + 8);
+      ctx.fillStyle = '#b4c2d0';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(t.hint, rect.x + 10, y + 26);
+      // 游动标尺指示
+      const barX = rect.x + 10;
+      const barW = rect.w - 92;
+      fillRoundRect(ctx, barX, y + 46, barW, 12, 5, 'rgba(14, 18, 24, 0.9)', '#6b7888', 1);
+      ctx.fillStyle = 'rgba(123, 220, 181, 0.45)';
+      ctx.fillRect(barX + barW * 0.25, y + 47, barW * 0.50, 10);
+      const px = barX + barW * clamp(t.posX / 100, 0.05, 0.95);
+      ctx.fillStyle = t.hit ? '#7bdcb5' : '#ffd479';
+      ctx.fillRect(px - 3, y + 44, 6, 16);
+      ctx.restore();
+
+      drawButton(`willow_shoot_${i}`, rect.x + rect.w - 72, y + 20, 62, 30, t.hit ? '已中' : '放箭', {
+        disabled: t.hit || !ws.active || ws.arrowsLeft <= 0,
+        bg: 'rgba(156, 52, 30, 0.95)',
+        border: '#ffd479',
+        fontSize: 12,
+        clipRect: rect,
+        onTap: () => {
+          const out = CampProfessions.shootWillowTarget(save, ws, i);
+          if (out.ok) {
+            SaveContract.persistSave(save);
+            AudioManager.play(out.hit ? 'hit_crit' : 'arrow_shot');
+          }
+          showToast(out.message);
+        }
+      });
+      y += 80;
+    }
+
+    const remainingT = ws.targets.filter((x) => !x.hit).length;
+    if (remainingT === 1 && ws.arrowsLeft === 0 && !ws.extraUsed) {
+      drawButton('willow_extra_arrows_btn', rect.x, y, rect.w, 34, '差一靶未中：补领追风箭二支', {
+        bg: 'rgba(148, 56, 26, 0.96)',
+        border: '#ffe28a',
+        fontSize: 12,
+        clipRect: rect,
+        onTap: () => {
+          CampProfessions.claimWillowExtraArrows(save, ws, {}, (r) => {
+            if (r.ok) {
+              SaveContract.persistSave(save);
+              AudioManager.play('sky_beam');
+            }
+            showToast(r.message);
+          });
+        }
+      });
+      y += 42;
+    }
+
+    drawButton('willow_restart_btn', rect.x, y, rect.w, 32, '重开一局射柳练手', {
+      bg: 'rgba(42, 62, 74, 0.92)',
+      border: '#8ab4f8',
+      fontSize: 12,
+      clipRect: rect,
+      onTap: () => {
+        ui.willowSession = CampProfessions.createWillowArcherySession(save);
+        showToast('新靶已悬好，五支柳箭请试锋！');
+      }
+    });
+    return y + 40;
+  }
+
+  function drawDailyLotsModal(rect, startY) {
+    let y = startY;
+    const view = CampProfessions.getDailyThreeLotsView(save);
+    fillRoundRect(ctx, rect.x, y, rect.w, 58, 10, 'rgba(34, 28, 22, 0.94)', '#ffd479', 1.2);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#ffe599';
+    ctx.font = 'bold 13px serif';
+    ctx.fillText(`今日山海三签（已完成 ${view.doneCount}/${view.totalCount}）`, rect.x + 12, y + 10);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '11px sans-serif';
+    ctx.fillText('约三分钟轻松打满三签，一键领【守山日俸匣】', rect.x + 12, y + 32);
+    ctx.restore();
+    y += 66;
+
+    for (let i = 0; i < view.goals.length; i += 1) {
+      const g = view.goals[i];
+      fillRoundRect(ctx, rect.x, y, rect.w, 48, 8, 'rgba(24, 30, 38, 0.92)', g.done ? '#7bdcb5' : 'rgba(216, 182, 118, 0.4)', 1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = g.done ? '#92f2c4' : '#f4e6cc';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`${i + 1}. ${g.label}`, rect.x + 12, y + 24);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = g.done ? '#92f2c4' : '#ffd479';
+      ctx.fillText(`${g.current}/${g.target}`, rect.x + rect.w - 12, y + 24);
+      ctx.restore();
+      y += 56;
+    }
+
+    drawButton('claim_daily_lots_btn', rect.x, y + 4, rect.w, 38, view.claimed ? '今日守山日俸匣已领' : '一键领取【守山日俸匣】', {
+      disabled: !view.canClaim,
+      bg: view.canClaim ? 'rgba(176, 54, 28, 0.96)' : 'rgba(54, 58, 66, 0.88)',
+      border: view.canClaim ? '#ffe28a' : '#808892',
+      fontSize: 13,
+      clipRect: rect,
+      onTap: () => {
+        const res = CampProfessions.claimDailyThreeLotsReward(save);
+        if (res.ok) {
+          SaveContract.persistSave(save);
+          AudioManager.play('sky_beam');
+        }
+        showToast(res.message);
+      }
+    });
+    return y + 50;
+  }
+
+  function drawTowerContractModal(rect, startY) {
+    let y = startY;
+    const weekly = OnlineSeedSync.getCachedWeeklyConfig();
+    const unlocked = TowerController.isJieDuUnlocked(save);
+    if (!save.tower.selectedJieDuContracts || typeof save.tower.selectedJieDuContracts !== 'object') {
+      save.tower.selectedJieDuContracts = { wind_turbulence: false, phantom_mirror: false, iron_shell: false };
+    }
+    const sel = save.tower.selectedJieDuContracts;
+    const curJieDu = TowerController.computeTowerJieDu(sel);
+
+    fillRoundRect(ctx, rect.x, y, rect.w, 68, 10, 'rgba(34, 22, 44, 0.94)', '#c084fc', 1.2);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#e9d5ff';
+    ctx.font = 'bold 13px serif';
+    ctx.fillText(`本周天象：${weekly.weatherTheme.label}`, rect.x + 12, y + 10);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '11px sans-serif';
+    ctx.fillText(`当前不周劫数：第 ${curJieDu} 劫（古宝掉率递增 · 历史最高 ${save.tower.highestJieDuCleared || 0} 劫）`, rect.x + 12, y + 32);
+    ctx.fillStyle = '#ffd479';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(unlocked ? '自由勾选下方劫度契约，每升一劫古宝权重提升' : '首通通天塔第十层或踏入荒神境后解锁不周劫数', rect.x + 12, y + 50);
+    ctx.restore();
+    y += 76;
+
+    const list = ((allData.professions && allData.professions.towerContracts && allData.professions.towerContracts.contracts) || []);
+    for (let i = 0; i < list.length; i += 1) {
+      const c = list[i];
+      const on = Boolean(sel[c.id]);
+      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, on ? 'rgba(72, 32, 92, 0.94)' : 'rgba(24, 30, 38, 0.92)', on ? '#e879f9' : 'rgba(150, 140, 170, 0.4)', 1.2);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = on ? '#f5d0fe' : '#e2e8f0';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`${c.name}（+${c.jieDuWeight}劫 · 掉宝+${c.dropBonusPct}%）`, rect.x + 10, y + 8);
+      ctx.fillStyle = '#b4c2d0';
+      ctx.font = '10px sans-serif';
+      const clines = wrapChineseLines(ctx, c.desc, rect.w - 86, 2);
+      for (let li = 0; li < clines.length; li += 1) {
+        ctx.fillText(clines[li], rect.x + 10, y + 27 + li * 13);
+      }
+      ctx.restore();
+
+      drawButton(`tower_ct_${c.id}`, rect.x + rect.w - 68, y + 16, 58, 28, on ? '已启' : '勾选', {
+        disabled: !unlocked,
+        bg: on ? 'rgba(154, 48, 122, 0.95)' : 'rgba(42, 48, 60, 0.9)',
+        border: on ? '#ffd479' : '#94a3b8',
+        fontSize: 11,
+        clipRect: rect,
+        onTap: () => {
+          sel[c.id] = !sel[c.id];
+          SaveContract.persistSave(save);
+          AudioManager.play('hit_meat');
+          showToast(`已${sel[c.id] ? '开启' : '取消'}契约【${c.name}】`);
+        }
+      });
+      y += 68;
+    }
+
+    drawButton('tower_enter_with_jiedu', rect.x, y + 4, rect.w, 36, `携第 ${curJieDu} 劫契约踏入通天塔`, {
+      disabled: !SaveContract.isTowerUnlocked(save) || SaveContract.getTowerRemainingRuns(save) <= 0,
+      bg: 'rgba(148, 42, 92, 0.96)',
+      border: '#ffd479',
+      fontSize: 13,
+      clipRect: rect,
+      onTap: () => {
+        startTowerHunt({ startFloor: 1, contracts: sel });
+      }
+    });
+    return y + 48;
   }
 
   function drawRosterModal(rect, startY) {
@@ -1194,6 +1790,29 @@ function createGameApp() {
       }
     });
     y += 96;
+
+    // 苍梧子之谜 · 当前剧情阶段专属证言
+    const testimony = QuestEngine.getNpcTestimony(save, bond.charId);
+    if (testimony && Array.isArray(testimony.lines) && testimony.lines.length > 0) {
+      const tText = testimony.lines.join(' ');
+      ctx.font = '11px sans-serif';
+      const tLines = wrapChineseLines(ctx, tText, rect.w - 20, 4);
+      const tH = 28 + tLines.length * 15;
+      fillRoundRect(ctx, rect.x, y, rect.w, tH, 8, 'rgba(38, 28, 24, 0.92)', '#e6be74', 1.1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffd479';
+      ctx.font = 'bold 11px serif';
+      ctx.fillText('旧日证言 · 苍梧残迹', rect.x + 10, y + 7);
+      ctx.fillStyle = '#f0e2c8';
+      ctx.font = '11px sans-serif';
+      for (let ti = 0; ti < tLines.length; ti += 1) {
+        ctx.fillText(tLines[ti], rect.x + 10, y + 24 + ti * 15);
+      }
+      ctx.restore();
+      y += tH + 8;
+    }
 
     // 知己 / 同心绝学卡
     const passiveLines = [
@@ -1548,6 +2167,125 @@ function createGameApp() {
       y += 38;
     }
 
+    // 贰 · 本草丹炉炼金（八卦丹炉寒热药性交替扇风/凝露 -> 元素涂矢膏/太虚紫金丹/洗髓易筋丹）
+    const activeCoat = (save.professions && save.professions.alchemy && save.professions.alchemy.activeCoating) || { id: '', name: '', charges: 0 };
+    ctx.save();
+    ctx.fillStyle = '#92f2c4';
+    ctx.font = 'bold 12px serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const coatTag = activeCoat.charges > 0 ? `已涂【${activeCoat.name}】余${activeCoat.charges}矢` : '未涂元素附魔膏';
+    ctx.fillText(`贰 · 本草丹炉炼金（${coatTag}）`, rect.x + 2, y + 6);
+    ctx.restore();
+    y += 26;
+
+    if (ui.alchemySession && ui.alchemySession.active) {
+      const as = ui.alchemySession;
+      fillRoundRect(ctx, rect.x, y, rect.w, 108, 10, 'rgba(26, 42, 38, 0.96)', '#92f2c4', 1.4);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffe28a';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`八卦丹炉：${as.recipeName}（第${as.phaseIdx + 1}/${as.totalPhases}转 · 稳定${as.stability}%）`, rect.x + 10, y + 10);
+      ctx.fillStyle = '#c8f8e4';
+      ctx.font = '11px sans-serif';
+      const hintTxt = as.neededAction === 'fan' ? '当前药性偏寒，请点【扇风】提丹火！' : '当前炉火偏炽，请点【凝露】镇丹气！';
+      ctx.fillText(hintTxt, rect.x + 10, y + 32);
+      ctx.restore();
+
+      const halfW = (rect.w - 28) * 0.5;
+      drawButton('alchemy_act_fan', rect.x + 10, y + 60, halfW, 34, '扇风提火', {
+        bg: as.neededAction === 'fan' ? 'rgba(176, 62, 28, 0.96)' : 'rgba(52, 46, 44, 0.9)',
+        border: '#ffd479',
+        fontSize: 12,
+        clipRect: rect,
+        onTap: () => {
+          const r = CampProfessions.actAlchemyCauldron(as, 'fan');
+          AudioManager.play(r.matched ? 'hit_crit' : 'hit_meat');
+          if (r.completed) {
+            const out = CampProfessions.finishAlchemySession(save, as);
+            ui.alchemySession = null;
+            if (out.ok) SaveContract.persistSave(save);
+            showToast(out.message);
+          } else {
+            showToast(r.message);
+          }
+        }
+      });
+      drawButton('alchemy_act_dew', rect.x + 18 + halfW, y + 60, halfW, 34, '凝露镇火', {
+        bg: as.neededAction === 'dew' ? 'rgba(34, 108, 128, 0.96)' : 'rgba(42, 48, 56, 0.9)',
+        border: '#7ef5dd',
+        fontSize: 12,
+        clipRect: rect,
+        onTap: () => {
+          const r = CampProfessions.actAlchemyCauldron(as, 'dew');
+          AudioManager.play(r.matched ? 'hit_crit' : 'hit_meat');
+          if (r.completed) {
+            const out = CampProfessions.finishAlchemySession(save, as);
+            ui.alchemySession = null;
+            if (out.ok) SaveContract.persistSave(save);
+            showToast(out.message);
+          } else {
+            showToast(r.message);
+          }
+        }
+      });
+      y += 116;
+    }
+
+    const alcRecipes = CampProfessions.getAlchemyRecipes();
+    for (let i = 0; i < alcRecipes.length; i += 1) {
+      const r = alcRecipes[i];
+      const haveQty = Math.floor(Number(save.materials && save.materials[r.id]) || 0);
+      fillRoundRect(ctx, rect.x, y, rect.w, 60, 8, 'rgba(24, 32, 38, 0.92)', 'rgba(123, 220, 181, 0.42)', 1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#f6e4bc';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`${r.name}（现有 ${haveQty}）`, rect.x + 10, y + 8);
+      ctx.fillStyle = '#aeb9c6';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(String(r.desc).slice(0, 22), rect.x + 10, y + 27);
+      ctx.fillText(`耗猎金${r.costGold}`, rect.x + 10, y + 42);
+      ctx.restore();
+
+      drawButton(`alchemy_brew_${r.id}`, rect.x + rect.w - 116, y + 16, 52, 28, '开炉', {
+        bg: 'rgba(38, 96, 72, 0.95)',
+        border: '#92f2c4',
+        fontSize: 11,
+        clipRect: rect,
+        onTap: () => {
+          const sess = CampProfessions.createAlchemySession(save, r.id);
+          if (!sess.ok) {
+            showToast(sess.message);
+            return;
+          }
+          ui.alchemySession = sess;
+          showToast(`八卦丹炉已启，依寒热交替点按扇风与凝露！`);
+        }
+      });
+      if (r.kind === 'coating') {
+        drawButton(`alchemy_coat_${r.id}`, rect.x + rect.w - 60, y + 16, 52, 28, '涂矢', {
+          disabled: haveQty <= 0,
+          bg: 'rgba(154, 52, 28, 0.95)',
+          border: '#ffd479',
+          fontSize: 11,
+          clipRect: rect,
+          onTap: () => {
+            const out = CampProfessions.applyElementalCoating(save, r.id);
+            if (out.ok) {
+              SaveContract.persistSave(save);
+              AudioManager.play('sky_beam');
+            }
+            showToast(out.message);
+          }
+        });
+      }
+      y += 66;
+    }
+
     return y;
   }
 
@@ -1566,6 +2304,107 @@ function createGameApp() {
     ctx.fillText('先择词缀再开炉，三锤入赤金火候评定【巧夺天工】', rect.x + 62, y + 34);
     ctx.restore();
     y += 74;
+
+    // 灵脉挖矿 40 秒九宫裂隙快敲 + 阶梯宝弓 + 陨铁箭簇 + 不周陨铁重铸
+    const prMine = CampProfessions.ensureProfessionsState(save).mining;
+    const ironOre = Math.floor(Number(save.materials && save.materials.ore_cold_iron) || 0);
+    const copperOre = Math.floor(Number(save.materials && save.materials.ore_crimson_copper) || 0);
+    const meteorOre = Math.floor(Number(save.materials && save.materials.ore_buzhou_meteor) || 0);
+
+    fillRoundRect(ctx, rect.x, y, rect.w, 56, 9, 'rgba(34, 28, 42, 0.94)', '#bd93f9', 1.1);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#e9d5ff';
+    ctx.font = 'bold 12px serif';
+    ctx.fillText(`灵脉挖矿 · 精力 ${prMine.dailyStamina}/${prMine.maxDailyStamina}`, rect.x + 10, y + 8);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(`寒铁 ${ironOre} · 赤铜 ${copperOre} · 不周陨铁 ${meteorOre}`, rect.x + 10, y + 29);
+    ctx.restore();
+    drawButton('start_mining_btn', rect.x + rect.w - 134, y + 14, 62, 28, '下矿凿石', {
+      bg: 'rgba(128, 52, 168, 0.95)',
+      border: '#e9d5ff',
+      fontSize: 11,
+      clipRect: rect,
+      onTap: () => {
+        const s = CampProfessions.createMiningSession(save);
+        if (!s.ok) {
+          showToast(s.message);
+          return;
+        }
+        SaveContract.persistSave(save);
+        ui.miningSession = s;
+      }
+    });
+    drawButton('craft_meteor_arrow_btn', rect.x + rect.w - 68, y + 14, 60, 28, '陨铁箭', {
+      bg: 'rgba(148, 62, 28, 0.94)',
+      border: '#ffd479',
+      fontSize: 11,
+      clipRect: rect,
+      onTap: () => {
+        const out = CampProfessions.craftMeteorPierceArrows(save, 1);
+        if (out.ok) {
+          SaveContract.persistSave(save);
+          AudioManager.play('hit_crit');
+        }
+        showToast(out.message);
+      }
+    });
+    y += 64;
+
+    if (ui.miningSession && ui.miningSession.active) {
+      const ms = ui.miningSession;
+      fillRoundRect(ctx, rect.x, y, rect.w, 168, 10, 'rgba(26, 22, 34, 0.96)', '#bd93f9', 1.4);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffd479';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`九宫灵脉裂隙 · 余时 ${Math.ceil(ms.timeLeftSec)}秒 · 暴击 ${ms.critHits}次`, rect.x + 10, y + 8);
+      ctx.restore();
+      const cellGap = 6;
+      const cellW = (rect.w - 20 - cellGap * 2) / 3;
+      const cellH = 34;
+      for (let ci = 0; ci < 9; ci += 1) {
+        const cell = ms.cells[ci];
+        const col = ci % 3;
+        const row = Math.floor(ci / 3);
+        const cx = rect.x + 10 + col * (cellW + cellGap);
+        const cy = y + 32 + row * (cellH + 6);
+        const label = cell.kind === 'empty' ? '岩壁' : cell.oreName;
+        drawButton(`mine_cell_${ci}`, cx, cy, cellW, cellH, label, {
+          bg: cell.kind === 'mole' ? 'rgba(156, 36, 36, 0.95)' : (cell.kind === 'ore' ? 'rgba(54, 42, 86, 0.95)' : 'rgba(30, 34, 40, 0.85)'),
+          border: cell.kind === 'empty' ? '#58606c' : cell.color,
+          fontSize: 10,
+          clipRect: rect,
+          onTap: () => {
+            const r = CampProfessions.tapMiningCell(ms, ci);
+            if (r.ok) AudioManager.play(r.kind === 'mole' ? 'boss_roar' : (r.isCrit ? 'sky_beam' : 'hit_meat'));
+            showToast(r.message);
+            if (ms.finished) {
+              const fin = CampProfessions.finishMiningSession(save, ms);
+              ui.miningSession = null;
+              SaveContract.persistSave(save);
+              showToast(fin.message);
+            }
+          }
+        });
+      }
+      drawButton('finish_mining_now', rect.x + rect.w - 78, y + 4, 68, 22, '立即收镐', {
+        bg: 'rgba(64, 52, 44, 0.92)',
+        border: '#c4b090',
+        fontSize: 10,
+        clipRect: rect,
+        onTap: () => {
+          const fin = CampProfessions.finishMiningSession(save, ms);
+          ui.miningSession = null;
+          SaveContract.persistSave(save);
+          showToast(fin.message);
+        }
+      });
+      y += 176;
+    }
 
     // 词缀偏向三选一
     const afW = (rect.w - 12) / 3;
@@ -1710,6 +2549,77 @@ function createGameApp() {
     ctx.restore();
     y += 80;
 
+    // 零 · 古渡垂钓（碧波溜鱼条：按住拉线、松开泄力，保持绿区满两秒半起竿得灵鱼与伴生灵珠）
+    fillRoundRect(ctx, rect.x, y, rect.w, 50, 9, 'rgba(20, 42, 54, 0.94)', '#4fd1c5', 1.1);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#b2f5ea';
+    ctx.font = 'bold 12px serif';
+    ctx.fillText('零 · 古渡垂钓（灵鱼入御膳 · 伴生灵珠入护身符）', rect.x + 10, y + 25);
+    ctx.restore();
+    drawButton('start_fishing_btn', rect.x + rect.w - 76, y + 11, 66, 28, '抛竿垂钓', {
+      bg: 'rgba(28, 108, 122, 0.96)',
+      border: '#81e6d9',
+      fontSize: 11,
+      clipRect: rect,
+      onTap: () => {
+        ui.fishingSession = CampProfessions.createFishingSession(save);
+        showToast('鱼漂入水起波纹，按住拉线稳在绿区满两秒半起竿！');
+      }
+    });
+    y += 58;
+
+    if (ui.fishingSession && ui.fishingSession.active) {
+      const fs = ui.fishingSession;
+      fillRoundRect(ctx, rect.x, y, rect.w, 104, 10, 'rgba(18, 36, 48, 0.96)', '#4fd1c5', 1.4);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#81e6d9';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`碧波溜鱼条 · 进度 ${fs.holdProgressSec.toFixed(1)}/${fs.holdTargetSec}秒 · 余${Math.ceil(fs.timeLeftSec)}秒`, rect.x + 10, y + 8);
+      const bx = rect.x + 10;
+      const bw = rect.w - 20;
+      fillRoundRect(ctx, bx, y + 32, bw, 18, 6, 'rgba(12, 20, 28, 0.92)', '#63b3ed', 1);
+      const gx = bx + bw * clamp((fs.zoneCenter - fs.zoneHalfWidth) / 100, 0, 1);
+      const gw = bw * clamp((fs.zoneHalfWidth * 2) / 100, 0.08, 0.8);
+      ctx.fillStyle = 'rgba(72, 219, 152, 0.55)';
+      ctx.fillRect(gx, y + 33, gw, 16);
+      const bobX = bx + bw * clamp(fs.bobberPos / 100, 0.02, 0.98);
+      ctx.fillStyle = '#ffe58f';
+      ctx.fillRect(bobX - 4, y + 29, 8, 24);
+      ctx.restore();
+
+      const halfW = (rect.w - 28) * 0.5;
+      drawButton('fish_reel_toggle', rect.x + 10, y + 64, halfW, 28, fs.holding ? '松开泄力' : '拉线提竿', {
+        bg: fs.holding ? 'rgba(164, 72, 28, 0.96)' : 'rgba(28, 118, 102, 0.96)',
+        border: '#ffe28a',
+        fontSize: 12,
+        clipRect: rect,
+        onTap: () => {
+          fs.holding = !fs.holding;
+        }
+      });
+      drawButton('fish_golden_hook', rect.x + 18 + halfW, y + 64, halfW, 28, '龙涎金钩必中', {
+        bg: 'rgba(154, 96, 22, 0.95)',
+        border: '#ffd479',
+        fontSize: 11,
+        clipRect: rect,
+        onTap: () => {
+          CampProfessions.claimFishingGoldenHook(save, fs, {}, (r) => {
+            ui.fishingSession = null;
+            if (r.ok) {
+              SaveContract.persistSave(save);
+              AudioManager.play('sky_beam');
+            }
+            showToast(r.message);
+          });
+        }
+      });
+      y += 112;
+    }
+
     // 跨游灵饵秘方（写入 guofeng_matrix_save_v1）
     ctx.save();
     ctx.fillStyle = '#90cdf4';
@@ -1820,20 +2730,21 @@ function createGameApp() {
   function drawShopModal(rect, startY) {
     let y = startY;
 
-    // 顶部四页签
-    const tabGap = 6;
-    const tabW = (rect.w - tabGap * 3) / 4;
+    // 顶部五页签（解兽卖肉 / 御膳灶台 / 白鹤药篓 / 杂货军械 / 御膳冰窖）
+    const tabGap = 4;
+    const tabW = (rect.w - tabGap * (SHOP_TABS.length - 1)) / SHOP_TABS.length;
     for (let i = 0; i < SHOP_TABS.length; i += 1) {
       const tb = SHOP_TABS[i];
       const active = ui.shopTab === tb.key;
       drawButton(`shop_tab_${tb.key}`, rect.x + i * (tabW + tabGap), y, tabW, 28, tb.label, {
         bg: active ? 'rgba(148, 48, 30, 0.95)' : 'rgba(30, 36, 44, 0.9)',
         border: active ? '#ffd479' : '#7b8490',
-        fontSize: 11,
+        fontSize: 10,
         clipRect: rect,
         onTap: () => {
           ui.shopTab = tb.key;
           ui.dissectGame = null;
+          ui.cookingSession = null;
           ui.modalScrollY = 0;
         }
       });
@@ -1841,6 +2752,119 @@ function createGameApp() {
     y += 36;
 
     const prices = (allData.equipment && allData.equipment.lootPrices) || {};
+
+    if (ui.shopTab === 'cooking') {
+      const prCook = CampProfessions.ensureProfessionsState(save).cooking;
+      const tastedCnt = Object.keys(prCook.firstTastedDishes || {}).length;
+      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(42, 28, 22, 0.94)', '#f6ad55', 1.1);
+      drawPortraitCircle(ctx, canvas, 'zheng_paoding', rect.x + 30, y + 30, 21, '#f6ad55');
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffe599';
+      ctx.font = 'bold 12px serif';
+      ctx.fillText(`郑庖丁 · 御膳烹饪（首尝极品 ${tastedCnt}/4 道）`, rect.x + 58, y + 10);
+      ctx.fillStyle = '#d4c3b0';
+      ctx.font = '10px sans-serif';
+      ctx.fillText('连护三局全抗专克凶兽荒神负抗，首尝极品永久加十气血', rect.x + 58, y + 32);
+      ctx.restore();
+      y += 68;
+
+      if (ui.cookingSession && ui.cookingSession.active) {
+        const cs = ui.cookingSession;
+        fillRoundRect(ctx, rect.x, y, rect.w, 108, 10, 'rgba(48, 26, 18, 0.96)', '#ffd479', 1.4);
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#ffd479';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(`御膳灶台：${cs.dishName} · 进度 ${Math.round(cs.progress)}% · 火温 ${Math.round(cs.heat)}`, rect.x + 10, y + 8);
+        const bx = rect.x + 10;
+        const bw = rect.w - 20;
+        fillRoundRect(ctx, bx, y + 32, bw, 16, 5, 'rgba(18, 14, 12, 0.92)', '#948270', 1);
+        ctx.fillStyle = 'rgba(255, 200, 68, 0.50)';
+        ctx.fillRect(bx + bw * (cs.sweetMin / 100), y + 33, bw * ((cs.sweetMax - cs.sweetMin) / 100), 14);
+        ctx.fillStyle = '#fff5d6';
+        ctx.fillRect(bx + bw * clamp(cs.heat / 100, 0.02, 0.98) - 3, y + 30, 6, 20);
+        ctx.restore();
+
+        const halfW = (rect.w - 28) * 0.5;
+        drawButton('cook_fan_btn', rect.x + 10, y + 64, halfW, 30, '扇锤添火', {
+          bg: 'rgba(176, 58, 26, 0.96)',
+          border: '#ffd479',
+          fontSize: 12,
+          clipRect: rect,
+          onTap: () => {
+            CampProfessions.fanCookingFire(cs, 16);
+            AudioManager.play('hit_meat');
+          }
+        });
+        drawButton('cook_finish_btn', rect.x + 18 + halfW, y + 64, halfW, 30, '颠勺出锅', {
+          bg: 'rgba(42, 106, 72, 0.95)',
+          border: '#92f2c4',
+          fontSize: 12,
+          clipRect: rect,
+          onTap: () => {
+            const out = CampProfessions.finishCookingSession(save, cs);
+            ui.cookingSession = null;
+            if (out.ok) {
+              SaveContract.persistSave(save);
+              AudioManager.play('sky_beam');
+            }
+            showToast(out.message);
+          }
+        });
+        y += 116;
+      }
+
+      const dishes = CampProfessions.getCookingRecipes();
+      for (let i = 0; i < dishes.length; i += 1) {
+        const d = dishes[i];
+        const haveQty = Math.floor(Number(save.materials && save.materials[d.id]) || 0);
+        const tasted = Boolean(prCook.firstTastedDishes && prCook.firstTastedDishes[d.id]);
+        fillRoundRect(ctx, rect.x, y, rect.w, 64, 9, 'rgba(26, 32, 40, 0.92)', tasted ? '#7bdcb5' : 'rgba(246, 173, 85, 0.45)', 1);
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#ffe599';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.fillText(`${d.name}（现有${haveQty}）${tasted ? '·已品极品' : ''}`, rect.x + 10, y + 8);
+        ctx.fillStyle = '#b4c4d4';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(`全抗+${d.resistBonus}% · 气血+${d.tempMaxHpBonus} · 连护${d.durationRounds}局`, rect.x + 10, y + 28);
+        ctx.restore();
+
+        drawButton(`cook_start_${d.id}`, rect.x + rect.w - 116, y + 18, 52, 28, '烹制', {
+          bg: 'rgba(154, 58, 28, 0.95)',
+          border: '#ffd479',
+          fontSize: 11,
+          clipRect: rect,
+          onTap: () => {
+            const s = CampProfessions.createCookingSession(save, d.id);
+            if (!s.ok) {
+              showToast(s.message);
+              return;
+            }
+            ui.cookingSession = s;
+            showToast(`灶火已燃，点按扇锤稳住黄金温区！`);
+          }
+        });
+        drawButton(`cook_eat_${d.id}`, rect.x + rect.w - 60, y + 18, 52, 28, '食用', {
+          disabled: haveQty <= 0,
+          bg: 'rgba(38, 96, 72, 0.95)',
+          border: '#92f2c4',
+          fontSize: 11,
+          clipRect: rect,
+          onTap: () => {
+            const out = CampProfessions.consumeCookedDish(save, d.id, SaveContract.applyNextRoundBuff);
+            if (out.ok) AudioManager.play('hit_crit');
+            showToast(out.message);
+          }
+        });
+        y += 70;
+      }
+      return y;
+    }
 
     if (ui.shopTab === 'meat') {
       fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(36, 28, 24, 0.92)', '#e6a066', 1);
@@ -2187,10 +3211,11 @@ function createGameApp() {
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = item ? (st.sealed ? '#9a9a9a' : (RARITY_COLORS[item.rarity] || '#E6E2D8')) : '#8c96a4';
+      ctx.fillStyle = item ? (st.attrSealed ? '#ff7b6b' : (st.sealed ? '#9a9a9a' : (RARITY_COLORS[item.rarity] || '#E6E2D8'))) : '#8c96a4';
       ctx.font = 'bold 12px sans-serif';
       const tierTag = item ? `[${RARITY_LABELS[item.rarity] || '凡品'}]` : '';
-      ctx.fillText(`${SLOT_LABELS[slot]}：${tierTag}${item ? item.name : '空置'}${st.sealed ? '（凡尘封印）' : ''}`, rect.x + 10, y + 7);
+      const sealTag = st.attrSealed ? `（${st.sealReason}）` : (st.sealed ? '（凡尘封印）' : '');
+      ctx.fillText(`${SLOT_LABELS[slot]}：${tierTag}${item ? item.name : '空置'}${sealTag}`, rect.x + 10, y + 7);
       ctx.fillStyle = '#aeb9c4';
       ctx.font = '10px sans-serif';
       ctx.fillText(item ? HuntController.formatStatsLine(item.stats) : '可从下方随身行囊披挂', rect.x + 10, y + 25);
@@ -3029,6 +4054,32 @@ function createGameApp() {
     fillRoundRect(ctx, 20, bottomY + 35, 110 * qiPct, 5, 2.5, '#6cf0e2', null, 0);
     ctx.restore();
 
+    // 6A-2. 腰带栏【太虚紫金丹】瞬回按钮与元素涂矢状态徽标
+    ui.huntButtons.elixir = null;
+    const elixirQty = Math.floor(Number(save.materials && save.materials.item_taixu_elixir) || 0);
+    const activeCoatNow = (save.professions && save.professions.alchemy && save.professions.alchemy.activeCoating) || null;
+    if (elixirQty > 0 && !(st.desperateModal && st.desperateModal.visible)) {
+      const elRect = { x: 144, y: bottomY + 4, w: 72, h: 36 };
+      ui.huntButtons.elixir = elRect;
+      fillRoundRect(ctx, elRect.x, elRect.y, elRect.w, elRect.h, 9, 'rgba(112, 34, 86, 0.92)', '#ffd479', 1.2);
+      ctx.save();
+      ctx.fillStyle = '#fff3cf';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`紫金丹(${elixirQty})`, elRect.x + elRect.w * 0.5, elRect.y + elRect.h * 0.5);
+      ctx.restore();
+    } else if (activeCoatNow && activeCoatNow.charges > 0) {
+      fillRoundRect(ctx, 144, bottomY + 8, 92, 28, 8, 'rgba(54, 28, 22, 0.88)', '#ff9f43', 1);
+      ctx.save();
+      ctx.fillStyle = '#ffd8a8';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${activeCoatNow.name.slice(0, 4)}余${activeCoatNow.charges}`, 190, bottomY + 22);
+      ctx.restore();
+    }
+
     // 6B. 入口 A：首领战侧边安全区主动按钮，或通天塔 P1 神坛紧急整备（亮起8秒，拉弓自动收起）
     ui.huntButtons.bossSupply = null;
     ui.huntButtons.towerP1 = null;
@@ -3277,6 +4328,56 @@ function createGameApp() {
         showToast(out.message);
       }
     }
+
+    // v2.0 四大副业与射柳戏真实时间戳推进（Date.now() 驱动）
+    const nowTs = Date.now();
+    if (ui.modalType === 'fishery' && ui.fishingSession && ui.fishingSession.active) {
+      CampProfessions.stepFishingSession(ui.fishingSession, nowTs);
+      if (!ui.fishingSession.active) {
+        const out = CampProfessions.resolveFishingCatch(save, ui.fishingSession, Math.random, nowTs);
+        if (out.ok) {
+          SaveContract.persistSave(save);
+          AudioManager.play('sky_beam');
+        }
+        showToast(out.message);
+      }
+    }
+    if (ui.modalType === 'smith' && ui.miningSession && ui.miningSession.active) {
+      CampProfessions.stepMiningSession(ui.miningSession, nowTs);
+      if (ui.miningSession.finished) {
+        const fin = CampProfessions.finishMiningSession(save, ui.miningSession, nowTs);
+        ui.miningSession = null;
+        SaveContract.persistSave(save);
+        showToast(fin.message);
+      }
+    }
+    if (ui.modalType === 'shop' && ui.cookingSession && ui.cookingSession.active) {
+      CampProfessions.stepCookingSession(ui.cookingSession, nowTs);
+      if (ui.cookingSession.completed) {
+        const out = CampProfessions.finishCookingSession(save, ui.cookingSession, { nowMs: nowTs });
+        ui.cookingSession = null;
+        if (out.ok) {
+          SaveContract.persistSave(save);
+          AudioManager.play('sky_beam');
+        }
+        showToast(out.message);
+      }
+    }
+    if (ui.modalType === 'herbarium' && ui.alchemySession && ui.alchemySession.active) {
+      CampProfessions.stepAlchemySession(ui.alchemySession, nowTs);
+      if (ui.alchemySession.completed) {
+        const out = CampProfessions.finishAlchemySession(save, ui.alchemySession, { nowMs: nowTs });
+        ui.alchemySession = null;
+        if (out.ok) {
+          SaveContract.persistSave(save);
+          AudioManager.play('hit_crit');
+        }
+        showToast(out.message);
+      }
+    }
+    if (ui.modalType === 'willow' && ui.willowSession && ui.willowSession.active) {
+      CampProfessions.stepWillowSession(ui.willowSession, nowTs);
+    }
   }
 
   function renderFrame() {
@@ -3384,6 +4485,11 @@ function createGameApp() {
         if (pointInRect(x, y, ui.huntButtons.settle)) {
           activeHuntTouches[tid] = 'ui';
           concludeHuntIfActive();
+          continue;
+        }
+        if (pointInRect(x, y, ui.huntButtons.elixir)) {
+          activeHuntTouches[tid] = 'ui';
+          huntController.useBeltTaixuElixir();
           continue;
         }
         if (pointInRect(x, y, ui.huntButtons.focus)) {
@@ -3550,19 +4656,31 @@ function createGameApp() {
     if (typeof wx.onWindowResize === 'function') wx.onWindowResize(resizeViewport);
     if (typeof wx.onHide === 'function') {
       wx.onHide(() => {
+        const hideTs = Date.now();
         isHidden = true;
         pointerState.active = false;
         pointerState.touchId = null;
         Object.keys(activeHuntTouches).forEach((k) => { delete activeHuntTouches[k]; });
         huntController.cancelAllInputs();
+        CampProfessions.pauseSessionForHide(ui.fishingSession, hideTs);
+        CampProfessions.pauseSessionForHide(ui.miningSession, hideTs);
+        CampProfessions.pauseSessionForHide(ui.cookingSession, hideTs);
+        CampProfessions.pauseSessionForHide(ui.alchemySession, hideTs);
+        CampProfessions.pauseSessionForHide(ui.willowSession, hideTs);
         AudioManager.stopAll();
         SaveContract.persistSave(save);
       });
     }
     if (typeof wx.onShow === 'function') {
       wx.onShow(() => {
+        const showTs = Date.now();
         isHidden = false;
-        lastFrameMs = Date.now();
+        lastFrameMs = showTs;
+        CampProfessions.resumeSessionFromShow(ui.fishingSession, showTs);
+        CampProfessions.resumeSessionFromShow(ui.miningSession, showTs);
+        CampProfessions.resumeSessionFromShow(ui.cookingSession, showTs);
+        CampProfessions.resumeSessionFromShow(ui.alchemySession, showTs);
+        CampProfessions.resumeSessionFromShow(ui.willowSession, showTs);
         PlatformAdapter.enforceStatusBarStyle();
         resizeViewport();
         if (!AudioManager.isMuted()) {
@@ -3806,6 +4924,16 @@ function createGameApp() {
       AudioManager.playBgm(trackKey || 'camp', null, true);
       return AudioManager.getDebugStatus();
     },
+    openModalForPreview: (modalName, extra) => {
+      openModal(modalName, extra);
+      renderFrame();
+      return ui.modalType;
+    },
+    closeModalForPreview: () => {
+      closeModal();
+      renderFrame();
+      return ui.modalType;
+    },
     getAudioDebugStatus: () => AudioManager.getDebugStatus(),
     getStateSnapshot: () => {
       const st = huntController.combat;
@@ -3854,6 +4982,10 @@ function createGameApp() {
         essence: save.essence || 0,
         refinedIron: Number(save.materials && save.materials.refined_iron) || 0,
         newbieGiftClaimed: save.newbieGiftClaimed === true,
+        progression: clonePlainSnapshot(CharacterProgression.ensureProgressionState(save)),
+        quests: clonePlainSnapshot(QuestEngine.getCurrentQuestView(save)),
+        dailyLots: clonePlainSnapshot(CampProfessions.getDailyThreeLotsView(save)),
+        weeklySync: clonePlainSnapshot(OnlineSeedSync.getCachedWeeklyConfig()),
         bossKillsSinceLegendary: Number(save.statsRecord && save.statsRecord.bossKillsSinceLegendary) || 0,
         act1Stage3FirstCleared: Boolean(save.statsRecord && save.statsRecord.act1Stage3FirstCleared),
         tower: {

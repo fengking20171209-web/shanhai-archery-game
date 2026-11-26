@@ -45,6 +45,41 @@ const TOWER_AD_PLACEMENTS = Object.freeze({
     label: '早夭折戟护符',
     perRunLimit: 1,
     dailyLimit: 1
+  },
+  prof_fishing_golden_hook: {
+    id: 'prof_fishing_golden_hook',
+    code: 'F1',
+    label: '龙涎金钩',
+    perRunLimit: 0,
+    dailyLimit: 6
+  },
+  prof_mining_mountain_pick: {
+    id: 'prof_mining_mountain_pick',
+    code: 'M1',
+    label: '开山神镐',
+    perRunLimit: 0,
+    dailyLimit: 2
+  },
+  prof_cooking_royal_aid: {
+    id: 'prof_cooking_royal_aid',
+    code: 'C1',
+    label: '御厨神助',
+    perRunLimit: 0,
+    dailyLimit: 6
+  },
+  prof_alchemy_purple_fire: {
+    id: 'prof_alchemy_purple_fire',
+    code: 'A1',
+    label: '太乙紫火',
+    perRunLimit: 0,
+    dailyLimit: 6
+  },
+  prof_willow_extra_arrows: {
+    id: 'prof_willow_extra_arrows',
+    code: 'W1',
+    label: '射柳追风箭',
+    perRunLimit: 0,
+    dailyLimit: 3
   }
 });
 

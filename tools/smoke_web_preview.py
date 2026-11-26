@@ -974,6 +974,112 @@ def main():
 
         page.click("#btn-conclude-hunt")
         page.wait_for_timeout(200)
+
+        # 16. [v2.0 全链路实跑断言] 双画幅（375x667 / 390x844）验证潜能加点抽屉、五幕主线对白点选、四大副业面板、射柳戏、今日三签与通天塔不周劫数面板
+        v2_ui_checks = {}
+        page.click("#btn-grant-resources")
+        page.wait_for_timeout(160)
+        page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const s = rt.getSave();
+            const CP = window.__SHANHAI_CJS__.loadModule('/core/CharacterProgression.js');
+            const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+            CP.grantExp(s, 300, { raw: true });
+            s.materials.meat_deer = 4;
+            s.materials.fish_red_bream = 4;
+            s.materials.herb_snake_gall = 4;
+            s.tower.floor10FirstCleared = true;
+            s.quests.unlockedFeatures.mining = true;
+            s.quests.unlockedFeatures.forging = true;
+            SC.persistSave(s);
+            rt.closeModalForPreview();
+        }""")
+        page.wait_for_timeout(160)
+
+        for preset_btn, preset_name in (("#btn-preset-375", "375x667"), ("#btn-preset-390", "390x844")):
+            page.click(preset_btn)
+            page.wait_for_timeout(180)
+            # (A) 潜能加点抽屉打开与真实加点
+            tap_canvas_target(page, "camp_potential_btn")
+            pre_pot = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert pre_pot["modalType"] == "potential", f"{preset_name}: potential modal did not open"
+            bili_before = pre_pot["progression"]["attrs"]["bili"]
+            tap_canvas_target(page, "attr_add1_bili")
+            post_pot = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert post_pot["progression"]["attrs"]["bili"] == bili_before + 1, f"{preset_name}: bili +1 failed"
+            tap_canvas_target(page, "modal_close_btn")
+
+            # (B) 五幕主线任务卷轴对白点选
+            tap_canvas_target(page, "camp_quest_scroll_btn")
+            q_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert q_snap["modalType"] == "quest", f"{preset_name}: quest modal did not open"
+            tap_canvas_target(page, "quest_choice_0")
+            tap_canvas_target(page, "modal_close_btn")
+
+            # (C) 每日 90 秒射柳戏 + 今日山海三签
+            tap_canvas_target(page, "camp_willow_btn")
+            w_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert w_snap["modalType"] == "willow", f"{preset_name}: willow modal did not open"
+            tap_canvas_target(page, "willow_shoot_0")
+            tap_canvas_target(page, "modal_close_btn")
+
+            tap_canvas_target(page, "camp_daily_lots_btn")
+            dl_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert dl_snap["modalType"] == "dailyLots", f"{preset_name}: dailyLots modal did not open"
+            tap_canvas_target(page, "modal_close_btn")
+
+            # (D) 四大副业面板打开与交互（古渡垂钓 / 灵脉挖矿 / 御膳烹饪 / 本草炼金）
+            page.evaluate("() => window.__SHANHAI_RUNTIME__.openModalForPreview('fishery')")
+            page.wait_for_timeout(120)
+            tap_canvas_target(page, "start_fishing_btn")
+            tap_canvas_target(page, "fish_reel_toggle")
+            tap_canvas_target(page, "modal_close_btn")
+
+            page.evaluate("() => window.__SHANHAI_RUNTIME__.openModalForPreview('smith')")
+            page.wait_for_timeout(120)
+            tap_canvas_target(page, "start_mining_btn")
+            tap_canvas_target(page, "finish_mining_now")
+            tap_canvas_target(page, "modal_close_btn")
+
+            page.evaluate("() => window.__SHANHAI_RUNTIME__.openModalForPreview('shop', { shopTab: 'cooking' })")
+            page.wait_for_timeout(120)
+            tap_canvas_target(page, "cook_start_dish_roasted_venison")
+            tap_canvas_target(page, "cook_fan_btn")
+            tap_canvas_target(page, "cook_finish_btn")
+            tap_canvas_target(page, "modal_close_btn")
+
+            page.evaluate("() => window.__SHANHAI_RUNTIME__.openModalForPreview('herbarium')")
+            page.wait_for_timeout(120)
+            page.evaluate("""() => {
+                const rt = window.__SHANHAI_RUNTIME__;
+                const CP = window.__SHANHAI_CJS__.loadModule('/core/CampProfessions.js');
+                const s = rt.getSave();
+                const aSess = CP.createAlchemySession(s, 'coat_crimson_flame');
+                CP.actAlchemyCauldron(aSess, 'fan');
+                CP.actAlchemyCauldron(aSess, 'dew');
+                CP.actAlchemyCauldron(aSess, 'fan');
+                CP.actAlchemyCauldron(aSess, 'dew');
+                CP.finishAlchemySession(s, aSess);
+            }""")
+            tap_canvas_target(page, "modal_close_btn")
+
+            # (E) 通天塔「不周劫数」契约面板与周天象种子
+            page.evaluate("() => window.__SHANHAI_RUNTIME__.openModalForPreview('towerContract')")
+            page.wait_for_timeout(120)
+            tc_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert tc_snap["modalType"] == "towerContract", f"{preset_name}: towerContract modal did not open"
+            assert tc_snap["weeklySync"]["weeklySeed"] > 0, f"{preset_name}: weeklySeed missing"
+            tap_canvas_target(page, "tower_ct_wind_turbulence")
+            tap_canvas_target(page, "modal_close_btn")
+
+            v2_ui_checks[preset_name] = {
+                "potentialAllocatedBili": post_pot["progression"]["attrs"]["bili"],
+                "questModalPassed": True,
+                "willowAndDailyLotsPassed": True,
+                "fourProfessionsPassed": True,
+                "towerContractAndWeeklySeedPassed": True,
+            }
+
         page.screenshot(path=os.path.join(SHOT_DIR, "06_workbench_full.png"))
         tracked_errors = page.evaluate("() => window.__SHANHAI_ERRORS__")
         context.close()
@@ -1047,6 +1153,7 @@ def main():
             "twinScreenshot": os.path.relpath(twin_shot_path, ROOT).replace("\\", "/"),
         },
         "antiCheatSixAssertions": anti_cheat_results,
+        "v2DiabloUiChecks": v2_ui_checks,
         "bossSupplyAdCheck": {
             "act1Stage3BossHp": a1s3_c["boss"]["maxHp"],
             "earlyCloseBlockedReward": True,

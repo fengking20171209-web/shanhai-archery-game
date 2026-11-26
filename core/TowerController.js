@@ -4,6 +4,25 @@ const LootEngine = require('./LootEngine');
 const BossAI = require('./BossAI');
 const AudioManager = require('./AudioManager');
 const AdManager = require('./AdManager');
+const QuestEngine = require('./QuestEngine');
+const CharacterProgression = require('./CharacterProgression');
+const OnlineSeedSync = require('./OnlineSeedSync');
+
+function computeTowerJieDu(contracts) {
+  if (!contracts || typeof contracts !== 'object') return 0;
+  let total = 0;
+  if (contracts.wind_turbulence) total += 3;
+  if (contracts.phantom_mirror) total += 4;
+  if (contracts.iron_shell) total += 3;
+  return Math.max(0, Math.min(10, total));
+}
+
+function isJieDuUnlocked(saveState) {
+  if (!saveState) return false;
+  if (saveState.tower && saveState.tower.floor10FirstCleared) return true;
+  if (QuestEngine.isFeatureUnlocked(saveState, 'tower_jiedu')) return true;
+  return CharacterProgression.isDifficultyUnlocked(saveState, 'hell');
+}
 
 /**
  * 《山海猎魂录》v1.1.0 通天塔·不周试炼（1-10 层 & 第 10 层毁灭王座·巴尔战）状态机控制器
@@ -70,11 +89,27 @@ function createTowerSession(saveState, options) {
 
   const rng = SaveContract.createMulberry32(run.runSeed);
 
+  const contracts = (opts.contracts && typeof opts.contracts === 'object')
+    ? {
+      wind_turbulence: Boolean(opts.contracts.wind_turbulence),
+      phantom_mirror: Boolean(opts.contracts.phantom_mirror),
+      iron_shell: Boolean(opts.contracts.iron_shell)
+    }
+    : ((saveState.tower && saveState.tower.selectedJieDuContracts) || {
+      wind_turbulence: false,
+      phantom_mirror: false,
+      iron_shell: false
+    });
+  const jieDu = isJieDuUnlocked(saveState) ? computeTowerJieDu(contracts) : 0;
+
   const session = {
     isTowerMode: true,
     runId: run.runId,
     runSeed: run.runSeed,
     rng,
+    jieDu,
+    contracts: jieDu > 0 ? contracts : { wind_turbulence: false, phantom_mirror: false, iron_shell: false },
+    windTurbulenceTimer: 3.5,
     floor,
     floorName: floorCfg ? floorCfg.name : `第${floor}层`,
     theme: (floorCfg && floorCfg.theme) || (isFloor10 ? 'tower_throne' : 'forest_mist'),
@@ -97,8 +132,11 @@ function createTowerSession(saveState, options) {
     chaosArrayCooldown: 8.5,
 
     // 第 10 层阶段二：太虚裂隙·真假魔神决战
+    cloneTriggered80: false,
     cloneTriggered75: false,
+    cloneTriggered55: false,
     cloneTriggered40: false,
+    cloneTriggered30: false,
     cloneCooldown: 22.0,
     cloneSummonCount: 0,
     cloneBoss: null,
@@ -207,15 +245,33 @@ function checkBaalCloneTrigger(towerSession, trueBoss, dt, canvasWidth, canvasHe
   if (towerSession.cloneBoss && towerSession.cloneBoss.active) return null;
 
   const hpRatio = trueBoss.hp / Math.max(1, trueBoss.maxHp);
-  if (!towerSession.cloneTriggered75 && hpRatio <= 0.75) {
-    towerSession.cloneTriggered75 = true;
-    return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
+  const useThreeStage = Boolean(towerSession.contracts && towerSession.contracts.phantom_mirror);
+  if (useThreeStage) {
+    if (!towerSession.cloneTriggered80 && hpRatio <= 0.80) {
+      towerSession.cloneTriggered80 = true;
+      towerSession.cloneTriggered75 = true;
+      return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
+    }
+    if (!towerSession.cloneTriggered55 && hpRatio <= 0.55) {
+      towerSession.cloneTriggered55 = true;
+      return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
+    }
+    if (!towerSession.cloneTriggered30 && hpRatio <= 0.30) {
+      towerSession.cloneTriggered30 = true;
+      towerSession.cloneTriggered40 = true;
+      return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
+    }
+  } else {
+    if (!towerSession.cloneTriggered75 && hpRatio <= 0.75) {
+      towerSession.cloneTriggered75 = true;
+      return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
+    }
+    if (!towerSession.cloneTriggered40 && hpRatio <= 0.40) {
+      towerSession.cloneTriggered40 = true;
+      return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
+    }
   }
-  if (!towerSession.cloneTriggered40 && hpRatio <= 0.40) {
-    towerSession.cloneTriggered40 = true;
-    return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
-  }
-  if (towerSession.cloneTriggered75) {
+  if (towerSession.cloneTriggered75 || towerSession.cloneTriggered80) {
     towerSession.cloneCooldown = Math.max(0, towerSession.cloneCooldown - (Number(dt) || 0));
     if (towerSession.cloneCooldown <= 0) {
       return summonBaalClone(towerSession, trueBoss, canvasWidth, canvasHeight);
@@ -399,6 +455,7 @@ function settleTowerRun(saveState, towerSession) {
     floorReached,
     floor10Cleared,
     runSeed: towerSession.runSeed,
+    jieDu: towerSession.jieDu || 0,
     isDoubleAppraisal: false,
     towerBossPity: t.towerBossPity || 0,
     floor10FirstCleared: Boolean(t.floor10FirstCleared),
@@ -415,12 +472,26 @@ function settleTowerRun(saveState, towerSession) {
     SaveContract.addEquipmentToBag(saveState, allGears[i]);
   }
 
+  if (floor10Cleared && (towerSession.jieDu || 0) > (Number(saveState.tower.highestJieDuCleared) || 0)) {
+    saveState.tower.highestJieDuCleared = towerSession.jieDu || 0;
+  }
+
+  // 发放通天塔修行历练并推进第五幕主线与开放数据域上报
+  const expGain = Math.round(floorReached * 85 + (floor10Cleared ? 520 : 0) + (towerSession.jieDu || 0) * 60);
+  const expRes = CharacterProgression.grantExp(saveState, expGain);
+  QuestEngine.recordQuestEvent(saveState, 'tower_floor_cleared', {
+    floor: floorReached,
+    cleared: floor10Cleared,
+    jieDu: towerSession.jieDu || 0
+  });
+
   SaveContract.finishTowerRun(saveState, {
     clearedFloor: floor10Cleared ? 10 : Math.max(towerSession.highestFloorClearedThisRun || 0, floorReached - 1),
     floor10Cleared,
     pityDelta: rolled.pityDelta,
     resetPity: rolled.pityReset
   });
+  OnlineSeedSync.postOpenDataScore(saveState, totalGold);
 
   AudioManager.playStinger(floor10Cleared ? 'stinger_tower_clear' : 'stinger_settlement');
 
@@ -435,6 +506,9 @@ function settleTowerRun(saveState, towerSession) {
   return {
     isTowerSettlement: true,
     runSeed: towerSession.runSeed,
+    jieDu: towerSession.jieDu || 0,
+    expGained: expRes ? expRes.gained : 0,
+    levelsGained: expRes ? expRes.levelsGained : 0,
     floorReached,
     floor10Cleared,
     goldGain: totalGold,
@@ -546,6 +620,8 @@ function claimP4EarlySlipRefund(saveState, settlementObj, options, onDone) {
 module.exports = {
   getTowerCfg,
   getFloorCfg,
+  computeTowerJieDu,
+  isJieDuUnlocked,
   collectOwnedLegendaryIds,
   createTowerSession,
   buildGauntletWaveBoss,

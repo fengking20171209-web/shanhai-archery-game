@@ -11,6 +11,8 @@ def sync_bundle():
         "characters": "characters_10.json",
         "dialogues": "dialogues_v1.json",
         "tower": "tower_10floors.json",
+        "quests": "quests_5acts.json",
+        "professions": "professions_v2.json",
     }
     payload = {}
     for key, filename in mapping.items():

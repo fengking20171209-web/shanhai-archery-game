@@ -42,7 +42,9 @@ function getAllData() {
     equipment: loadSingleConfig('equipment_seed.json', DataBundle.equipment),
     characters: loadSingleConfig('characters_10.json', DataBundle.characters),
     dialogues: loadSingleConfig('dialogues_v1.json', DataBundle.dialogues),
-    tower: loadSingleConfig('tower_10floors.json', DataBundle.tower)
+    tower: loadSingleConfig('tower_10floors.json', DataBundle.tower),
+    quests: loadSingleConfig('quests_5acts.json', DataBundle.quests),
+    professions: loadSingleConfig('professions_v2.json', DataBundle.professions)
   };
   return cachedData;
 }
@@ -69,5 +71,11 @@ module.exports = {
   },
   getTowerConfig() {
     return getAllData().tower;
+  },
+  getQuests() {
+    return getAllData().quests;
+  },
+  getProfessions() {
+    return getAllData().professions;
   }
 };
