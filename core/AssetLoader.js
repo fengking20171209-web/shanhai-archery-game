@@ -183,7 +183,10 @@ function resolveEffectiveSpec(rawKey) {
  * 怪物/首领贴图首次就绪时，通过离屏画布 source-atop 预生成半分辨率纯白剪影图（供 75ms 受击白闪）
  */
 function buildWhiteFlashSilhouette(cacheKey, img, spec) {
-  if (!img || whiteFlashCache[cacheKey]) return whiteFlashCache[cacheKey] || null;
+  if (!img) return null;
+  if (Object.prototype.hasOwnProperty.call(whiteFlashCache, cacheKey)) {
+    return whiteFlashCache[cacheKey];
+  }
   if (!spec || (spec.category !== 'monster' && spec.category !== 'boss')) return null;
 
   const srcW = Number(img.naturalWidth || img.width || spec.width || 256);
@@ -192,10 +195,16 @@ function buildWhiteFlashSilhouette(cacheKey, img, spec) {
   const halfH = Math.max(24, Math.round(srcH * 0.5));
 
   const oc = PlatformAdapter.createOffscreenCanvas(halfW, halfH);
-  if (!oc || typeof oc.getContext !== 'function') return null;
+  if (!oc || typeof oc.getContext !== 'function') {
+    whiteFlashCache[cacheKey] = null;
+    return null;
+  }
   try {
     const octx = oc.getContext('2d');
-    if (!octx) return null;
+    if (!octx) {
+      whiteFlashCache[cacheKey] = null;
+      return null;
+    }
     octx.clearRect(0, 0, halfW, halfH);
     octx.drawImage(img, 0, 0, halfW, halfH);
     octx.globalCompositeOperation = 'source-atop';
@@ -205,19 +214,18 @@ function buildWhiteFlashSilhouette(cacheKey, img, spec) {
     whiteFlashCache[cacheKey] = oc;
     return oc;
   } catch (err) {
+    whiteFlashCache[cacheKey] = null;
     return null;
   }
 }
 
+/**
+ * 渲染帧严格只读读取预烘焙白闪离屏画布，严禁在渲染阶段懒创建离屏 Canvas
+ */
 function getWhiteFlashCanvas(rawKey) {
   const eff = resolveEffectiveSpec(rawKey);
   if (!eff) return null;
-  if (whiteFlashCache[eff.key]) return whiteFlashCache[eff.key];
-  const rec = imageCache[eff.key];
-  if (rec && rec.loaded && rec.img) {
-    return buildWhiteFlashSilhouette(eff.key, rec.img, eff);
-  }
-  return null;
+  return whiteFlashCache[eff.key] || null;
 }
 
 function loadImageRecord(canvasNode, spec) {

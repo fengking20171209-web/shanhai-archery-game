@@ -99,15 +99,10 @@ def check_all_core_modules():
             if proc.returncode != 0:
                 details["errors"].append(f"build_art_assets self-test failed: {proc.stderr.strip() or proc.stdout.strip()}")
         elif rel.endswith(".py"):
-            proc = subprocess.run(
-                ["python", "-m", "py_compile", full],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                cwd=ROOT,
-            )
-            if proc.returncode != 0:
-                details["errors"].append(f"Python syntax error in {rel}: {proc.stderr.strip()}")
+            try:
+                compile(content, full, "exec")
+            except SyntaxError as py_err:
+                details["errors"].append(f"Python syntax error in {rel}: {py_err}")
 
     return len(details["errors"]) == 0, details
 
@@ -2749,7 +2744,7 @@ def main():
 
     all_passed = all([c1, c2, c3, c4, c5, c6])
     bd = d4.get("breakdown", {})
-    print(json.dumps({
+    summary_out = {
         "all_passed": all_passed,
         "compileType": d6.get("compileType", "game"),
         "all_core_modules_implemented": c1,
@@ -2770,7 +2765,17 @@ def main():
         "bgmMp3KB": bd.get("bgmMp3", {}).get("kb", 0),
         "voicesMp3KB": bd.get("voicesMp3", {}).get("kb", 0),
         "codeAndDataKB": bd.get("codeAndData", {}).get("kb", 0),
-    }, ensure_ascii=False, indent=2))
+    }
+    if not all_passed:
+        summary_out["failed_details"] = {
+            "core_modules": d1.get("errors", []) if not c1 else [],
+            "data_and_sfx": d2.get("errors", []) if not c2 else [],
+            "ugc_and_copy": d3.get("violations", []) if not c3 else [],
+            "package_budget": d4.get("errors", []) if not c4 else [],
+            "save_contract": d5.get("error", "") if not c5 else "",
+            "redlines": d6.get("errors", []) if not c6 else [],
+        }
+    print(json.dumps(summary_out, ensure_ascii=False, indent=2))
 
     if not all_passed:
         raise SystemExit(1)

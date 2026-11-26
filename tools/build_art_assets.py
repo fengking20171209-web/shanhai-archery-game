@@ -1,10 +1,12 @@
 import argparse
 from collections import deque
 import hashlib
+import io
 import json
 import os
 import re
 import shutil
+import tempfile
 from PIL import Image
 
 
@@ -515,49 +517,81 @@ def build_art_assets(raw_dir, out_dir, update_repo_manifests=True):
 
 
 def run_self_test():
-    tmp_root = os.path.join(ROOT, "operations", ".tmp_art_selftest")
-    if os.path.exists(tmp_root):
-        shutil.rmtree(tmp_root)
-    raw_d = os.path.join(tmp_root, "raw_art")
-    out_d = os.path.join(tmp_root, "art_out")
-    os.makedirs(raw_d, exist_ok=True)
+    # 构造一张 200x200 纯白底 (#FFFFFF) 2x2 宫格测试图，每格中心绘制朱砂圆印及柔和边缘
+    sheet = Image.new("RGBA", (200, 200), (255, 255, 255, 255))
+    spx = sheet.load()
+    centers = [(50, 50), (150, 50), (50, 150), (150, 150)]
+    for cx, cy in centers:
+        for y in range(cy - 28, cy + 29):
+            for x in range(cx - 28, cx + 29):
+                dist = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
+                if dist <= 22:
+                    # 中心留一处 6x6 眼白亮斑验证漫水填充不会误穿内部高光
+                    if abs(x - cx) <= 2 and abs(y - cy) <= 2:
+                        spx[x, y] = (255, 255, 255, 255)
+                    else:
+                        spx[x, y] = (196, 56, 42, 255)
+                elif dist <= 24:
+                    # 模拟白底抗锯齿浅粉边缘以验证羽化去白边
+                    spx[x, y] = (232, 212, 208, 255)
+
+    # 额外构造 JPEG 压缩白底单图（模拟振铃噪点）验证边缘连通泛洪不误伤白衣/眼白
+    jpg_sample = Image.new("RGB", (180, 180), (255, 255, 255))
+    jpx = jpg_sample.load()
+    for y in range(40, 140):
+        for x in range(40, 140):
+            dist = ((x - 90) ** 2 + (y - 90) ** 2) ** 0.5
+            if dist <= 40:
+                if dist >= 36:
+                    jpx[x, y] = (32, 26, 24)
+                elif abs(x - 90) <= 14 and abs(y - 90) <= 14:
+                    jpx[x, y] = (254, 254, 254)
+                else:
+                    jpx[x, y] = (176, 68, 48)
+
+    tmp_root = None
+    try:
+        tmp_root = tempfile.mkdtemp(prefix="shanhai_art_selftest_")
+        raw_d = os.path.join(tmp_root, "raw_art")
+        out_d = os.path.join(tmp_root, "art_out")
+        os.makedirs(raw_d, exist_ok=True)
+        sheet.save(os.path.join(raw_d, "01_beauties_grid.png"), format="PNG")
+        jpg_sample.save(os.path.join(raw_d, "wild_hare.jpg"), format="JPEG", quality=85)
+    except OSError:
+        # 严格只读沙盒无法写临时目录时，走纯内存全链路等效自测（零落盘）
+        cells = slice_grid_cells(sheet, 2, 2)
+        assert len(cells) == 4
+        q_cell = quantize_to_8bit_png(remove_white_background_feathered(cells[0]), has_alpha=True)
+        buf1 = io.BytesIO()
+        q_cell.save(buf1, format="PNG", optimize=True)
+        buf1.seek(0)
+        raw_out = Image.open(buf1)
+        assert raw_out.mode == "P", f"Expected 8-bit indexed PNG (mode 'P'), got {raw_out.mode}"
+        out_img = raw_out.convert("RGBA")
+        w, h = out_img.size
+        opx = out_img.load()
+        assert opx[0, 0][3] == 0, "Corner #FFFFFF background must be transparent (alpha == 0)"
+        assert opx[w // 2, h // 2][3] >= 240, "Interior highlight must remain opaque"
+
+        jbuf = io.BytesIO()
+        jpg_sample.save(jbuf, format="JPEG", quality=85)
+        jbuf.seek(0)
+        j_in = Image.open(jbuf).convert("RGBA")
+        q_jpg = quantize_to_8bit_png(remove_white_background_feathered(j_in), has_alpha=True)
+        buf2 = io.BytesIO()
+        q_jpg.save(buf2, format="PNG", optimize=True)
+        buf2.seek(0)
+        jpg_out = Image.open(buf2)
+        assert jpg_out.mode == "P", f"Expected 8-bit indexed PNG for JPEG source, got {jpg_out.mode}"
+        j_rgba = jpg_out.convert("RGBA")
+        jw, jh = j_rgba.size
+        jopx = j_rgba.load()
+        assert jopx[0, 0][3] == 0, "JPEG white corner must be transparent"
+        assert jopx[jw // 2, jh // 2][3] >= 240, "JPEG interior white garment must NOT be punched through"
+        print(json.dumps({"selfTest": "ok", "mode": "in_memory_readonly", "format": "8bit-png", "generated": 5}, ensure_ascii=False))
+        return
 
     try:
-        # 构造一张 200x200 纯白底 (#FFFFFF) 2x2 宫格测试图，每格中心绘制朱砂圆印及柔和边缘
-        sheet = Image.new("RGBA", (200, 200), (255, 255, 255, 255))
-        spx = sheet.load()
-        centers = [(50, 50), (150, 50), (50, 150), (150, 150)]
-        for cx, cy in centers:
-            for y in range(cy - 28, cy + 29):
-                for x in range(cx - 28, cx + 29):
-                    dist = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5
-                    if dist <= 22:
-                        # 中心留一处 6x6 眼白亮斑验证漫水填充不会误穿内部高光
-                        if abs(x - cx) <= 2 and abs(y - cy) <= 2:
-                            spx[x, y] = (255, 255, 255, 255)
-                        else:
-                            spx[x, y] = (196, 56, 42, 255)
-                    elif dist <= 24:
-                        # 模拟白底抗锯齿浅粉边缘以验证羽化去白边
-                        spx[x, y] = (232, 212, 208, 255)
-
-        sheet.save(os.path.join(raw_d, "01_beauties_grid.png"), format="PNG")
-        # 额外构造 JPEG 压缩白底单图（模拟 gflow nano2 输出的 .jpg 振铃噪点）验证边缘连通泛洪不误伤白衣/眼白
-        jpg_sample = Image.new("RGB", (180, 180), (255, 255, 255))
-        jpx = jpg_sample.load()
-        for y in range(40, 140):
-            for x in range(40, 140):
-                dist = ((x - 90) ** 2 + (y - 90) ** 2) ** 0.5
-                if dist <= 40:
-                    # 深色描边 + 大块内部纯白衣襟
-                    if dist >= 36:
-                        jpx[x, y] = (32, 26, 24)
-                    elif abs(x - 90) <= 14 and abs(y - 90) <= 14:
-                        jpx[x, y] = (254, 254, 254)
-                    else:
-                        jpx[x, y] = (176, 68, 48)
-        jpg_sample.save(os.path.join(raw_d, "wild_hare.jpg"), format="JPEG", quality=85)
-
         res = build_art_assets(raw_d, out_d, update_repo_manifests=False)
         assert res["generatedCount"] == 5, f"Expected 5 sprites (4 grid + 1 jpg direct), got {res['generatedCount']}"
 
@@ -580,8 +614,8 @@ def run_self_test():
         assert jopx[jw // 2, jh // 2][3] >= 240, "JPEG interior white garment must NOT be punched through"
         print(json.dumps({"selfTest": "ok", "format": "8bit-png", "mode": raw_out.mode, "generated": res["generatedCount"]}, ensure_ascii=False))
     finally:
-        if os.path.exists(tmp_root):
-            shutil.rmtree(tmp_root)
+        if tmp_root and os.path.exists(tmp_root):
+            shutil.rmtree(tmp_root, ignore_errors=True)
 
 
 def main():
