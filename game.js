@@ -291,6 +291,12 @@ function getUnlockedCampActs(allData, saveState) {
   if (out.length === 0 && allActs.length > 0) {
     out.push(allActs[0]);
   }
+  if (saveState && saveState.progression && saveState.progression.kuiOxPortalOpen) {
+    const pkgLoot = AssetLoader.getSubpackageExport('pkg_loot');
+    if (pkgLoot && pkgLoot.KuiOxValleySystem) {
+      out.push(pkgLoot.KuiOxValleySystem.buildKuiOxActConfig());
+    }
+  }
   return out;
 }
 
@@ -392,6 +398,16 @@ function getActFocusMeta(act, saveState) {
       bossKey: bKey,
       stageLevel: act4Stage,
       unlockHint: act4Stage <= 2 ? '首通刑渊赠2点技艺' : (act4Stage <= 4 ? '夺碎魂神炉爆完美宝石' : '点四象柱诛混沌吞天兽')
+    };
+  }
+  if (act.id === 'kui_ox_valley') {
+    return {
+      displayName: '流波秘境 · 荒古夔牛谷',
+      progressTag: '赤色裂隙常驻 · 无限重开',
+      bossLabel: '秘境之主：雷霆夔牛王',
+      bossKey: 'boss_xiong_berserk',
+      stageLevel: 30,
+      unlockHint: '独家产荒古夔王战衣 · 三倍宝石与天工底材'
     };
   }
   const cleared = hasDefeatedBoss(saveState, 'flame_yeti_king');
@@ -563,7 +579,7 @@ function createGameApp() {
     if (name === 'qiankunStash') return !isMvpFeatureOn('ENABLE_QIANKUN_STASH');
     if (name === 'potential') return !isMvpFeatureOn('ENABLE_MANUAL_ATTRS') && !isMvpFeatureOn('ENABLE_MARTIAL_TREE');
     if (name === 'quest') return !isMvpFeatureOn('ENABLE_QUEST_SCROLL');
-    if (name === 'towerContract') return !isMvpFeatureOn('ENABLE_TOWER');
+    if (name === 'towerContract' || name === 'towerRank') return !isMvpFeatureOn('ENABLE_TOWER');
     if (name === 'willow') return !isMvpFeatureOn('ENABLE_WILLOW');
     if (name === 'dailyLots') return !isMvpFeatureOn('ENABLE_DAILY_LOTS');
     if (name === 'bestiary') return !isMvpFeatureOn('ENABLE_BESTIARY');
@@ -1488,6 +1504,29 @@ function createGameApp() {
             }
           }
         );
+        rightChipEdge -= (diffChipW + 6);
+      }
+      if (save.progression && save.progression.kuiOxPortalOpen) {
+        const kuiChipW = 68;
+        drawButton(
+          'camp_kui_ox_portal_btn',
+          rightChipEdge - kuiChipW,
+          chipY,
+          kuiChipW,
+          20,
+          '赤门·夔牛谷',
+          {
+            bg: 'rgba(168, 28, 28, 0.96)',
+            border: '#ff8a7a',
+            textColor: '#fff2ee',
+            fontSize: 10,
+            radius: 10,
+            clipRect,
+            onTap: () => {
+              startHuntAct('kui_ox_valley', { stageLevel: 30 });
+            }
+          }
+        );
       }
 
       const arrowMargin = hasMultiActs ? 38 : 16;
@@ -1806,39 +1845,57 @@ function createGameApp() {
       const towerJieDu = TowerController.computeTowerJieDu(save.tower && save.tower.selectedJieDuContracts);
       const btnH = 28;
       const btnY = curY + Math.floor((towerCardH - btnH) * 0.5);
-      const climbW = 54;
-      const contractW = 48;
+      const climbW = 46;
+      const contractW = 42;
+      const rankW = 42;
       const climbX = padX + innerW - climbW - 8;
-      const contractX = climbX - contractW - 6;
+      const contractX = climbX - contractW - 5;
+      const rankX = contractX - rankW - 5;
       const textLeft = padX + 50;
-      const textRight = contractX - 8;
-      const textMaxW = Math.max(72, textRight - textLeft);
+      const textRight = rankX - 6;
+      const textMaxW = Math.max(68, textRight - textLeft);
 
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#ffd875';
       ctx.font = 'bold 12px serif';
-      const towerTitleTxt = '通天塔·不周试炼';
+      const towerTitleTxt = '通天塔·五十层';
       ctx.fillText(towerTitleTxt, textLeft, curY + (isTall ? 10 : 8), textMaxW);
       const titleMeasuredW = Math.min(textMaxW, ctx.measureText(towerTitleTxt).width);
 
       ctx.fillStyle = towerFrozen ? '#ff7b6b' : '#d6c8e8';
       ctx.font = '10px sans-serif';
       const towerSubTxt = towerFrozen
-        ? '天机时序异常：试炼已暂封'
-        : `今日余 ${towerRemain}/3 次 · 羽箭无限`;
+        ? '试炼已暂封'
+        : `余 ${towerRemain}/3 次 · 最高 ${save.tower.highestFloorCleared || 0} 层`;
       ctx.fillText(towerSubTxt, textLeft, curY + (isTall ? 31 : 28), textMaxW);
       const subMeasuredW = Math.min(textMaxW, ctx.measureText(towerSubTxt).width);
       ctx.restore();
 
+      drawButton(
+        'tower_rank_btn',
+        rankX,
+        btnY,
+        rankW,
+        btnH,
+        '双榜',
+        {
+          bg: 'rgba(96, 38, 24, 0.94)',
+          border: '#ffd479',
+          fontSize: 11,
+          radius: 7,
+          clipRect,
+          onTap: () => openModal('towerRank')
+        }
+      );
       drawButton(
         'tower_contract_btn',
         contractX,
         btnY,
         contractW,
         btnH,
-        towerJieDu > 0 ? `${towerJieDu}劫` : '劫数',
+        towerJieDu > 0 ? `${towerJieDu}劫` : '信标',
         {
           bg: 'rgba(64, 34, 88, 0.94)',
           border: '#c084fc',
@@ -1863,7 +1920,8 @@ function createGameApp() {
           radius: 7,
           clipRect,
           onTap: () => {
-            startTowerHunt({ startFloor: 1 });
+            const wps = TowerController.getUnlockedWaypoints(save);
+            startTowerHunt({ startFloor: wps[wps.length - 1] || 1 });
           }
         }
       );
@@ -1872,9 +1930,9 @@ function createGameApp() {
         rect: { x: padX, y: curY, w: innerW, h: towerCardH },
         textLeft,
         textMaxRight: textLeft + Math.max(titleMeasuredW, subMeasuredW),
-        contractBtnLeft: contractX,
+        contractBtnLeft: rankX,
         climbBtnLeft: climbX,
-        noOverlap: (textLeft + Math.max(titleMeasuredW, subMeasuredW)) <= contractX - 4
+        noOverlap: (textLeft + Math.max(titleMeasuredW, subMeasuredW)) <= rankX - 4
       };
       curY += towerCardH + (isTall ? 12 : 8);
     }
@@ -2330,7 +2388,8 @@ function createGameApp() {
       quest: '苍梧遗卷 · 五幕主线任务',
       willow: '百步穿杨 · 每日射柳戏',
       dailyLots: '今日山海三签 · 守山日俸',
-      towerContract: '不周劫数契约 · 每周天象',
+      towerContract: '不周劫数契约 · 五层传送碑',
+      towerRank: '不周通天榜 · 好友与世界百强',
       roster: '青松名士录 · 五美五杰',
       bondStory: '名士羁绊与山海绝学',
       teahouse: '清风茶馆 · 沈清茗',

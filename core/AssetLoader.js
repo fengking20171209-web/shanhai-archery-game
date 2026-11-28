@@ -116,6 +116,9 @@ tower_wave5_xingtian: 'boss_xingtian_berserk',
 fallen_general_xingyuan: 'boss_xingtian_berserk',
 hellforge_guardian: 'boss_huodou_flame',
 chaos_devourer_beast: 'boss_taotie',
+thunder_kui_ox_king: 'boss_xiong_berserk',
+armored_halberd_bull: 'beast_yezhu',
+kui_ox_valley: 'bg_act1_far',
 thunder_soul_wraith: 'beast_qingshe',
 lava_split_larva: 'beast_yezhu',
 lava_split_mite: 'beast_yezhu',
@@ -138,6 +141,7 @@ shennong_gorge: { far: 'bg_act3_far', mid: 'bg_act3_mid', near: 'bg_act3_near' }
 act3: { far: 'bg_act3_far', mid: 'bg_act3_mid', near: 'bg_act3_near' },
 kunlun_abyss: { far: 'bg_tower_far', mid: 'bg_tower_mid', near: 'bg_tower_near' },
 act4: { far: 'bg_tower_far', mid: 'bg_tower_mid', near: 'bg_tower_near' },
+kui_ox_valley: { far: 'bg_act1_far', mid: 'bg_act1_mid', near: 'bg_act1_near' },
 tower_throne: { far: 'bg_tower_far', mid: 'bg_tower_mid', near: 'bg_tower_near' },
 tower: { far: 'bg_tower_far', mid: 'bg_tower_mid', near: 'bg_tower_near' }
 };

@@ -30,6 +30,8 @@ const PureBlacksmithV2 = require('./PureBlacksmithV2');
 const KunlunCubeSystem = require('./KunlunCubeSystem');
 const GhostMerchantSystem = require('./GhostMerchantSystem');
 const CampaignFourActsV2 = require('./CampaignFourActsV2');
+const TowerLeaderboardV2 = require('./TowerLeaderboardV2');
+const KuiOxValleySystem = require('./KuiOxValleySystem');
 
 const DIFFICULTY_OPTIONS = [
   { key: 'normal', label: '凡境', desc: '一至二十七级 · 初涉山海' },
@@ -1483,43 +1485,88 @@ function createCampModalRenderers(env) {
     }
     const sel = save.tower.selectedJieDuContracts;
     const curJieDu = TowerController.computeTowerJieDu(sel);
+    const waypoints = TowerController.getUnlockedWaypoints(save);
+    const curWp = waypoints.includes(Number(ui.selectedTowerWaypointFloor))
+      ? Number(ui.selectedTowerWaypointFloor)
+      : waypoints[waypoints.length - 1];
+    ui.selectedTowerWaypointFloor = curWp;
+    const penNow = TowerController.computeTowerFloorResistPenalty(curWp);
 
-    fillRoundRect(ctx, rect.x, y, rect.w, 68, 10, 'rgba(34, 22, 44, 0.94)', '#c084fc', 1.2);
+    fillRoundRect(ctx, rect.x, y, rect.w, 76, 10, 'rgba(34, 22, 44, 0.94)', '#c084fc', 1.2);
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillStyle = '#e9d5ff';
     ctx.font = 'bold 13px serif';
-    ctx.fillText(`本周天象：${weekly.weatherTheme.label}`, rect.x + 12, y + 10);
+    ctx.fillText(`不周五十层 · ${weekly.weatherTheme.label}`, rect.x + 12, y + 8);
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '11px sans-serif';
-    ctx.fillText(`当前不周劫数：第 ${curJieDu} 劫（古宝掉率递增 · 历史最高 ${save.tower.highestJieDuCleared || 0} 劫）`, rect.x + 12, y + 32);
+    ctx.font = '10px sans-serif';
+    ctx.fillText(`历史最高第 ${save.tower.highestFloorCleared || 0} 层 · 每层限时60秒 · 12秒速杀首领连跳3层`, rect.x + 12, y + 29);
     ctx.fillStyle = '#ffd479';
     ctx.font = '10px sans-serif';
-    ctx.fillText(unlocked ? '自由勾选下方劫度契约，每升一劫古宝权重提升' : '首通通天塔第十层或踏入荒神境后解锁不周劫数', rect.x + 12, y + 50);
+    ctx.fillText(`第 ${curWp} 层元素减抗 -${penNow}%（1至15层0% · 16至30层-35% · 31至45层-65% · 46至50层-85%）`, rect.x + 12, y + 47, rect.w - 102);
     ctx.restore();
-    y += 76;
+
+    drawButton('tower_open_rank_btn', rect.x + rect.w - 88, y + 8, 78, 26, '好友与世界榜', {
+      bg: 'rgba(138, 48, 24, 0.95)',
+      border: '#ffd479',
+      fontSize: 10,
+      clipRect: rect,
+      onTap: () => {
+        openModal('towerRank');
+      }
+    });
+    y += 84;
+
+    // 每 5 层永久传送点信标选择栏
+    fillRoundRect(ctx, rect.x, y, rect.w, 58, 9, 'rgba(20, 26, 36, 0.94)', 'rgba(214, 178, 114, 0.45)', 1);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#fae7c2';
+    ctx.font = 'bold 11px sans-serif';
+    ctx.fillText('不周传送石碑（每通五层解锁永久信标）：', rect.x + 10, y + 7);
+    ctx.restore();
+    const wpCols = Math.min(6, waypoints.length);
+    const wpGap = 5;
+    const wpBtnW = Math.floor((rect.w - 20 - (Math.max(1, wpCols) - 1) * wpGap) / Math.max(1, wpCols));
+    const displayWps = waypoints.slice(-6);
+    for (let wi = 0; wi < displayWps.length; wi += 1) {
+      const wf = displayWps[wi];
+      const activeWp = wf === curWp;
+      drawButton(`tower_wp_${wf}`, rect.x + 10 + wi * (wpBtnW + wpGap), y + 26, wpBtnW, 24, `第${wf}层`, {
+        bg: activeWp ? 'rgba(154, 48, 122, 0.95)' : 'rgba(38, 46, 58, 0.92)',
+        border: activeWp ? '#ffd479' : '#94a3b8',
+        fontSize: 10,
+        clipRect: rect,
+        onTap: () => {
+          ui.selectedTowerWaypointFloor = wf;
+          AudioManager.play('hit_meat');
+        }
+      });
+    }
+    y += 66;
 
     const list = ((allData.professions && allData.professions.towerContracts && allData.professions.towerContracts.contracts) || []);
     for (let i = 0; i < list.length; i += 1) {
       const c = list[i];
       const on = Boolean(sel[c.id]);
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, on ? 'rgba(72, 32, 92, 0.94)' : 'rgba(24, 30, 38, 0.92)', on ? '#e879f9' : 'rgba(150, 140, 170, 0.4)', 1.2);
+      fillRoundRect(ctx, rect.x, y, rect.w, 58, 9, on ? 'rgba(72, 32, 92, 0.94)' : 'rgba(24, 30, 38, 0.92)', on ? '#e879f9' : 'rgba(150, 140, 170, 0.4)', 1.2);
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = on ? '#f5d0fe' : '#e2e8f0';
       ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`${c.name}（+${c.jieDuWeight}劫 · 掉宝+${c.dropBonusPct}%）`, rect.x + 10, y + 8);
+      ctx.fillText(`${c.name}（+${c.jieDuWeight}劫 · 掉宝+${c.dropBonusPct}%）`, rect.x + 10, y + 7);
       ctx.fillStyle = '#b4c2d0';
       ctx.font = '10px sans-serif';
       const clines = wrapChineseLines(ctx, c.desc, rect.w - 86, 2);
       for (let li = 0; li < clines.length; li += 1) {
-        ctx.fillText(clines[li], rect.x + 10, y + 27 + li * 13);
+        ctx.fillText(clines[li], rect.x + 10, y + 25 + li * 13);
       }
       ctx.restore();
 
-      drawButton(`tower_ct_${c.id}`, rect.x + rect.w - 68, y + 16, 58, 28, on ? '已启' : '勾选', {
+      drawButton(`tower_ct_${c.id}`, rect.x + rect.w - 68, y + 15, 58, 28, on ? '已启' : '勾选', {
         disabled: !unlocked,
         bg: on ? 'rgba(154, 48, 122, 0.95)' : 'rgba(42, 48, 60, 0.9)',
         border: on ? '#ffd479' : '#94a3b8',
@@ -1532,20 +1579,136 @@ function createCampModalRenderers(env) {
           showToast(`已${sel[c.id] ? '开启' : '取消'}契约【${c.name}】`);
         }
       });
-      y += 68;
+      y += 64;
     }
 
-    drawButton('tower_enter_with_jiedu', rect.x, y + 4, rect.w, 36, `携第 ${curJieDu} 劫契约踏入通天塔`, {
+    drawButton('tower_enter_with_jiedu', rect.x, y + 4, rect.w, 36, `携第 ${curJieDu} 劫从第 ${curWp} 层登塔`, {
       disabled: !SaveContract.isTowerUnlocked(save) || SaveContract.getTowerRemainingRuns(save) <= 0,
       bg: 'rgba(148, 42, 92, 0.96)',
       border: '#ffd479',
       fontSize: 13,
       clipRect: rect,
       onTap: () => {
-        startTowerHunt({ startFloor: 1, contracts: sel });
+        startTowerHunt({ startFloor: curWp, contracts: sel });
       }
     });
     return y + 48;
+  }
+
+  function drawTowerLeaderboardModal(rect, startY) {
+    let y = startY;
+    const tab = ui.towerRankTab === 'friends' ? 'friends' : 'world';
+    const tabW = Math.floor((rect.w - 8) * 0.5);
+    drawButton('tower_rank_tab_world', rect.x, y, tabW, 30, '世界百强榜（前一百名）', {
+      bg: tab === 'world' ? 'rgba(148, 42, 92, 0.96)' : 'rgba(28, 34, 44, 0.92)',
+      border: tab === 'world' ? '#ffd479' : '#94a3b8',
+      fontSize: 11,
+      clipRect: rect,
+      onTap: () => {
+        ui.towerRankTab = 'world';
+        AudioManager.play('hit_meat');
+      }
+    });
+    drawButton('tower_rank_tab_friends', rect.x + tabW + 8, y, rect.w - tabW - 8, 30, '微信同玩好友榜', {
+      bg: tab === 'friends' ? 'rgba(38, 92, 74, 0.96)' : 'rgba(28, 34, 44, 0.92)',
+      border: tab === 'friends' ? '#ffd479' : '#94a3b8',
+      fontSize: 11,
+      clipRect: rect,
+      onTap: () => {
+        ui.towerRankTab = 'friends';
+        TowerLeaderboardV2.submitAndFetchTowerWorldRank(save, {
+          floorReached: (save.tower && save.tower.highestFloorCleared) || 0,
+          bestClearSec: (save.tower && save.tower.bestFloorClearSec) || 26
+        });
+        AudioManager.play('hit_meat');
+      }
+    });
+    y += 38;
+
+    const worldList = TowerLeaderboardV2.getWorldRankTop100(save);
+    const listToShow = tab === 'friends'
+      ? worldList.slice(0, 8).map((item, idx) => Object.assign({}, item, { rank: idx + 1, nickname: item.isSelf ? '本尊·山海神射' : `同玩密友·${item.nickname.split('·')[0]}` }))
+      : worldList;
+
+    fillRoundRect(ctx, rect.x, y, rect.w, 34, 8, 'rgba(24, 30, 38, 0.92)', 'rgba(214, 178, 114, 0.4)', 1);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#f6dca0';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(
+      tab === 'friends'
+        ? '已对接微信开放数据域同玩好友榜 · 轻触任意侠客展开十槽装备词缀快照'
+        : '云端全服前一百名英雄榜 · 轻触任意上榜侠客展开十槽装备与词缀快照',
+      rect.x + 10,
+      y + 17,
+      rect.w - 20
+    );
+    ctx.restore();
+    y += 40;
+
+    for (let i = 0; i < listToShow.length; i += 1) {
+      const row = listToShow[i];
+      const expanded = ui.expandedRankPlayerId === row.playerId;
+      const baseH = 44;
+      const snapList = Array.isArray(row.equipmentSnapshot) ? row.equipmentSnapshot : [];
+      const expandH = expanded ? (14 + snapList.length * 17) : 0;
+      const cardH = baseH + expandH;
+
+      fillRoundRect(
+        ctx,
+        rect.x,
+        y,
+        rect.w,
+        cardH,
+        9,
+        row.isSelf ? 'rgba(66, 38, 22, 0.95)' : (row.rank <= 3 ? 'rgba(46, 28, 56, 0.94)' : 'rgba(22, 28, 36, 0.92)'),
+        row.rank <= 3 ? '#ffd479' : (expanded ? '#c084fc' : 'rgba(148, 163, 184, 0.35)'),
+        1
+      );
+
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = row.rank === 1 ? '#ffd84d' : (row.rank <= 3 ? '#f6dca0' : '#e2e8f0');
+      ctx.font = 'bold 12px sans-serif';
+      ctx.fillText(`第${row.rank}名  ${row.nickname}（${row.level}级）`, rect.x + 10, y + 7);
+      ctx.fillStyle = '#92e6c8';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`通关第 ${row.floorCleared} 层 · 最速破层 ${row.clearTimeSec} 秒`, rect.x + 10, y + 25);
+      ctx.restore();
+
+      drawButton(`tower_rank_row_${row.playerId}`, rect.x + rect.w - 68, y + 9, 58, 24, expanded ? '收起披挂' : '十槽快照', {
+        bg: expanded ? 'rgba(138, 48, 24, 0.95)' : 'rgba(42, 52, 66, 0.92)',
+        border: expanded ? '#ffd479' : '#94a3b8',
+        fontSize: 10,
+        clipRect: rect,
+        onTap: () => {
+          ui.expandedRankPlayerId = expanded ? '' : row.playerId;
+          AudioManager.play('hit_meat');
+        }
+      });
+
+      if (expanded && snapList.length > 0) {
+        let sy = y + baseH + 4;
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.font = '10px sans-serif';
+        for (let si = 0; si < snapList.length; si += 1) {
+          const sp = snapList[si];
+          const rCol = RARITY_COLORS[sp.rarity] || (sp.rarity === 'unique' ? '#D49B38' : (sp.rarity === 'set' ? '#38E065' : '#FFD84D'));
+          ctx.fillStyle = '#cbd5e1';
+          ctx.fillText(`[${sp.slotLabel}]`, rect.x + 12, sy);
+          ctx.fillStyle = rCol;
+          ctx.fillText(`${sp.itemName}：${sp.affixSummary}`, rect.x + 52, sy, rect.w - 64);
+          sy += 17;
+        }
+        ctx.restore();
+      }
+      y += cardH + 6;
+    }
+    return y + 12;
   }
 
   function drawRosterModal(rect, startY) {
@@ -4275,6 +4438,7 @@ function createCampModalRenderers(env) {
     willow: drawWillowModal,
     dailyLots: drawDailyLotsModal,
     towerContract: drawTowerContractModal,
+    towerRank: drawTowerLeaderboardModal,
     roster: drawRosterModal,
     bondStory: drawBondStoryModal,
     teahouse: drawTeahouseModal,

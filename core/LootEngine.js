@@ -682,7 +682,7 @@ lore: '太虚秘匣鉴定所出的极品四词条山海珍械。'
 }
 function rollTowerSettlementLoot(options) {
 const opts = options || {};
-const floorReached = Math.max(1, Math.min(10, Math.floor(Number(opts.floorReached) || 1)));
+const floorReached = Math.max(1, Math.min(50, Math.floor(Number(opts.floorReached) || 1)));
 const floor10Cleared = Boolean(opts.floor10Cleared);
 const isDoubleAppraisal = Boolean(opts.isDoubleAppraisal);
 const runSeed = (Number(opts.runSeed) >>> 0) || 1337;

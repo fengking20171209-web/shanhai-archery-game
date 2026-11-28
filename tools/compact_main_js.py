@@ -27,6 +27,9 @@ TARGETS = [
     "core/SaveContract.js",
     "core/HuntingRenderer.js",
     "core/QuestEngine.js",
+    "core/TowerController.js",
+    "core/MartialArts.js",
+    "core/HuntController.js",
 ]
 
 

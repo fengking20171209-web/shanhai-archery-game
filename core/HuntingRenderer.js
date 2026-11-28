@@ -767,6 +767,18 @@ ctx.restore();
 const vfx = DiabloVfx.getShared();
 for (let i = 0, fs = st.enemyProjectiles || []; i < fs.length; i += 1) {
 const fb = fs[i]; if (!fb || !fb.active || fb.isStereo) continue;
+if (fb.type === 'charged_lightning_bolt') {
+ctx.save();
+ctx.fillStyle = '#FFFFFF';
+ctx.strokeStyle = '#9CE8FF';
+ctx.lineWidth = 2.0;
+ctx.beginPath();
+ctx.arc(fb.x, fb.y, fb.radius || 9, 0, Math.PI * 2);
+ctx.fill();
+ctx.stroke();
+ctx.restore();
+continue;
+}
 const sz = (fb.radius || 10) * 3.8, vr = fb.fromClone ? 1 : 0;
 vfx.spawnFlame(fb.x, fb.y, (Math.sin(nowSec * 9 + i) * 14), -34, sz, 0.20, vr);
 if (((nowSec * 24 + i) & 3) === 0) vfx.spawnSpark(fb.x, fb.y, (Math.cos(nowSec * 11 + i) * 28), -52, 8, 0.42, vr ? 2 : 0);
@@ -974,6 +986,21 @@ ctx.ellipse(z.x, z.y + 8, z.radius * 0.92, z.radius * 0.42, 0, 0, Math.PI * 2);
 ctx.fill();
 ctx.strokeStyle = '#FFB03A';
 ctx.lineWidth = 2.0;
+ctx.stroke();
+ctx.restore();
+}
+const chargeLines = (extraCombat && Array.isArray(extraCombat.kuiChargeLines)) ? extraCombat.kuiChargeLines : [];
+for (let cli = 0; cli < chargeLines.length; cli += 1) {
+const cl = chargeLines[cli];
+if (!cl) continue;
+ctx.save();
+ctx.globalAlpha = cl.alpha || 0.75;
+ctx.strokeStyle = '#FF3B30';
+ctx.lineWidth = 3.2;
+ctx.setLineDash([8, 5]);
+ctx.beginPath();
+ctx.moveTo(cl.x1, cl.y1);
+ctx.lineTo(cl.x2, cl.y2);
 ctx.stroke();
 ctx.restore();
 }

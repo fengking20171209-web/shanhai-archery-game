@@ -16,6 +16,8 @@ const CampaignFourActsV2 = require('./CampaignFourActsV2');
 const PureBlacksmithV2 = require('./PureBlacksmithV2');
 const KunlunCubeSystem = require('./KunlunCubeSystem');
 const GhostMerchantSystem = require('./GhostMerchantSystem');
+const KuiOxValleySystem = require('./KuiOxValleySystem');
+const TowerLeaderboardV2 = require('./TowerLeaderboardV2');
 
 if (typeof LootLockerCeremony.resetFailedSprites === 'function') {
   LootLockerCeremony.resetFailedSprites();
@@ -40,7 +42,9 @@ const LOOT_PACK_EXPORT = {
   CampaignFourActsV2,
   PureBlacksmithV2,
   KunlunCubeSystem,
-  GhostMerchantSystem
+  GhostMerchantSystem,
+  KuiOxValleySystem,
+  TowerLeaderboardV2
 };
 
 if (AssetLoader && typeof AssetLoader.registerSubpackageExport === 'function') {

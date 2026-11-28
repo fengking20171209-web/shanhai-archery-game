@@ -1654,7 +1654,7 @@ message: '今日通天塔登塔令已用尽（3/3），明日寅时重置'
 };
 }
 t.dailyUsed = Math.min(TOWER_DAILY_LIMIT, (Number(t.dailyUsed) || 0) + 1);
-const startFloor = Math.max(1, Math.min(10, Math.floor(Number(opts.startFloor) || 1)));
+const startFloor = Math.max(1, Math.min(50, Math.floor(Number(opts.startFloor) || 1)));
 const seedVal = (opts.fixedSeed !== undefined && opts.fixedSeed !== null)
 ? (Number(opts.fixedSeed) >>> 0) || 1
 : (((nowMs ^ (t.dailyUsed * 2654435761) ^ Math.floor(Math.random() * 0xFFFFFFFF)) >>> 0) || 1337);
@@ -1710,7 +1710,10 @@ if (!saveState || !saveState.tower) return false;
 const t = saveState.tower;
 const info = summary || {};
 if (typeof info.clearedFloor === 'number' && info.clearedFloor > (t.highestFloorCleared || 0)) {
-t.highestFloorCleared = Math.min(10, Math.floor(info.clearedFloor));
+t.highestFloorCleared = Math.min(50, Math.floor(info.clearedFloor));
+}
+if (typeof info.bestFloorClearSec === 'number' && info.bestFloorClearSec > 0) {
+t.bestFloorClearSec = t.bestFloorClearSec > 0 ? Math.min(t.bestFloorClearSec, Math.round(info.bestFloorClearSec)) : Math.round(info.bestFloorClearSec);
 }
 if (info.floor10Cleared) {
 t.floor10FirstCleared = true;
