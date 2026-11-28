@@ -778,23 +778,23 @@ function runAllTests() {
     CharacterProgression.grantExp(s8, CharacterProgression.getExpRequiredForLevel(s8.progression.level), { raw: true });
   }
   s8.statsRecord.defeatedBossIds = ['iron_bear_king', 'sky_eagle_king', 'flame_yeti_king'];
-  assert.strictEqual(MartialArts.upgradeMartialSkill(s8, 'fan_volley').ok, true);
-  assert.strictEqual(MartialArts.upgradeMartialSkill(s8, 'gale_arrow_rain').ok, true);
+  assert.strictEqual(MartialArts.upgradeMartialSkill(s8, 'multi_shot').ok, true);
+  assert.strictEqual(MartialArts.upgradeMartialSkill(s8, 'mohist_sentry').ok, true);
   const t8Start = baseNow + 60000;
   s8.campfirePatrol = SaveContract.createDefaultCampfirePatrolState(t8Start);
   const expectedClaimMs = s8.campfirePatrol.lastClaimMs;
   s8.tower.maxObservedEpochMs = t8Start;
   SaveContract.persistSave(s8);
 
-  // 外部篡改武艺等级（偷偷拉满至 10 重）+ 回拨篝火上次领赏时间 10 小时 -> 必须双双从影子回滚
+  // 外部篡改武艺等级（偷偷拉满至 20 重）+ 回拨篝火上次领赏时间 10 小时 -> 必须双双从影子回滚
   const raw8 = JSON.parse(JSON.stringify(store8[ReleaseConfig.LOCAL_SAVE_KEY]));
-  raw8.martial.levels.fan_volley = 10;
-  raw8.martial.levels.nine_heavens_thunder = 10;
+  raw8.martial.levels.multi_shot = 20;
+  raw8.martial.levels.hundred_paces = 20;
   raw8.campfirePatrol.lastClaimMs = expectedClaimMs - 10 * 3600 * 1000;
   store8[ReleaseConfig.LOCAL_SAVE_KEY] = raw8;
   const loaded8 = SaveContract.loadSave(t8Start + 120000);
-  assert.strictEqual(loaded8.martial.levels.fan_volley, 1, 'Tampered martial skill level must rollback from shadow');
-  assert.strictEqual(loaded8.martial.levels.nine_heavens_thunder, 0, 'Tampered unlearned ultimate must rollback from shadow');
+  assert.strictEqual(loaded8.martial.levels.multi_shot, 1, 'Tampered martial skill level must rollback from shadow');
+  assert.strictEqual(loaded8.martial.levels.hundred_paces, 0, 'Tampered unlearned passive must rollback from shadow');
   assert.strictEqual(loaded8.campfirePatrol.lastClaimMs, expectedClaimMs, 'Rewound campfire lastClaimMs must rollback from shadow');
   assert.strictEqual(MartialArts.validateMartialInvariant(loaded8).valid, true);
 

@@ -2717,6 +2717,7 @@ function computeEffectiveStats(saveState) {
   let poisonLengthReducePct = 0;
   let sentryMaxBonus = 0;
   let sentryDmgBonus = 0;
+  let lowHpHitHealFlat = 0;
   const specificResists = {
     fireResist: 0,
     iceResist: 0,
@@ -2772,6 +2773,7 @@ function computeEffectiveStats(saveState) {
     poisonLengthReducePct += Number(st.poisonLengthReducePct) || 0;
     sentryMaxBonus += Math.floor(Number(st.sentryMaxBonus) || 0);
     sentryDmgBonus += Number(st.sentryDmgBonus) || 0;
+    lowHpHitHealFlat += Number(st.lowHpHitHealFlat) || 0;
     specificResists.fireResist += Number(st.fireResist) || 0;
     specificResists.iceResist += Number(st.iceResist) || 0;
     specificResists.lightningResist += Number(st.lightningResist) || 0;
@@ -2913,14 +2915,19 @@ function computeEffectiveStats(saveState) {
     tempMaxHpBonus: (Number(buff.tempMaxHpBonus) || 0) + equipMaxHp,
     tempMaxHpPct: Number(buff.tempMaxHpPct) || 0
   });
-  const martialProfile = MartialArts.computeMartialCombatProfile(saveState, allMartialLevel);
+  const martialProfile = MartialArts.computeMartialCombatProfile(saveState, allMartialLevel, {
+    hasGongshuQuiver: Boolean(legendaryEffects.gongshu_extra_sentry || sentryMaxBonus > 0)
+  });
 
   atk += progDerived.biliAtkBonus;
   drawSpeedBonus += progDerived.shenfaDrawBonus;
   weakspotScale += progDerived.shenfaWeakspotBonus;
-  equipCritBonus += progDerived.shenfaCritBonus;
+  equipCritBonus += progDerived.shenfaCritBonus + (Number(martialProfile.passiveCritChance) || 0);
+  dodgePct += Math.round((Number(martialProfile.passiveDodgeChance) || 0) * 100);
+  piercePct = Math.max(piercePct, Number(martialProfile.passivePiercePct) || 0);
+  bossDmgBonus += Number(martialProfile.passiveBossIndependentMult) || 0;
   mf += progDerived.shenshiMfBonus + progDerived.paragonMfBonus + progDerived.permanentMfBonus;
-  attackRating += (progDerived.level * arPerLevel) + Math.max(0, (progDerived.attrs.shenfa - 15) * 5);
+  attackRating += (progDerived.level * arPerLevel) + Math.max(0, (progDerived.attrs.shenfa - 15) * 5) + (Number(martialProfile.passiveAttackRating) || 0);
 
   const unlockedBestiary = (saveState.bestiary && saveState.bestiary.unlocked) || {};
   const activeCoating = (saveState.professions && saveState.professions.alchemy && saveState.professions.alchemy.activeCoating) || { id: '', name: '', element: '', charges: 0 };
@@ -2955,6 +2962,7 @@ function computeEffectiveStats(saveState) {
     poisonLengthReducePct: Math.min(75, Math.round(poisonLengthReducePct)),
     sentryMaxCount: Math.min(3, 2 + Math.max(0, sentryMaxBonus)),
     sentryDmgBonus: Math.max(0, Math.round(sentryDmgBonus * 100) / 100),
+    lowHpHitHealFlat: Math.max(0, Math.round(lowHpHitHealFlat)),
     armorPen: Math.round(armorPen),
     extraArrows: Math.round(extraArrows),
     magMax: 6 + Math.max(0, Math.round(extraArrows)),

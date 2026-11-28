@@ -581,6 +581,7 @@ function buildBagGridCells(save, pageIndex) {
   const matKeys = Object.keys(mats);
   for (let i = 0; i < matKeys.length; i += 1) {
     const mk = matKeys[i];
+    if (mk === 'item_taixu_elixir') continue; // V2 零药水道具：彻底移除行囊药瓶显示
     const qty = Math.floor(Number(mats[mk]) || 0);
     if (qty > 0) {
       const meta = SaveContract.getMaterialMeta(mk);
@@ -1346,26 +1347,66 @@ function renderMartialTreeSubView(ctx, save, effStats, ui, layout, helpers) {
   const totalH = 10 * u + 44;
   const mState = MartialArts.ensureMartialState(save);
   const availPts = MartialArts.getAvailableMartialPoints(save);
+  const spentPts = MartialArts.getSpentMartialPoints(save);
+  const playerLv = effStats.level || 1;
+  const presets = MartialArts.MARTIAL_BUILD_PRESETS || [];
+  const activePresetId = mState.selectedPreset || 'volley';
+  const activePreset = presets.find((p) => p.id === activePresetId) || presets[0] || { recommendedSkills: [] };
 
-  drawBeveledBox(ctx, gridX, contentTopY, boxW, 26, '#14161C', '#08090C', '#343842', 1.1);
+  // 顶栏：待参悟点 + 免费/铜钱洗髓 + 返回四维
+  drawBeveledBox(ctx, gridX, contentTopY, boxW, 24, '#141311', '#080706', '#5C4724', 1.1);
   ctx.save();
   ctx.fillStyle = '#FFE094';
-  ctx.font = 'bold 11px serif';
+  ctx.font = 'bold 10.5px serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText(`三宗九招武艺石刻 · 待参悟点：${availPts}`, gridX + 8, contentTopY + 13);
+  ctx.fillText(`神射八技 · 余点 ${availPts}`, gridX + 6, contentTopY + 12.2);
   ctx.restore();
-  drawRaisedStoneButton(ctx, registerHit, 'potential_tab_attrs', gridX + boxW - 76, contentTopY + 3, 72, 20, '返回四维属性', {
+
+  const respecLabel = playerLv < 30 ? '免费洗髓' : `洗髓${MartialArts.RESPEC_GOLD_COST}文`;
+  drawRaisedStoneButton(ctx, registerHit, 'martial_respec_btn', gridX + boxW - 142, contentTopY + 2, 66, 20, respecLabel, {
+    crimson: true,
+    disabled: spentPts <= 0,
+    fontSize: 9,
+    onTap: () => {
+      const r = MartialArts.respecMartialSkills(save);
+      if (r.ok) SaveContract.persistSave(save);
+      AudioManager.play('ui_click');
+      showToast(r.message);
+    }
+  });
+  drawRaisedStoneButton(ctx, registerHit, 'potential_tab_attrs', gridX + boxW - 72, contentTopY + 2, 68, 20, '返回四维', {
     active: true,
     fontSize: 9,
     onTap: () => { ui.potentialTab = 'attrs'; }
   });
 
+  // 三大推荐流派一键高亮预设条：【漫天箭雨流】【冰火控场流】【神机稳健流】
+  const presetY = contentTopY + 27;
+  const presetGap = 4;
+  const presetW = Math.floor((boxW - presetGap * 2) / 3);
+  for (let pi = 0; pi < presets.length; pi += 1) {
+    const pr = presets[pi];
+    const px = gridX + pi * (presetW + presetGap);
+    drawRaisedStoneButton(ctx, registerHit, `martial_preset_${pr.id}`, px, presetY, presetW, 20, pr.shortName, {
+      active: pr.id === activePresetId,
+      fontSize: 9.5,
+      serif: true,
+      onTap: () => {
+        const res = MartialArts.applyBuildPreset(save, pr.id, availPts > 0 && pr.id === activePresetId);
+        SaveContract.persistSave(save);
+        AudioManager.play('ui_click');
+        showToast(res.message);
+      }
+    });
+  }
+
+  // 双列 4 主动 + 4 常驻被动（共 8 技，单技上限 20 重）
   const schools = MartialArts.MARTIAL_SCHOOLS || [];
-  const colGap = 4;
-  const colW = Math.floor((boxW - colGap * 2) / 3);
-  const startY = contentTopY + 32;
-  const cardH = Math.floor((totalH - 36) / 3) - 4;
+  const colGap = 6;
+  const colW = Math.floor((boxW - colGap) / 2);
+  const startY = presetY + 24;
+  const cardH = Math.floor((totalH - 54) / 4) - 3;
 
   for (let si = 0; si < schools.length; si += 1) {
     const sc = schools[si];
@@ -1373,31 +1414,67 @@ function renderMartialTreeSubView(ctx, save, effStats, ui, layout, helpers) {
     const skills = (MartialArts.MARTIAL_SKILLS || []).filter((k) => k.school === sc.id);
     for (let ki = 0; ki < skills.length; ki += 1) {
       const sk = skills[ki];
-      const cy = startY + ki * (cardH + 4);
+      const cy = startY + ki * (cardH + 3);
       const curLv = Number(mState.levels && mState.levels[sk.id]) || 0;
       const bonusLv = curLv > 0 ? (effStats.allMartialLevel || 0) : 0;
-      drawRecessedSlotWell(ctx, cx, cy, colW, cardH, curLv > 0 ? '#1C222C' : '#0B0D12');
+      const isRec = activePreset.recommendedSkills.includes(sk.id);
+      const levelMet = playerLv >= sk.unlockLevel;
+      drawBeveledBox(
+        ctx,
+        cx,
+        cy,
+        colW,
+        cardH,
+        curLv > 0 ? '#1B1915' : '#0B0C10',
+        isRec ? '#F2CA6B' : '#323540',
+        '#07080A',
+        isRec ? 1.5 : 1.0
+      );
       ctx.save();
-      ctx.fillStyle = curLv > 0 ? '#FFE296' : '#A4AEBE';
+      ctx.fillStyle = curLv > 0 ? '#FFE296' : (levelMet ? '#DCE4F0' : '#7A8494');
       ctx.font = 'bold 10px serif';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillText(sk.name, cx + 5, cy + 5, colW - 10);
-      ctx.fillStyle = '#8FD4BA';
+      const recTag = isRec ? '★' : '';
+      ctx.fillText(`${recTag}${sk.name}`, cx + 5, cy + 4, colW - 46);
+
+      ctx.fillStyle = sk.kind === 'passive' ? '#7EE8C2' : '#9CC8F8';
       ctx.font = '9px sans-serif';
-      const bonusSuffix = bonusLv > 0 ? ('+' + bonusLv) : '';
-      ctx.fillText('重数 ' + curLv + bonusSuffix + '/10', cx + 5, cy + 20, colW - 10);
+      const bonusSuffix = bonusLv > 0 ? (`+${bonusLv}`) : '';
+      const lvLabel = levelMet ? `第${curLv}${bonusSuffix}/20重` : `${sk.unlockLevel}级开启`;
+      ctx.fillText(`${sk.kind === 'passive' ? '常驻' : '主动'} · ${lvLabel}`, cx + 5, cy + 18, colW - 10);
+
+      ctx.fillStyle = '#A6B0BE';
+      ctx.font = '8.5px sans-serif';
+      ctx.fillText(sk.summary.slice(0, 14), cx + 5, cy + 32, colW - 10);
       ctx.restore();
-      drawRaisedStoneButton(ctx, registerHit, `martial_learn_${sk.id}`, cx + 5, cy + cardH - 22, colW - 10, 18, curLv > 0 ? '精进+1' : '参悟', {
-        active: availPts > 0,
-        disabled: availPts <= 0 || curLv >= 10,
+
+      const btnW = sk.kind !== 'passive' && curLv > 0 ? Math.floor((colW - 12) * 0.5) : (colW - 10);
+      drawRaisedStoneButton(ctx, registerHit, `martial_learn_${sk.id}`, cx + 5, cy + cardH - 20, btnW, 17, curLv >= 20 ? '圆满' : (curLv > 0 ? '精进+1' : '修习'), {
+        active: availPts > 0 && levelMet && curLv < 20,
+        disabled: availPts <= 0 || !levelMet || curLv >= 20,
         fontSize: 9,
         onTap: () => {
           const r = MartialArts.upgradeMartialSkill(save, sk.id);
           if (r.ok) SaveContract.persistSave(save);
+          AudioManager.play('ui_click');
           showToast(r.message);
         }
       });
+      if (sk.kind !== 'passive' && curLv > 0) {
+        const isEq = sk.kind === 'ultimate' ? mState.ultSlot === sk.id : mState.activeSlots.includes(sk.id);
+        drawRaisedStoneButton(ctx, registerHit, `martial_slot_${sk.id}`, cx + 7 + btnW, cy + cardH - 20, colW - 12 - btnW, 17, isEq ? '已佩' : '佩槽', {
+          active: isEq,
+          fontSize: 9,
+          onTap: () => {
+            const slotIdx = mState.activeSlots[0] && mState.activeSlots[0] !== sk.id ? 1 : 0;
+            const r = MartialArts.equipMartialSkill(save, sk.id, slotIdx);
+            if (r.ok) SaveContract.persistSave(save);
+            AudioManager.play('ui_click');
+            showToast(r.message);
+          }
+        });
+      }
     }
   }
 }

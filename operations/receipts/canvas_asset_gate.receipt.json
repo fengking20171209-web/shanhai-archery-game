@@ -1,10 +1,10 @@
 {
-  "generatedAt": "2026-11-28T19:55:08.940939+00:00",
+  "generatedAt": "2026-11-28T20:06:44.187768+00:00",
   "allPassed": true,
-  "mainPackageKB": 2385.15,
-  "mainPackageMB": 2.329,
+  "mainPackageKB": 2399.64,
+  "mainPackageMB": 2.343,
   "under2400KBTarget": true,
-  "spareUnder2560KB": 174.85,
+  "spareUnder2560KB": 160.36,
   "spriteTransparency": {
     "checkedCount": 40,
     "errors": []

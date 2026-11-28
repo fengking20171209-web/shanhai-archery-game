@@ -885,7 +885,8 @@ function createCampModalRenderers(env) {
       );
       ctx.restore();
 
-      drawButton('martial_respec_btn', rect.x + rect.w - 82, y + 8, 74, 28, `洗髓${MartialArts.RESPEC_GOLD_COST}金`, {
+      const respecText = (prog.level || 1) < 30 ? '免费洗髓' : `洗髓${MartialArts.RESPEC_GOLD_COST}文`;
+      drawButton('martial_respec_btn', rect.x + rect.w - 82, y + 8, 74, 28, respecText, {
         disabled: spentPts <= 0,
         bg: 'rgba(132, 46, 38, 0.94)',
         border: '#ffd479',
@@ -901,7 +902,31 @@ function createCampModalRenderers(env) {
           showToast(res.message);
         }
       });
-      y += 76;
+      y += 72;
+
+      const presetsList = MartialArts.MARTIAL_BUILD_PRESETS || [];
+      if (presetsList.length > 0) {
+        const pGap = 6;
+        const pW = Math.floor((rect.w - pGap * (presetsList.length - 1)) / presetsList.length);
+        for (let pi = 0; pi < presetsList.length; pi += 1) {
+          const pr = presetsList[pi];
+          const isCurP = (mState.selectedPreset || 'volley') === pr.id;
+          drawButton(`martial_preset_modal_${pr.id}`, rect.x + pi * (pW + pGap), y, pW, 24, pr.shortName, {
+            bg: isCurP ? 'rgba(146, 98, 22, 0.96)' : 'rgba(28, 34, 46, 0.92)',
+            border: isCurP ? '#ffd84d' : 'rgba(218, 184, 118, 0.45)',
+            fontSize: 10,
+            radius: 6,
+            clipRect: rect,
+            onTap: () => {
+              const r = MartialArts.applyBuildPreset(save, pr.id, availPts > 0 && isCurP);
+              SaveContract.persistSave(save);
+              AudioManager.play('ui_click');
+              showToast(r.message);
+            }
+          });
+        }
+        y += 30;
+      }
 
       // 三系九招完整交互技能树
       for (let si = 0; si < MartialArts.MARTIAL_SCHOOLS.length; si += 1) {

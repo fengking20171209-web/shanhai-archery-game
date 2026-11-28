@@ -1037,6 +1037,47 @@ function renderForegroundCombat(ctx, poolsOrState, aimOrW, wOrH, hOrCanvas, nowS
   const beams = pools.skyBeamPool.getActiveList();
   renderLegendarySkyBeams(ctx, beams, nowSec, w);
 
+  // 烈焰爆裂箭：3 秒灼烧火海地表光斑
+  const fireZones = (extraCombat && Array.isArray(extraCombat.fireGroundZones)) ? extraCombat.fireGroundZones : [];
+  for (let zi = 0; zi < fireZones.length; zi += 1) {
+    const z = fireZones[zi];
+    if (!z || z.timer <= 0) continue;
+    const zAlpha = clamp(z.timer / Math.max(0.5, z.duration || 3.0), 0.18, 0.85);
+    ctx.save();
+    ctx.globalAlpha = zAlpha * 0.55;
+    ctx.fillStyle = '#D94814';
+    ctx.beginPath();
+    ctx.ellipse(z.x, z.y + 8, z.radius * 0.92, z.radius * 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#FFB03A';
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 零吃药续航：小怪与首领每掉25%气血爆出赤血珠（回15%血）与青灵珠（回20%灵力）自动磁吸
+  const sustainOrbs = (extraCombat && Array.isArray(extraCombat.sustainOrbs)) ? extraCombat.sustainOrbs : [];
+  for (let oi = 0; oi < sustainOrbs.length; oi += 1) {
+    const orb = sustainOrbs[oi];
+    if (!orb) continue;
+    const isHpOrb = orb.kind === 'hp';
+    const pulseR = 7.5 + 1.4 * Math.sin(nowSec * 6.5 + oi);
+    ctx.save();
+    ctx.fillStyle = isHpOrb ? 'rgba(255, 64, 64, 0.34)' : 'rgba(56, 224, 210, 0.34)';
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y, pulseR + 4.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = isHpOrb ? '#EE3B3B' : '#2ED8C6';
+    ctx.beginPath();
+    ctx.arc(orb.x, orb.y, pulseR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFF9F0';
+    ctx.beginPath();
+    ctx.arc(orb.x - 2.2, orb.y - 2.4, 2.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   const arrows = pools.arrowPool.getActiveList();
   for (let i = 0; i < arrows.length; i += 1) {
     const a = arrows[i];
@@ -1725,6 +1766,37 @@ function renderPlayerSurvivalDock(ctx, st, w, h, hudLayout) {
     });
   }
 
+  // 神农百草佩 / 残血受击回生触发后：角色头顶旁渲染精巧冷却环
+  if (Number(st.shennongWardCooldown) > 0) {
+    const cdRem = Number(st.shennongWardCooldown) || 0;
+    const cdMax = Math.max(1, Number(st.shennongWardMaxCd) || 15);
+    const cdProg = clamp(1 - cdRem / cdMax, 0, 1);
+    const ringCx = dockX + dockW - 14;
+    const ringCy = dockY - 13;
+    const ringR = 9;
+    ctx.save();
+    ctx.fillStyle = 'rgba(10, 16, 14, 0.88)';
+    ctx.beginPath();
+    ctx.arc(ringCx, ringCy, ringR + 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(92, 112, 102, 0.55)';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(ringCx, ringCy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = '#52E088';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(ringCx, ringCy, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * cdProg, false);
+    ctx.stroke();
+    ctx.fillStyle = '#D8FFE6';
+    ctx.font = 'bold 7.5px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`${Math.ceil(cdRem)}`, ringCx, ringCy + 0.5);
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
@@ -1843,39 +1915,36 @@ function renderProjectileInterceptRings(ctx, projectiles) {
 function renderWarSoulAndSkillVfx(ctx, st, nowSec) {
   if (!ctx || !st) return;
 
-  if (st.warSoul && st.warSoul.active && st.warSoul.hp > 0) {
-    const ws = st.warSoul;
-    const pulse = 1 + 0.04 * Math.sin(nowSec * 5.2);
+  // 神机弩卫：怪物无法选中与攻击的墨家自动机关弩台 + 头顶 20 秒细倒计时条
+  const sentries = Array.isArray(st.mohistSentries) ? st.mohistSentries : [];
+  for (let si = 0; si < sentries.length; si += 1) {
+    const sen = sentries[si];
+    if (!sen || sen.timer <= 0) continue;
+    const remainRatio = clamp(sen.timer / Math.max(1, sen.duration || 20), 0, 1);
     ctx.save();
-    ctx.translate(ws.x, ws.y);
-    ctx.scale(pulse, pulse);
-    ctx.fillStyle = 'rgba(255, 212, 92, 0.16)';
-    ctx.strokeStyle = '#ffd84d';
-    ctx.lineWidth = 2.6;
+    ctx.translate(sen.x, sen.y);
+    // 墨家青铜机括底座
+    ctx.fillStyle = 'rgba(20, 16, 12, 0.88)';
+    ctx.strokeStyle = '#D8AE5E';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.ellipse(0, -18, 42, 54, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 6, 18, 9, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = 'rgba(255, 218, 112, 0.78)';
+    // 弩臂与机匣
+    ctx.strokeStyle = '#FFE29A';
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(0, -48, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-24, -32);
-    ctx.lineTo(24, -32);
-    ctx.lineTo(18, 14);
-    ctx.lineTo(-18, 14);
-    ctx.closePath();
-    ctx.fill();
-    const bw = 72;
-    ctx.fillStyle = 'rgba(18, 14, 10, 0.88)';
-    ctx.fillRect(-bw * 0.5, -72, bw, 7);
-    ctx.fillStyle = '#ffd84d';
-    ctx.fillRect(-bw * 0.5, -72, bw * clamp(ws.hp / Math.max(1, ws.maxHp), 0, 1), 7);
-    ctx.fillStyle = '#fff5cc';
-    ctx.font = 'bold 10px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(`战魂 ${Math.ceil(ws.hp)}`, 0, -78);
+    ctx.arc(0, -4, 15, -Math.PI * 0.88, -Math.PI * 0.12, false);
+    ctx.stroke();
+    ctx.fillStyle = '#8C6230';
+    ctx.fillRect(-3.5, -14, 7, 18);
+    // 头顶细倒计时条（20 秒准时解体消失）
+    const barW = 38;
+    ctx.fillStyle = 'rgba(10, 12, 16, 0.90)';
+    ctx.fillRect(-barW * 0.5, -26, barW, 4);
+    ctx.fillStyle = remainRatio <= 0.25 ? '#FF6B6B' : '#FAF6EA';
+    ctx.fillRect(-barW * 0.5, -26, barW * remainRatio, 4);
     ctx.restore();
   }
 

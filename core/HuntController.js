@@ -639,10 +639,15 @@ function createHuntController(deps) {
         ...makeMoveMeleeDefaults(w),
         tutorialFocusUsed: false,
         tutorialGuaranteedDropGiven: false,
-        infiniteBaseArrows: isFirstShotTutorial || isGodBowPrologue,
+        infiniteBaseArrows: true,
         normalArrowsInfinite: true,
         tower: null,
         quiverDrops: [],
+        sustainOrbs: [],
+        fireGroundZones: [],
+        mohistSentries: [],
+        sentryCharges: 2,
+        sentryRechargeTimer: 0,
         tripleVolleyTimer: 0,
         fiveGoldenVolleyTimer: 0,
         wavePressure: resolveStageWavePressure(stageProfile.stageLevel, save.difficulty),
@@ -844,6 +849,11 @@ function createHuntController(deps) {
         normalArrowsInfinite: true,
         tower: session,
         quiverDrops: [],
+        sustainOrbs: [],
+        fireGroundZones: [],
+        mohistSentries: [],
+        sentryCharges: 2,
+        sentryRechargeTimer: 0,
         tripleVolleyTimer: 0,
         fiveGoldenVolleyTimer: 0,
         wavePressure: resolveStageWavePressure(stageProfile.stageLevel, save.difficulty),
@@ -1353,11 +1363,100 @@ function createHuntController(deps) {
           this.spawnFloatText(st, st.width * 0.5, st.height * 0.50, `毒雾侵蚀 -${pDmg}`, '#7bdcb5', 13, false);
         }
       }
-      if (st.warSoul && st.warSoul.active) {
-        st.warSoul.timer = Math.max(0, st.warSoul.timer - dtReal);
-        if (st.warSoul.timer <= 0 || st.warSoul.hp <= 0) {
-          st.warSoul.active = false;
-          st.warSoul.hp = 0;
+      // 神机弩卫三锁循环：20 秒准时解体、8 秒充能恢复（最多存 2 发）、1.0 发/秒单发物理减速弩矢（零双吸、零复制主动技）
+      const mpTick = (st.playerStats && st.playerStats.martialProfile) || {};
+      if (mpTick.sentryEnabled) {
+        if ((st.sentryCharges === undefined ? 2 : st.sentryCharges) < 2) {
+          st.sentryRechargeTimer = (st.sentryRechargeTimer || 0) + dtReal;
+          if (st.sentryRechargeTimer >= 8.0) {
+            st.sentryRechargeTimer -= 8.0;
+            st.sentryCharges = Math.min(2, (st.sentryCharges || 0) + 1);
+          }
+        } else {
+          st.sentryRechargeTimer = 0;
+        }
+      }
+      if (Array.isArray(st.mohistSentries)) {
+        for (let si = st.mohistSentries.length - 1; si >= 0; si -= 1) {
+          const sen = st.mohistSentries[si];
+          sen.timer -= dtReal;
+          if (sen.timer <= 0) {
+            st.mohistSentries.splice(si, 1);
+            continue;
+          }
+          sen.fireCd = (sen.fireCd || 0) - dtReal;
+          if (sen.fireCd <= 0) {
+            sen.fireCd += 1.0;
+            this.fireMohistSentryBolt(st, sen);
+          }
+        }
+      }
+
+      // 烈焰爆裂箭：3 秒灼烧火海周期跳伤（每 0.5 秒一跳火伤，专破高物抗精英）
+      if (Array.isArray(st.fireGroundZones)) {
+        for (let zi = st.fireGroundZones.length - 1; zi >= 0; zi -= 1) {
+          const z = st.fireGroundZones[zi];
+          z.timer -= dtReal;
+          if (z.timer <= 0) {
+            st.fireGroundZones.splice(zi, 1);
+            continue;
+          }
+          z.tickTimer = (z.tickTimer || 0) - dtReal;
+          if (z.tickTimer <= 0) {
+            z.tickTimer += 0.5;
+            const tickDmg = Math.max(4, Math.round(z.tickDmg || 8));
+            for (let mi = st.monsters.length - 1; mi >= 0; mi -= 1) {
+              const mm = st.monsters[mi];
+              if (mm && mm.alive && Math.hypot(mm.x - z.x, mm.y - z.y) <= z.radius) {
+                mm.hp = Math.max(0, mm.hp - tickDmg);
+                mm.hitFlashTimer = 0.05;
+                if (mm.hp <= 0) this.handleMonsterKilled(st, mm, false);
+              }
+            }
+            if (st.boss && st.boss.active && Math.hypot(st.boss.x - z.x, st.boss.y - z.y) <= z.radius + 32) {
+              const bzOut = BossAI.applyBossHit(st.boss, tickDmg, false);
+              this.checkBossOrbDropThresholds(st);
+              if (bzOut.defeated) this.handleBossDefeated(st);
+            }
+          }
+        }
+      }
+
+      // 赤血珠（回 15% 最大气血）与青灵珠（回 20% 最大灵力）靠近自动磁吸（O(1) swap-and-pop）
+      if (Array.isArray(st.sustainOrbs) && st.sustainOrbs.length > 0) {
+        const px = st.playerPosX || (st.width * 0.5);
+        const py = st.bowY || ((st.safeFloorY || (st.height - 40)) - 76);
+        for (let oi = st.sustainOrbs.length - 1; oi >= 0; oi -= 1) {
+          const orb = st.sustainOrbs[oi];
+          orb.age = (orb.age || 0) + dtReal;
+          const dx = px - orb.x;
+          const dy = py - orb.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist <= 22 || orb.age >= 4.5) {
+            if (orb.kind === 'hp') {
+              const healHp = Math.max(1, Math.round((st.playerMaxHp || 120) * 0.15));
+              st.playerHp = Math.min(st.playerMaxHp || 120, (st.playerHp || 0) + healHp);
+              this.spawnFloatText(st, px - 18, py - 26, `赤血珠 +${healHp}`, '#FF6B6B', 13, false);
+            } else {
+              const qiCapNow = (st.playerStats && st.playerStats.qiCap) || 100;
+              const healQi = Math.max(1, Math.round(qiCapNow * 0.20));
+              st.qi = Math.min(qiCapNow, (st.qi || 0) + healQi);
+              this.spawnFloatText(st, px + 18, py - 26, `青灵珠 +${healQi}`, '#5CE0D2', 13, false);
+            }
+            AudioManager.play('quiver_pickup');
+            const lastIdx = st.sustainOrbs.length - 1;
+            if (oi !== lastIdx) st.sustainOrbs[oi] = st.sustainOrbs[lastIdx];
+            st.sustainOrbs.pop();
+            continue;
+          }
+          if (dist <= 190 || orb.age >= 0.35) {
+            const pullSpd = 430;
+            orb.x += (dx / Math.max(1, dist)) * pullSpd * dtReal;
+            orb.y += (dy / Math.max(1, dist)) * pullSpd * dtReal;
+          } else {
+            orb.x += (orb.vx || 0) * dtReal;
+            orb.y += (orb.vy || 38) * dtReal;
+          }
         }
       }
       if (Array.isArray(st.screenFxList)) {
@@ -2267,8 +2366,10 @@ function createHuntController(deps) {
       const sourceName = o.sourceName || (st.boss && st.boss.active ? st.boss.name : '精怪袭击');
       const martialProfile = (st.playerStats && st.playerStats.martialProfile) || {};
 
-      if ((o.isMelee && (Number(martialProfile.meleeDodgeChance) || 0) > 0 && Math.random() < martialProfile.meleeDodgeChance)
-        || ((Number(st.playerStats && st.playerStats.dodgePct) || 0) > 0 && Math.random() * 100 < Number(st.playerStats.dodgePct))) {
+      // 凌波微步常驻自动残影闪避（15%~45%，零受击硬直锁定）
+      const passiveDodge = Number(martialProfile.passiveDodgeChance) || 0;
+      const totalDodgePct = Math.min(45, Math.max(Math.round(passiveDodge * 100), Number(st.playerStats && st.playerStats.dodgePct) || 0));
+      if (totalDodgePct > 0 && Math.random() * 100 < totalDodgePct) {
         AudioManager.play('bow_draw');
         this.spawnFloatText(st, st.width * 0.5, st.height * 0.44, '凌波微步 · 残影闪避！', '#7bdcb5', 16, true);
         return { survived: true, dodged: true };
@@ -2432,8 +2533,8 @@ function createHuntController(deps) {
         }
         this.spawnFloatText(st, st.width * 0.5, st.height * 0.38, '夔鼓震雷 · 群怪削血！', '#38E065', 16, true);
       }
-      if (st.playerHp > 0 && (st.playerHp / maxHp) < 0.35) {
-        if (effects.shennong_herbal_ward && (st.shennongWardCooldown || 0) <= 0) {
+      if (st.playerHp > 0 && (st.playerHp / maxHp) < 0.35 && (st.shennongWardCooldown || 0) <= 0) {
+        if (effects.shennong_herbal_ward) {
           const wHeal = Math.max(1, Math.round(maxHp * 0.45));
           st.playerHp = Math.min(maxHp, st.playerHp + wHeal);
           st.poisonTimer = 0;
@@ -2442,6 +2543,12 @@ function createHuntController(deps) {
           st.shennongWardCooldown = 15.0;
           st.shennongWardMaxCd = 15.0;
           this.spawnFloatText(st, st.width * 0.5, st.height * 0.36, `神农护体！气血+${wHeal} 驱散冰毒`, '#38E065', 17, true);
+        } else if ((Number(st.playerStats && st.playerStats.lowHpHitHealFlat) || 0) > 0) {
+          const fHeal = Math.max(1, Math.round(Number(st.playerStats.lowHpHitHealFlat)));
+          st.playerHp = Math.min(maxHp, st.playerHp + fHeal);
+          st.shennongWardCooldown = 15.0;
+          st.shennongWardMaxCd = 15.0;
+          this.spawnFloatText(st, st.width * 0.5, st.height * 0.36, `残血回生 +${fHeal}`, '#7EE8C2', 15, true);
         }
       }
 
@@ -3537,11 +3644,12 @@ function createHuntController(deps) {
           st.qi = Math.min(st.playerStats.qiCap || 100, (st.qi || 0) + 2);
           this.maybeTriggerFreeEquipMartialProc(st, res.x, res.y, res.damage);
         }
-        if (impactPoint.skillId === 'explosive_fire_crow') {
+        if (impactPoint.skillId === 'explosive_fire_crow' || impactPoint.skillId === 'flame_blast_arrow') {
           this.triggerFireCrowBlast(st, res.x, res.y, res.damage, 1.0);
-        } else if (impactPoint.skillId === 'xuanming_freeze') {
+        } else if (impactPoint.skillId === 'xuanming_freeze' || impactPoint.skillId === 'frost_nova_arrow') {
           this.triggerXuanmingFreeze(st, res.x, res.y);
         }
+        this.checkBossOrbDropThresholds(st);
         if (res.isCrit && CampMinigames.rollBestiaryScrollOnCrit(save, st.boss.id, true)) {
           recordBestiaryScrollDrop(st, st.boss.id, st.boss.name);
           this.spawnFloatText(st, st.boss.x, st.boss.y - 34, `拓得【${st.boss.name}残卷】`, '#7ef5dd', 14, true);
@@ -3567,7 +3675,7 @@ function createHuntController(deps) {
 
       if (res.hitType === 'monster') {
         const m = res.target;
-        if (impactPoint.volleyId && impactPoint.skillId === 'fan_volley') {
+        if (impactPoint.volleyId && (impactPoint.skillId === 'fan_volley' || impactPoint.skillId === 'multi_shot')) {
           const hitSet = st.volleyHitMap[impactPoint.volleyId] || (st.volleyHitMap[impactPoint.volleyId] = {});
           if (hitSet[m.uid]) {
             return;
@@ -3677,9 +3785,9 @@ function createHuntController(deps) {
 
         const equipPierceChance = ((Number(st.playerStats && st.playerStats.piercePct) || 0) / 100);
         const totalPierceChance = Math.max(Number(impactPoint.pierceChance) || 0, equipPierceChance);
-        if (impactPoint.skillId === 'explosive_fire_crow') {
+        if (impactPoint.skillId === 'explosive_fire_crow' || impactPoint.skillId === 'flame_blast_arrow') {
           this.triggerFireCrowBlast(st, res.x, res.y, finalDmg, 1.0);
-        } else if (impactPoint.skillId === 'xuanming_freeze') {
+        } else if (impactPoint.skillId === 'xuanming_freeze' || impactPoint.skillId === 'frost_nova_arrow') {
           this.triggerXuanmingFreeze(st, res.x, res.y);
         } else if (!impactPoint.fromSentry && totalPierceChance > 0 && Math.random() < totalPierceChance) {
           let backTarget = null;
@@ -3756,6 +3864,12 @@ function createHuntController(deps) {
       st.killsCount = (st.killsCount || 0) + 1;
       st.score += (m.score || 20) + (isCrit ? 8 : 0);
       this.grantCombatKillExp(st, Math.max(16, Math.round((m.maxHp || 45) * (m.isElite ? 0.55 : 0.32))), m.level);
+      if (Math.random() < (m.isElite ? 0.75 : 0.36)) {
+        this.spawnSustainOrb(st, 'hp', m.x - 8, m.y);
+      }
+      if (Math.random() < (m.isElite ? 0.70 : 0.32)) {
+        this.spawnSustainOrb(st, 'qi', m.x + 8, m.y);
+      }
       if (st.playerStats && (Number(st.playerStats.lifeOnKill) || 0) > 0) {
         st.playerHp = Math.min(st.playerMaxHp || 120, (st.playerHp || 0) + Number(st.playerStats.lifeOnKill));
       }
@@ -3799,6 +3913,86 @@ function createHuntController(deps) {
         const lDrop = LootEngine.rollMainlineLeatherQuiverDrop(m, Boolean(isCrit), st.arrowsLeft);
         this.spawnQuiverDrop(st, lDrop, m.x, m.y);
         this.processKillLoot(st, m, false, m.x, m.y);
+      }
+    },
+
+    spawnSustainOrb(st, kind, x, y) {
+      if (!st) return;
+      if (!Array.isArray(st.sustainOrbs)) st.sustainOrbs = [];
+      if (st.sustainOrbs.length >= 24) return;
+      st.sustainOrbs.push({
+        kind: kind === 'qi' ? 'qi' : 'hp',
+        x: Math.max(24, Math.min((st.width || 390) - 24, Number(x) || 195)),
+        y: Math.max(84, Math.min((st.height || 844) - 110, Number(y) || 260)),
+        vx: (Math.random() - 0.5) * 34,
+        vy: -24 + Math.random() * 18,
+        age: 0
+      });
+    },
+
+    checkBossOrbDropThresholds(st) {
+      if (!st || !st.boss || !st.boss.active) return;
+      const b = st.boss;
+      const ratio = (Number(b.hp) || 0) / Math.max(1, Number(b.maxHp) || 1);
+      const mask = Number(b._orbThresholdMask) || 0;
+      const thresholds = [
+        { bit: 1, pct: 0.75 },
+        { bit: 2, pct: 0.50 },
+        { bit: 4, pct: 0.25 }
+      ];
+      let nextMask = mask;
+      for (let i = 0; i < thresholds.length; i += 1) {
+        const th = thresholds[i];
+        if (ratio <= th.pct && (nextMask & th.bit) === 0) {
+          nextMask |= th.bit;
+          this.spawnSustainOrb(st, 'hp', b.x - 16, b.y + 12);
+          this.spawnSustainOrb(st, 'qi', b.x + 16, b.y + 12);
+        }
+      }
+      b._orbThresholdMask = nextMask;
+    },
+
+    fireMohistSentryBolt(st, sen) {
+      if (!st || !sen) return;
+      let target = null;
+      let bestDist = Infinity;
+      for (let i = 0; i < (st.monsters || []).length; i += 1) {
+        const m = st.monsters[i];
+        if (!m || !m.alive) continue;
+        const d = Math.hypot(m.x - sen.x, m.y - sen.y);
+        if (d < bestDist) {
+          bestDist = d;
+          target = { kind: 'monster', ref: m };
+        }
+      }
+      if (!target && st.boss && st.boss.active) {
+        target = { kind: 'boss', ref: st.boss };
+      }
+      if (!target) return;
+      const mp = (st.playerStats && st.playerStats.martialProfile) || {};
+      const soloDps = Math.max(12, Number(st.playerStats && st.playerStats.estDps) || 30);
+      const ratio = Math.min(0.144, Number(mp.sentrySingleDpsRatio) || 0.10);
+      const boltDmg = Math.max(2, Math.round(soloDps * ratio));
+      st.skillVfxList.push({
+        type: 'thunder_chain',
+        points: [{ x: sen.x, y: sen.y - 10 }, { x: target.ref.x, y: target.ref.y }],
+        timer: 0.14,
+        duration: 0.14
+      });
+      if (target.kind === 'monster') {
+        const tm = target.ref;
+        tm.hp = Math.max(0, tm.hp - boltDmg);
+        tm.speed = Math.max(16, Math.round((tm.speed || 32) * 0.85 * 10) / 10);
+        tm.hitFlashTimer = 0.05;
+        // 严格锁死：fromSentry = true，绝不调用双吸与主动技触发器
+        if (tm.hp <= 0) this.handleMonsterKilled(st, tm, false);
+      } else {
+        const tb = target.ref;
+        const bOut = BossAI.applyBossHit(tb, boltDmg, false);
+        tb.frostSlowTimer = Math.max(tb.frostSlowTimer || 0, 1.0);
+        tb.frostSlowFactor = Math.min(tb.frostSlowFactor || 1.0, 0.85);
+        this.checkBossOrbDropThresholds(st);
+        if (bOut.defeated) this.handleBossDefeated(st);
       }
     },
 
@@ -3900,6 +4094,20 @@ function createHuntController(deps) {
           }
         }
       }
+      // 留存 3.0 秒灼烧火海（专破高物抗精英）
+      const fireDur = Number(mp.fireGroundDurationSec) || 3.0;
+      const fireTickRatio = Number(mp.fireGroundDpsRatio) || 0.42;
+      if (!Array.isArray(st.fireGroundZones)) st.fireGroundZones = [];
+      if (st.fireGroundZones.length >= 4) st.fireGroundZones.shift();
+      st.fireGroundZones.push({
+        x,
+        y,
+        radius: Math.round(rad * 0.85),
+        timer: fireDur,
+        duration: fireDur,
+        tickTimer: 0.5,
+        tickDmg: Math.max(6, Math.round((st.playerStats.atk || 20) * fireTickRatio * 0.5))
+      });
       if (st.boss && st.boss.active && Math.hypot(st.boss.x - x, st.boss.y - y) <= rad + 36) {
         const bRes = BossAI.applyBossHit(st.boss, aoeDmg, false);
         if (bRes.defeated) this.handleBossDefeated(st);
@@ -4250,7 +4458,35 @@ function createHuntController(deps) {
         portraitSystem.triggerCombatCutin('ultimate', meta.name || '神弓绝技');
       }
 
-      if (ultId === 'gale_arrow_rain') {
+      if (ultId === 'mohist_sentry') {
+        const curCharges = st.sentryCharges === undefined ? 2 : st.sentryCharges;
+        if (curCharges <= 0) {
+          const waitSec = Math.max(1, Math.ceil(8.0 - (st.sentryRechargeTimer || 0)));
+          showToast(`神机弩卫充能中（余${waitSec}秒恢复一发）`);
+          return { ok: false, message: '弩卫充能中' };
+        }
+        st.sentryCharges = curCharges - 1;
+        st.ultCooldown = 0.6;
+        st.ultCooldownMax = 8.0;
+        const maxTurrets = Math.max(2, Number(mp.sentryMaxTurrets) || (st.playerStats && st.playerStats.sentryMaxCount) || 2);
+        if (!Array.isArray(st.mohistSentries)) st.mohistSentries = [];
+        if (st.mohistSentries.length >= maxTurrets) {
+          st.mohistSentries.shift(); // 超过在场上限时旧台自动解体腾位
+        }
+        const idxSlot = st.mohistSentries.length;
+        const offsets = [-86, 86, 0];
+        const sx = Math.max(36, Math.min(st.width - 36, (st.width * 0.5) + offsets[idxSlot % 3]));
+        const sy = Math.min(st.height * 0.68, (st.safeFloorY || (st.height - 40)) - 122);
+        st.mohistSentries.push({
+          x: sx,
+          y: sy,
+          timer: 20.0,
+          duration: 20.0,
+          fireCd: 0.25
+        });
+        AudioManager.play('smith_hammer');
+        this.spawnFloatText(st, sx, sy - 34, `神机弩卫架设（20秒）`, '#FFE29A', 15, true);
+      } else if (ultId === 'gale_arrow_rain') {
         this.triggerGaleArrowRain(st);
       } else if (ultId === 'shanhai_war_soul') {
         const soulHp = Math.max(80, Math.round((st.playerMaxHp || 120) * Math.max(0.55, Number(mp.warSoulHpRatio) || 0.65)));
@@ -4367,19 +4603,22 @@ function createHuntController(deps) {
       }
 
       let aimToUse = baseAim;
-      if (activeSkill === 'soul_pierce') {
+      if (activeSkill === 'soul_pierce' || mp.homingBossElite) {
         let bestWx = null;
         let bestWy = null;
-        let bestD = 180;
-        if (st.boss && st.boss.active && st.boss.phase === 'telegraph') {
+        let bestD = mp.homingBossElite ? 220 : 180;
+        if (st.boss && st.boss.active) {
           const sc = st.boss.perspectiveScale || 1;
-          bestWx = st.boss.x + (st.boss.weakOffsetX || 0) * sc;
-          bestWy = st.boss.y + (st.boss.weakOffsetY || 0) * sc;
-          bestD = 0;
-        } else {
+          bestWx = st.boss.phase === 'telegraph' ? (st.boss.x + (st.boss.weakOffsetX || 0) * sc) : st.boss.x;
+          bestWy = st.boss.phase === 'telegraph' ? (st.boss.y + (st.boss.weakOffsetY || 0) * sc) : st.boss.y;
+          bestD = Math.hypot(bestWx - baseAim.crosshairX, bestWy - baseAim.crosshairY);
+          if (bestD > 220) { bestWx = null; bestWy = null; }
+        }
+        if (bestWx === null) {
           for (let i = 0; i < st.monsters.length; i += 1) {
             const m = st.monsters[i];
             if (!m || !m.alive) continue;
+            if (mp.homingBossElite && activeSkill !== 'soul_pierce' && !m.isElite) continue;
             const d = Math.hypot(m.x - baseAim.crosshairX, m.y - baseAim.crosshairY);
             const bonusD = m.attackPhase === 'telegraph' ? d * 0.5 : d;
             if (bonusD < bestD) {
@@ -4413,17 +4652,21 @@ function createHuntController(deps) {
       shotArrow.skillId = activeSkill;
       shotArrow.perfectReload = perfectShot;
       const trialDmgMult = isGodBowTrial ? (Number(st.trialBuff.damageMultiplier) || 4.5) : 1.0;
+      const isMulti = activeSkill === 'fan_volley' || activeSkill === 'multi_shot';
       shotArrow.skillDmgMult = (activeSkill === 'soul_pierce'
-        ? (mp.soulPierceDmgBonus || 1.15)
-        : (activeSkill === 'fan_volley' ? (mp.fanDmgScale || 0.9) : 1.0)) * trialDmgMult;
-      shotArrow.pierceChance = activeSkill === 'soul_pierce' ? (mp.soulPierceChance || 0.35) : 0;
+        ? (mp.soulPierceDmgBonus || 1.0)
+        : (isMulti ? (mp.fanDmgScale || 0.75) : 1.0)) * trialDmgMult;
+      shotArrow.pierceChance = Math.max(
+        activeSkill === 'soul_pierce' ? (mp.soulPierceChance || 0.25) : 0,
+        Number(mp.soulPierceChance) || 0
+      );
       if (isGodBowTrial) {
         shotArrow.isArmorPierce = true;
       }
 
-      if (activeSkill === 'explosive_fire_crow') {
+      if (activeSkill === 'explosive_fire_crow' || activeSkill === 'flame_blast_arrow') {
         shotArrow.elementalType = 'fire';
-      } else if (activeSkill === 'xuanming_freeze') {
+      } else if (activeSkill === 'xuanming_freeze' || activeSkill === 'frost_nova_arrow') {
         shotArrow.elementalType = 'ice';
       }
 
@@ -4472,22 +4715,23 @@ function createHuntController(deps) {
         }
       }
 
-      if (activeSkill === 'fan_volley') {
+      if (activeSkill === 'fan_volley' || activeSkill === 'multi_shot') {
         const vid = (st.volleySeq = (st.volleySeq || 1) + 1);
         shotArrow.volleyId = vid;
         st.volleyHitMap[vid] = {};
-        const totalFan = Math.max(3, Math.min(7, Number(mp.fanArrowCount) || 3));
+        const totalFan = Math.max(5, Math.min(15, Number(mp.fanArrowCount) || 5));
         const half = Math.floor(totalFan / 2);
+        const stepPx = Math.max(16, Math.round(160 / Math.max(2, totalFan - 1)));
         for (let fi = -half; fi <= half; fi += 1) {
           if (fi === 0) continue;
-          const offX = fi * 32;
+          const offX = fi * stepPx;
           const fanAim = Object.assign({}, aimToUse, {
             crosshairX: Math.max(20, Math.min(st.width - 20, aimToUse.crosshairX + offX)),
             impactX: Math.max(20, Math.min(st.width - 20, aimToUse.impactX + offX))
           });
           const fanArr = Ballistics.spawnArrowShot(st.pools.arrowPool, fanAim, st.width, st.height, st.env.windForce, st.playerStats, st.stageTier);
           fanArr.isSplitArrow = false;
-          fanArr.skillId = 'fan_volley';
+          fanArr.skillId = activeSkill;
           fanArr.volleyId = vid;
           fanArr.perfectReload = perfectShot;
           fanArr.skillDmgMult = shotArrow.skillDmgMult;
@@ -4752,29 +4996,7 @@ function createHuntController(deps) {
     },
 
     useBeltTaixuElixir() {
-      const st = this.combat;
-      const save = getSave();
-      if (!st || st.paused) return { ok: false, message: '当前不在猎场中' };
-      const qty = Math.floor(Number(save.materials && save.materials.item_taixu_elixir) || 0);
-      if (qty < 1) {
-        showToast('行囊中暂无【太乙紫金丹】，可赴白芷丹炉炼制');
-        return { ok: false, message: '行囊中暂无太乙紫金丹' };
-      }
-      save.materials.item_taixu_elixir = qty - 1;
-      if (save.materials.item_taixu_elixir <= 0) {
-        delete save.materials.item_taixu_elixir;
-      }
-      const maxHp = st.playerMaxHp || 100;
-      const maxQi = (st.playerStats && st.playerStats.qiCap) || 100;
-      const healHp = Math.round(maxHp * 0.60);
-      const healQi = Math.round(maxQi * 0.60);
-      st.playerHp = Math.min(maxHp, (st.playerHp || 0) + healHp);
-      st.qi = Math.min(maxQi, (st.qi || 0) + healQi);
-      SaveContract.persistSave(save);
-      AudioManager.play('sky_beam');
-      this.spawnFloatText(st, st.width * 0.5, st.height * 0.44, `太乙紫金丹！气血+${healHp} 内力+${healQi}`, '#ffd166', 16, true);
-      showToast(`服食太乙紫金丹，瞬回气血${healHp}与内力${healQi}！`);
-      return { ok: true, healHp, healQi, playerHp: st.playerHp, qi: st.qi };
+      return { ok: false, message: '已全面移除手动药水，击败怪物自动磁吸赤血珠与青灵珠' };
     },
 
     selectDesperatePrescription(rxId) {

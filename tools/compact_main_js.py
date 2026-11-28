@@ -22,6 +22,8 @@ TARGETS = [
     "core/AssetLoader.js",
     "core/BossAI.js",
     "core/Ballistics.js",
+    "core/CharacterProgression.js",
+    "core/LootEngine.js",
 ]
 
 

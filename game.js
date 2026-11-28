@@ -2700,7 +2700,7 @@ function createGameApp() {
       }
     }
 
-    const elixirQty = Math.floor(Number(save.materials && save.materials.item_taixu_elixir) || 0);
+    // V2 彻底移除局内手动喝药按钮（改为赤血珠/青灵珠自动磁吸续航）
     ui.huntButtons.refill = null;
     ui.huntButtons.settle = null;
     ui.huntButtons.elixir = null;
@@ -2734,30 +2734,6 @@ function createGameApp() {
       }
     }
 
-    if (elixirQty > 0 && !desperateVisible) {
-      const elH = 26;
-      let elRect;
-      if (!showRefillNow) {
-        elRect = { x: 10, y: leftStackTopY - elH, w: 84, h: elH };
-        leftStackTopY = elRect.y - 4;
-      } else if (!ui.huntButtons.settle) {
-        elRect = { x: ui.huntButtons.refill.x + ui.huntButtons.refill.w + 6, y: ui.huntButtons.refill.y, w: 74, h: elH };
-      } else if (skillRowY !== null) {
-        elRect = { x: 124, y: skillRowY, w: 72, h: elH };
-      } else {
-        elRect = { x: qiBoxX + 48, y: heroPortraitRect.y, w: 72, h: 24 };
-      }
-      ui.huntButtons.elixir = elRect;
-      fillRoundRect(ctx, elRect.x, elRect.y, elRect.w, elRect.h, 9, 'rgba(112, 34, 86, 0.92)', '#ffd479', 1.2);
-      ctx.save();
-      ctx.fillStyle = '#fff3cf';
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`紫金丹(${elixirQty})`, elRect.x + elRect.w * 0.5, elRect.y + elRect.h * 0.5, elRect.w - 8);
-      ctx.restore();
-    }
-
     const warcryTopY = Math.max((hud.bossOrBannerTop || 96) + 48, leftStackTopY - 28);
     portraitSystem.renderHeroCombatPortrait(ctx, canvas, heroPortraitRect, st, { warcryTopY });
     const dockWNow = Math.min(220, Math.max(186, w - 130));
@@ -2783,7 +2759,13 @@ function createGameApp() {
     if (!desperateVisible && combatUnlocks.ultimateSkill !== false) {
       const ultId = mpHud.ultSlot || '';
       const ultMeta = MartialArts.getSkillMeta(ultId);
-      const ultReady = Boolean(ultMeta && st.ultCooldown <= 0 && (st.qi || 0) >= ultMeta.qiCost);
+      const isSentryUlt = ultMeta && ultMeta.id === 'mohist_sentry';
+      const sentryChg = st.sentryCharges === undefined ? 2 : st.sentryCharges;
+      const ultReady = Boolean(
+        ultMeta
+        && (isSentryUlt ? sentryChg > 0 : st.ultCooldown <= 0)
+        && (st.qi || 0) >= ultMeta.qiCost
+      );
       const ultRect = { x: w - 96, y: bottomY - 40, w: 86, h: 34 };
       ui.huntButtons.ultSkill = ultRect;
       fillRoundRect(
@@ -2802,9 +2784,16 @@ function createGameApp() {
       ctx.font = 'bold 10px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const ultLabel = !ultMeta
-        ? '大招(20级)'
-        : (st.ultCooldown > 0 ? `${ultMeta.shortName}(${Math.ceil(st.ultCooldown)}秒)` : `大招·${ultMeta.shortName}`);
+      let ultLabel;
+      if (!ultMeta) {
+        ultLabel = '弩卫(18级)';
+      } else if (isSentryUlt) {
+        ultLabel = sentryChg > 0
+          ? `${ultMeta.shortName}×${sentryChg}`
+          : `充能${Math.max(1, Math.ceil(8 - (st.sentryRechargeTimer || 0)))}秒`;
+      } else {
+        ultLabel = st.ultCooldown > 0 ? `${ultMeta.shortName}(${Math.ceil(st.ultCooldown)}秒)` : `大招·${ultMeta.shortName}`;
+      }
       ctx.fillText(ultLabel, ultRect.x + ultRect.w * 0.5, ultRect.y + ultRect.h * 0.5);
       ctx.restore();
     }
@@ -3367,11 +3356,6 @@ function createGameApp() {
         if (pointInRect(x, y, ui.huntButtons.settle)) {
           activeHuntTouches[tid] = 'ui';
           concludeHuntIfActive();
-          continue;
-        }
-        if (pointInRect(x, y, ui.huntButtons.elixir)) {
-          activeHuntTouches[tid] = 'ui';
-          huntController.useBeltTaixuElixir();
           continue;
         }
         if (pointInRect(x, y, ui.huntButtons.skillNormal)) {
