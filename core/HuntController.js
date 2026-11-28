@@ -648,6 +648,15 @@ function createHuntController(deps) {
         mohistSentries: [],
         sentryCharges: 2,
         sentryRechargeTimer: 0,
+        playerBoneCage: null,
+        chaosFourSeals: (actCfg.id === 'kunlun_abyss' && stageProfile.stageLevel >= 5)
+          ? [
+            { id: 'east_dragon', shortName: '青龙', x: Math.round(w * 0.16), y: Math.round(h * 0.34), lit: false },
+            { id: 'west_tiger', shortName: '白虎', x: Math.round(w * 0.38), y: Math.round(h * 0.30), lit: false },
+            { id: 'south_phoenix', shortName: '朱雀', x: Math.round(w * 0.62), y: Math.round(h * 0.30), lit: false },
+            { id: 'north_tortoise', shortName: '玄武', x: Math.round(w * 0.84), y: Math.round(h * 0.34), lit: false }
+          ]
+          : null,
         tripleVolleyTimer: 0,
         fiveGoldenVolleyTimer: 0,
         wavePressure: resolveStageWavePressure(stageProfile.stageLevel, save.difficulty),
@@ -854,6 +863,8 @@ function createHuntController(deps) {
         mohistSentries: [],
         sentryCharges: 2,
         sentryRechargeTimer: 0,
+        playerBoneCage: null,
+        chaosFourSeals: null,
         tripleVolleyTimer: 0,
         fiveGoldenVolleyTimer: 0,
         wavePressure: resolveStageWavePressure(stageProfile.stageLevel, save.difficulty),
@@ -2139,6 +2150,9 @@ function createHuntController(deps) {
             this.spawnEnemyProjectile(st, { type: sp.type || 'flying_stone', startX: sp.startX, startY: sp.startY, targetX: sp.targetX, targetY: sp.targetY, duration: dur, speedScale: sc, hp: sp.hp || 1, destructible: sp.destructible !== undefined ? sp.destructible : (sp.type === 'frost_orb'), qiReward: sp.qiReward || (sp.type === 'frost_orb' ? 12 : 0), damage: bossProjDmg, sourceName: sp.sourceName || st.boss.name });
           }
         }
+        if (bossEvent.spawnBoneCage) {
+          st.playerBoneCage = { active: true, hp: 3, maxHp: 3 };
+        }
         if (bossEvent.evadeTriggered) {
           this.spawnFloatText(st, st.boss.x, st.boss.y - 45, '侧滚闪避！', '#ffd166', 15, true);
         }
@@ -2150,12 +2164,13 @@ function createHuntController(deps) {
           if (st.playerInvulnTimer > 0) {
             this.spawnFloatText(st, st.width * 0.5, st.height * 0.42, '金身护体 · 免疫反击！', '#ffe680', 17, true);
           } else {
-            const bossDmg = st.boss.id === 'taotie_world_boss' ? 42 : 34;
+            const bossDmg = (st.boss.id === 'taotie_world_boss' || st.boss.id === 'chaos_devourer_beast') ? 46 : 34;
             this.applyPlayerDamage(st, bossDmg, 0, {
               sourceName: st.boss.name,
               hitFxType: bossEvent.hitFxType || 'rock_crack',
               isMelee: bossEvent.hitFxType === 'bear_claw' || bossEvent.hitFxType === 'wolf_fang',
               isElemental: bossEvent.hitFxType === 'frost_crack',
+              isMixedLightningPhys: Boolean(bossEvent.isMixedLightningPhys),
               applyChill: bossEvent.hitFxType === 'frost_crack',
               applySluggish: bossEvent.hitFxType === 'rock_crack',
               isBossFullUltimate: Boolean(bossEvent.isFullUltimate),
@@ -2183,7 +2198,33 @@ function createHuntController(deps) {
 
       Ballistics.stepArrows(st.pools.arrowPool, rawDt * timeScale, this._landedScratch, st.boss, st);
       for (let i = 0; i < this._landedScratch.length; i += 1) {
-        this.handleSingleArrowImpact(st, this._landedScratch[i]);
+        const imp = this._landedScratch[i];
+        // 可射碎的白骨牢笼优先受击（三箭破笼）
+        if (st.playerBoneCage && st.playerBoneCage.active && st.playerBoneCage.hp > 0) {
+          const cageX = st.playerPosX || (st.width * 0.5);
+          const cageY = (st.bowY || ((st.safeFloorY || (st.height - 40)) - 76)) - 18;
+          if (Math.hypot((imp.x || 0) - cageX, (imp.y || 0) - cageY) <= 95) {
+            st.playerBoneCage.hp -= 1;
+            this.spawnBurstParticles(st, cageX, cageY, '#FAF6EA', 8);
+            if (st.playerBoneCage.hp <= 0) {
+              st.playerBoneCage.active = false;
+              this.spawnFloatText(st, cageX, cageY - 24, '白骨牢笼粉碎！', '#7EE8C2', 15, true);
+            }
+            continue;
+          }
+        }
+        // 第四幕第5关：射击点亮四象镇魔柱
+        if (Array.isArray(st.chaosFourSeals)) {
+          for (let si = 0; si < st.chaosFourSeals.length; si += 1) {
+            const seal = st.chaosFourSeals[si];
+            if (seal && !seal.lit && Math.hypot((imp.x || 0) - seal.x, (imp.y || 0) - seal.y) <= 42) {
+              seal.lit = true;
+              AudioManager.play('seal_stamp');
+              this.spawnFloatText(st, seal.x, seal.y - 24, `点亮【${seal.shortName}镇魔柱】！`, '#FFD86B', 14, true);
+            }
+          }
+        }
+        this.handleSingleArrowImpact(st, imp);
       }
 
       const parts = st.pools.particlePool.getActiveList();
@@ -2375,9 +2416,19 @@ function createHuntController(deps) {
         return { survived: true, dodged: true };
       }
 
-      const defMult = o.isElemental
-        ? ((st.playerStats && typeof st.playerStats.resistDamageMult === 'number') ? st.playerStats.resistDamageMult : 1.0)
-        : ((st.playerStats && typeof st.playerStats.physDamageMult === 'number') ? st.playerStats.physDamageMult : 1.0);
+      let defMult;
+      if (o.isMixedLightningPhys) {
+        const lEff = (st.playerStats && st.playerStats.fourResists && st.playerStats.fourResists.lightning)
+          ? st.playerStats.fourResists.lightning.effective
+          : 0;
+        const lMult = Math.max(0.05, Math.min(2.0, 1 - (lEff / 100)));
+        const pMult = (st.playerStats && typeof st.playerStats.physDamageMult === 'number') ? st.playerStats.physDamageMult : 1.0;
+        defMult = (lMult + pMult) * 0.5; // 50% 闪电 + 50% 物理混合横扫
+      } else if (o.isElemental) {
+        defMult = (st.playerStats && typeof st.playerStats.resistDamageMult === 'number') ? st.playerStats.resistDamageMult : 1.0;
+      } else {
+        defMult = (st.playerStats && typeof st.playerStats.physDamageMult === 'number') ? st.playerStats.physDamageMult : 1.0;
+      }
       let dmg = Math.max(1, Math.round((Number(damage) || 0) * defMult));
       if (!o.isElemental && (Number(st.playerStats && st.playerStats.flatPhysReduction) || 0) > 0) {
         dmg = Math.max(1, dmg - Number(st.playerStats.flatPhysReduction));
@@ -3302,6 +3353,32 @@ function createHuntController(deps) {
         AudioManager.playBgm('boss'); AudioManager.play('roar_bear'); PlatformAdapter.vibrateShort('heavy'); this.triggerShake(0.32);
         return;
       }
+      if (st.actCfg && st.actCfg.id === 'kunlun_abyss') {
+        const stLv = Number(st.stageLevel) || 5;
+        let targetBossId = 'chaos_devourer_beast';
+        if (stLv <= 2) targetBossId = 'fallen_general_xingyuan';
+        else if (stLv <= 4) targetBossId = 'hellforge_guardian';
+        else if (Array.isArray(st.chaosFourSeals)) {
+          for (let si = 0; si < st.chaosFourSeals.length; si += 1) {
+            st.chaosFourSeals[si].lit = true;
+          }
+        }
+        const act4BossCfg = (allData.scenes.bosses || []).find((b) => b.id === targetBossId);
+        if (act4BossCfg) {
+          st.boss = BossAI.createBossInstance(act4BossCfg, save.difficulty, st.width, st.height);
+          st.bossSupplyMax = AdManager.getBossSupplyLimit(act4BossCfg);
+          st.bannerText = targetBossId === 'chaos_devourer_beast'
+            ? '四象镇魔柱齐亮！终极凶兽【混沌吞天兽】震屏降世！'
+            : `警报！赤焰深渊首领【${act4BossCfg.name}】现身！`;
+          st.bannerTimer = 3.8;
+          AudioManager.playBgm(targetBossId === 'chaos_devourer_beast' ? 'tower_baal' : 'boss');
+          AudioManager.playStinger('stinger_boss_drum');
+          AudioManager.play('boss_roar');
+          PlatformAdapter.vibrateShort('heavy');
+          this.triggerShake(0.42);
+          return;
+        }
+      }
       const bossCfg = (allData.scenes.bosses || []).find((b) => b.id === st.actCfg.bossId);
       if (!bossCfg) return;
       st.boss = BossAI.createBossInstance(bossCfg, save.difficulty, st.width, st.height);
@@ -3860,6 +3937,33 @@ function createHuntController(deps) {
           isBoss: Boolean(m.isElite),
           name: m.name
         });
+      }
+      // 赤焰分裂虫死亡分裂为 2 只次生熔虫（不再二次分裂）
+      if (m.splitsOnDeath && !m.isSplitChild && Array.isArray(st.monsters) && st.monsters.length < 10) {
+        for (let ci = 0; ci < 2; ci += 1) {
+          const child = Object.assign({}, m, {
+            uid: `split_${Date.now()}_${ci}_${Math.floor(Math.random() * 999)}`,
+            name: '次生熔虫',
+            isSplitChild: true,
+            splitsOnDeath: false,
+            alive: true,
+            maxHp: Math.max(12, Math.round((m.maxHp || 40) * 0.35)),
+            hp: Math.max(12, Math.round((m.maxHp || 40) * 0.35)),
+            bodyRadius: Math.max(18, Math.round((m.bodyRadius || 28) * 0.72)),
+            x: Math.max(36, Math.min((st.width || 390) - 36, m.x + (ci === 0 ? -22 : 22))),
+            score: 12
+          });
+          st.monsters.push(child);
+        }
+      }
+      // 第5关护法精英击破同步点亮一尊四象镇魔柱
+      if (Array.isArray(st.chaosFourSeals) && m.isElite) {
+        for (let si = 0; si < st.chaosFourSeals.length; si += 1) {
+          if (!st.chaosFourSeals[si].lit) {
+            st.chaosFourSeals[si].lit = true;
+            break;
+          }
+        }
       }
       st.killsCount = (st.killsCount || 0) + 1;
       st.score += (m.score || 20) + (isCrit ? 8 : 0);
@@ -4851,6 +4955,10 @@ function createHuntController(deps) {
 
     triggerPlayerSidestep(tx0) {
       const st = this.combat; if (!st || st.paused) return { ok: false };
+      if (st.playerBoneCage && st.playerBoneCage.active && st.playerBoneCage.hp > 0) {
+        showToast('身陷白骨牢笼！请连射三箭粉碎牢笼后再闪身！');
+        return { ok: false, caged: true };
+      }
       const tx = Math.max(48, Math.min(st.width - 48, Number(tx0) || st.width * 0.5)), fx = typeof st.playerPosX === 'number' ? st.playerPosX : st.width * 0.5;
       st.playerMoveFromX = fx; st.playerMoveTargetX = tx; st.playerMoveElapsed = 0; st.playerMoveDuration = 0.16;
       st.playerMoveTrail = [{ x: fx, timer: 0.22, duration: 0.22 }, { x: fx + (tx - fx) * 0.45, timer: 0.18, duration: 0.18 }];
@@ -5522,9 +5630,31 @@ function createHuntController(deps) {
         }
         OnlineSeedSync.postOpenDataScore(save, st.score);
 
+        let campaignCutsceneActId = '';
+        if (st.bossDefeated) {
+          const pkgLoot = AssetLoader.getSubpackageExport('pkg_loot');
+          if (pkgLoot && pkgLoot.CampaignFourActsV2 && typeof pkgLoot.CampaignFourActsV2.settleFourActMilestoneRewards === 'function') {
+            const cOut = pkgLoot.CampaignFourActsV2.settleFourActMilestoneRewards(save, {
+              actId: st.actCfg ? st.actCfg.id : '',
+              stageLevel: st.stageLevel || 1,
+              bossDefeated: true,
+              defeatedBossIds: st.defeatedBossIdList || []
+            });
+            if (cOut && Array.isArray(cOut.rewardMessages) && cOut.rewardMessages.length > 0) {
+              showToast(cOut.rewardMessages[0]);
+            }
+            if (cOut && cOut.triggerCutsceneActId) {
+              campaignCutsceneActId = cOut.triggerCutsceneActId;
+            }
+          }
+        }
+
         let followup = null;
+        if (campaignCutsceneActId) {
+          followup = { type: 'cutscene25d', actId: campaignCutsceneActId };
+        }
         const allowFollowup = !ReleaseConfig.isFeatureEnabled || ReleaseConfig.isFeatureEnabled('ENABLE_FOLLOWUP_STORY');
-        if (allowFollowup && !st.isTutorial) {
+        if (!followup && allowFollowup && !st.isTutorial) {
           if (st.bossDefeated && save.difficulty !== 'normal') {
             const encCfg = allData.dialogues.encounters;
             if (Math.random() < (encCfg.triggerChanceOnBossWin || 0.18)) {

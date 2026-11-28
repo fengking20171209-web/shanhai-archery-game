@@ -688,6 +688,74 @@ result.eventBanner = '饕餮狂暴凶威震退！气血受损，连珠增益被�
 }
 return result;
 }
+if (boss.aiPattern === 'chaos_devourer_four_arts') {
+if (boss.phase === 'patrol') {
+boss.x += boss.dir * boss.baseSpeed * speedMult * dt;
+boss.depth = clamp(0.46 + Math.sin(boss.animPhase * 0.4) * 0.08, 0.34, 0.60);
+boss.perspectiveScale = 1.24 - boss.depth * 0.42;
+boss.y = canvasHeight * (0.54 - boss.depth * 0.22);
+boss.weakOffsetX = 0;
+boss.weakOffsetY = -20;
+if (boss.x < 72) { boss.x = 72; boss.dir = 1; }
+else if (boss.x > canvasWidth - 72) { boss.x = canvasWidth - 72; boss.dir = -1; }
+boss.skillCooldown -= dt;
+if (boss.skillCooldown <= 0) {
+boss._artCycle = ((boss._artCycle || 0) % 4) + 1;
+const artIdx = boss._artCycle;
+if (artIdx === 1) {
+for (let li = 0; li < 6; li += 1) {
+const tx = clamp(44 + ((canvasWidth - 88) * li) / 5, 36, canvasWidth - 36);
+result.spawnProjectiles.push({ type: 'nether_fireball', startX: boss.x, startY: boss.y, targetX: tx, targetY: canvasHeight * 0.72, duration: 1.7, sourceName: '环形业火莲' });
+}
+result.eventBanner = '混沌吞天兽绽开【环形业火莲】！注意闪避火弹！';
+boss.skillCooldown = 2.6;
+} else if (artIdx === 2) {
+result.spawnBoneCage = true;
+result.eventBanner = '【白骨牢笼】困足！速连射三箭击碎牢笼脱身！';
+boss.skillCooldown = 2.8;
+} else if (artIdx === 3) {
+result.spawnProjectiles.push({ type: 'nether_fireball', startX: boss.x, startY: boss.y + 18, targetX: canvasWidth * 0.5, targetY: canvasHeight * 0.72, duration: 1.45, sourceName: '蜿蜒追身地火' });
+result.eventBanner = '【蜿蜒追身地火】蚀地袭来！';
+boss.skillCooldown = 2.4;
+} else {
+boss.phase = 'telegraph';
+boss.phaseDuration = boss.telegraphDurationSec || 3.0;
+boss.phaseTimer = boss.phaseDuration;
+boss.currentBreakHits = 0;
+boss.depth = 0.30;
+boss.perspectiveScale = 1.18;
+boss.secondWeakActive = true;
+boss.secondWeakX = 0;
+boss.secondWeakY = -40;
+result.eventBanner = '【九天紫雷劫】酝酿！半雷半物横扫，速射双红圈打断！';
+}
+}
+} else if (boss.phase === 'telegraph') {
+boss.phaseTimer -= dt;
+boss.weakspotBonusMult = 1.35;
+boss.warningLabel = `九天紫雷劫 ${Math.max(0, boss.phaseTimer).toFixed(1)}秒 (${boss.currentBreakHits}/${boss.breakHitsRequired})`;
+if (boss.phaseTimer <= 0) {
+boss.phase = 'patrol';
+boss.secondWeakActive = false;
+boss.weakspotBonusMult = 1.0;
+boss.skillCooldown = 2.4;
+boss.warningLabel = '';
+result.counterAttackTriggered = true;
+result.isMixedLightningPhys = true;
+result.isFullUltimate = true;
+result.eventBanner = '九天紫雷劫轰落！承受半闪电半物理混合重创！';
+}
+} else if (boss.phase === 'staggered') {
+boss.phaseTimer -= dt;
+boss.warningLabel = `神兽受创僵直 ${Math.max(0, boss.phaseTimer).toFixed(1)}秒`;
+if (boss.phaseTimer <= 0) {
+boss.phase = 'patrol';
+boss.skillCooldown = 2.2;
+boss.warningLabel = '';
+}
+}
+return result;
+}
 return result;
 }
 function applyBossHit(boss, damage, isCrit, options) {

@@ -11,6 +11,8 @@ const ShanhaiGuideSystem = require('./ShanhaiGuideSystem');
 const DiabloSlateSystem = require('./DiabloSlateSystem');
 const CampModalRenderers = require('./CampModalRenderers');
 const ShanhaiLootCatalogV2 = require('./ShanhaiLootCatalogV2');
+const CutscenePlayer25D = require('./CutscenePlayer25D');
+const CampaignFourActsV2 = require('./CampaignFourActsV2');
 
 if (typeof LootLockerCeremony.resetFailedSprites === 'function') {
   LootLockerCeremony.resetFailedSprites();
@@ -30,7 +32,9 @@ const LOOT_PACK_EXPORT = {
   ShanhaiGuideSystem,
   DiabloSlateSystem,
   CampModalRenderers,
-  ShanhaiLootCatalogV2
+  ShanhaiLootCatalogV2,
+  CutscenePlayer25D,
+  CampaignFourActsV2
 };
 
 if (AssetLoader && typeof AssetLoader.registerSubpackageExport === 'function') {

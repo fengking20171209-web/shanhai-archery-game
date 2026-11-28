@@ -70,9 +70,9 @@
     {
       "id": "forest_mist",
       "order": 1,
-      "name": "第一境·迷雾深林",
-      "subtitle": "苍松幽霭 · 丁达尔金辉",
-      "desc": "远中近三层古松掩映，林间微风轻拂。满150分惊动镇关首领【玄铁黑熊王】，需在其折线冲锋扑脸前射中胸首红圈破招震退。",
+      "name": "第一幕·青松迷雾林",
+      "subtitle": "苍松毒瘴 · 神炉初燃",
+      "desc": "古松幽霭毒雾弥漫，主考毒素抗性。首通赠技艺点加一、解锁铁匠【神炉注灵】，并在断碑古迹预埋信物【雷兽残骨】。",
       "recommendedAtk": 16,
       "defaultStage": 1,
       "stageByDifficulty": { "normal": 1, "nightmare": 16, "hell": 24 },
@@ -103,9 +103,9 @@
     {
       "id": "snow_peak",
       "order": 2,
-      "name": "第二境·绝顶雪山",
-      "subtitle": "朔风飞雪 · 冰脊寒云",
-      "desc": "绝顶狂风实时改变飞箭水平轨迹，留意顶部风向标提前预判。镇关首领【苍穹金雕王】盘旋变线俯冲，射中胸腹红圈可将其震退硬直。",
+      "name": "第二幕·北冥玄冰原",
+      "subtitle": "朔风寒潮 · 地宫寻炉",
+      "desc": "北冥朔风裹挟刺骨寒潮，主考冰冷抗性与免冻。前哨冰窟地宫首通必掉唯一炼器圣物【昆仑乾坤炉】。",
       "recommendedAtk": 28,
       "defaultStage": 6,
       "stageByDifficulty": { "normal": 6, "nightmare": 22, "hell": 28 },
@@ -136,9 +136,9 @@
     {
       "id": "shennong_gorge",
       "order": 3,
-      "name": "第三境·神农幽谷",
-      "subtitle": "断崖幽雾 · 秘境灵踪",
-      "desc": "深谷峭壁暗雾弥漫，山臊木客出没。镇关首领【赤焰雪怪王】被准心锁定超0.9秒会立即侧滚闪避；凶兽境与荒神境下达成高分或震退三境首领后，更可惊醒第四十重终极首领【吞天饕餮】！",
+      "name": "第三幕·云梦巫沼泽",
+      "subtitle": "雷云毒淖 · 泥封古卷",
+      "desc": "巫沼雷电交加毒雾蒸腾，主考闪电与毒素抗性。参悟先民古卷赠五点属性点，河道祭坛首领盛产高品质亮金黄装。",
       "recommendedAtk": 40,
       "defaultStage": 15,
       "stageByDifficulty": { "normal": 15, "nightmare": 28, "hell": 30 },
@@ -165,6 +165,38 @@
         { "monsterId": "treasure_red_fox", "weight": 8 }
       ],
       "bossId": "flame_yeti_king"
+    },
+    {
+      "id": "kunlun_abyss",
+      "order": 4,
+      "name": "第四幕·昆仑赤焰渊",
+      "subtitle": "焦原冥河 · 混沌封魔",
+      "desc": "五关三节点史诗终章：绝望焦原斩刑渊获两点技艺、赤焰冥河碎魂神炉爆完美宝石与天工凿、混沌封魔殿点四象镇魔柱诛混沌吞天兽！",
+      "recommendedAtk": 56,
+      "defaultStage": 21,
+      "stageByDifficulty": { "normal": 21, "nightmare": 30, "hell": 30 },
+      "windRange": [-0.85, 0.85],
+      "windChangeIntervalSec": 4.6,
+      "spawnIntervalSec": 1.45,
+      "maxConcurrentMonsters": 4,
+      "palette": {
+        "skyTop": "#1c0b0b",
+        "skyBottom": "#3b1412",
+        "farRidge": "#2d1110",
+        "midForest": "#210c0b",
+        "nearGround": "#120707",
+        "fogColor": "rgba(255, 118, 68, 0.16)",
+        "sunBeamColor": "rgba(255, 186, 92, 0.12)",
+        "accent": "#ff8c42"
+      },
+      "spawnTable": [
+        { "monsterId": "thunder_soul_wraith", "weight": 28 },
+        { "monsterId": "lava_split_larva", "weight": 28 },
+        { "monsterId": "molten_beetle", "weight": 18 },
+        { "monsterId": "gorge_berserk_savage", "weight": 18 },
+        { "monsterId": "treasure_red_fox", "weight": 8 }
+      ],
+      "bossId": "chaos_devourer_beast"
     }
   ],
   "monsters": [
@@ -696,6 +728,46 @@
       "weakspotOffset": { "x": 0, "y": -14 },
       "color": "#7a3b2c",
       "drops": [{ "itemId": "meat_deer", "name": "极品鹿肉", "chance": 1.0, "qty": 2 }]
+    },
+    {
+      "id": "thunder_soul_wraith",
+      "name": "雷魂幽灵",
+      "isElite": true,
+      "archetype": "agile",
+      "combatTier": "ranged",
+      "projectileType": "bone_arrow",
+      "elementType": "lightning",
+      "silhouetteType": "muke",
+      "hp": 96,
+      "armor": 8,
+      "speed": 92,
+      "score": 58,
+      "depthRange": [0.38, 0.84],
+      "staySec": 8.0,
+      "bodyRadius": 30,
+      "weakspotRadius": 13,
+      "weakspotOffset": { "x": 0, "y": -12 },
+      "color": "#a8d8ff",
+      "drops": [{ "itemId": "herb_snake_gall", "name": "蛇胆", "chance": 0.85, "qty": 1 }]
+    },
+    {
+      "id": "lava_split_larva",
+      "name": "赤焰分裂虫",
+      "isElite": false,
+      "archetype": "heavy",
+      "splitsOnDeath": true,
+      "silhouetteType": "boar",
+      "hp": 78,
+      "armor": 12,
+      "speed": 68,
+      "score": 44,
+      "depthRange": [0.30, 0.76],
+      "staySec": 8.5,
+      "bodyRadius": 32,
+      "weakspotRadius": 13,
+      "weakspotOffset": { "x": 10, "y": -8 },
+      "color": "#e0562b",
+      "drops": [{ "itemId": "meat_boar", "name": "山猪肉", "chance": 0.9, "qty": 1 }]
     }
   ],
   "bosses": [
@@ -798,6 +870,75 @@
         { "itemId": "meat_boss_prime", "name": "首领异兽肉", "qty": 2 },
         { "itemId": "herb_bear_gall", "name": "熊胆", "qty": 1 },
         { "itemId": "bait_beast_king", "name": "荒古兽王浓腥饵", "qty": 1 }
+      ]
+    },
+    {
+      "id": "fallen_general_xingyuan",
+      "actId": "kunlun_abyss",
+      "name": "折翼神将·刑渊",
+      "title": "绝望焦原镇守神将",
+      "aiPattern": "bear_zigzag_pounce",
+      "hp": 640,
+      "armor": 18,
+      "speed": 84,
+      "score": 280,
+      "bodyRadius": 58,
+      "weakspotRadius": 19,
+      "enrageThreshold": 0.5,
+      "telegraphDurationSec": 3.2,
+      "breakHitsRequired": 2,
+      "staggerDurationSec": 2.8,
+      "color": "#3d4658",
+      "accentColor": "#8ec5ff",
+      "guaranteedDrops": [
+        { "itemId": "meat_boss_prime", "name": "首领异兽肉", "qty": 1 }
+      ]
+    },
+    {
+      "id": "hellforge_guardian",
+      "actId": "kunlun_abyss",
+      "name": "守炉巨匠",
+      "title": "赤焰冥河镇炉首领",
+      "aiPattern": "yeti_evade_boulder",
+      "hp": 690,
+      "armor": 20,
+      "speed": 78,
+      "score": 300,
+      "bodyRadius": 58,
+      "weakspotRadius": 19,
+      "enrageThreshold": 0.5,
+      "aimLockEvadeSec": 1.1,
+      "evadeCooldownSec": 2.6,
+      "boulderFlightSec": 2.7,
+      "staggerDurationSec": 2.8,
+      "color": "#7a2618",
+      "accentColor": "#ff9248",
+      "guaranteedDrops": [
+        { "itemId": "item_xuantie_essence", "name": "玄铁精粹", "qty": 2 }
+      ]
+    },
+    {
+      "id": "chaos_devourer_beast",
+      "actId": "kunlun_abyss",
+      "name": "混沌吞天兽",
+      "title": "混沌封魔殿终极凶兽",
+      "aiPattern": "chaos_devourer_four_arts",
+      "hp": 880,
+      "armor": 22,
+      "speed": 94,
+      "score": 420,
+      "bonusBossMF": 95,
+      "bodyRadius": 62,
+      "weakspotRadius": 20,
+      "enrageThreshold": 0.45,
+      "telegraphDurationSec": 3.2,
+      "breakHitsRequired": 2,
+      "staggerDurationSec": 3.0,
+      "color": "#2d0e14",
+      "accentColor": "#ffb84d",
+      "guaranteedDrops": [
+        { "itemId": "item_xuantie_essence", "name": "玄铁精粹", "qty": 3 },
+        { "itemId": "herb_bear_gall", "name": "熊胆", "qty": 1 }
       ]
     }
   ],

@@ -24,6 +24,9 @@ TARGETS = [
     "core/Ballistics.js",
     "core/CharacterProgression.js",
     "core/LootEngine.js",
+    "core/SaveContract.js",
+    "core/HuntingRenderer.js",
+    "core/QuestEngine.js",
 ]
 
 

@@ -32,7 +32,13 @@
     "dish_roasted_venison": { "id": "dish_roasted_venison", "name": "芦雪庵炙鹿肉", "category": "dish", "sellPrice": 20, "rarity": "rare", "desc": "出猎前食用，连护三局全抗性加二十五、临时气血加二十。" },
     "dish_braised_bear_paw": { "id": "dish_braised_bear_paw", "name": "御制红焖熊掌", "category": "dish", "sellPrice": 32, "rarity": "rare", "desc": "出猎前食用，连护三局全抗性加四十、临时气血加三十五。" },
     "dish_golden_carp_soup": { "id": "dish_golden_carp_soup", "name": "金鳞醒神羹", "category": "dish", "sellPrice": 26, "rarity": "rare", "desc": "出猎前食用，连护三局全抗性加三十二并加快丹田回气。" },
-    "dish_frost_turtle_broth": { "id": "dish_frost_turtle_broth", "name": "寒潭玄龟汤", "category": "dish", "sellPrice": 38, "rarity": "unique", "desc": "出猎前食用，连护三局全抗性加四十五、临时气血加四十。" }
+    "dish_frost_turtle_broth": { "id": "dish_frost_turtle_broth", "name": "寒潭玄龟汤", "category": "dish", "sellPrice": 38, "rarity": "unique", "desc": "出猎前食用，连护三局全抗性加四十五、临时气血加四十。" },
+    "relic_thunder_beast_bone": { "id": "relic_thunder_beast_bone", "name": "雷兽残骨", "category": "relic", "sellPrice": 50, "rarity": "unique", "desc": "青松古迹出土独足雷兽遗骨，通关第四幕后合破界符册可入乾坤炉开启【流波夔牛谷】。" },
+    "relic_kunlun_cube": { "id": "relic_kunlun_cube", "name": "昆仑乾坤炉", "category": "relic", "sellPrice": 0, "rarity": "unique", "desc": "北冥前哨地宫上古炼器圣物，内蕴十二格洞天，可升阶宝石与洗练装备。" },
+    "scroll_realm_portal": { "id": "scroll_realm_portal", "name": "破界回城符", "category": "scroll", "sellPrice": 12, "rarity": "magic", "desc": "太虚阵纹灵符，配合碎裂宝石入乾坤炉可无损退孔腾空凹槽。" },
+    "tome_realm_portal": { "id": "tome_realm_portal", "name": "破界符册", "category": "relic", "sellPrice": 45, "rarity": "rare", "desc": "封存百道空间阵纹的古册，配合雷兽残骨可撕裂流波秘境裂隙。" },
+    "item_xuantie_essence": { "id": "item_xuantie_essence", "name": "玄铁精粹", "category": "material", "sellPrice": 18, "rarity": "rare", "desc": "铁匠拆解装备与秘境掉落的百炼精粹，用于重器修理与三部位打孔。" },
+    "item_tiangong_chisel": { "id": "item_tiangong_chisel", "name": "天工凿", "category": "material", "sellPrice": 60, "rarity": "unique", "desc": "碎魂神炉爆出的开孔神物，可免铜钱为头冠、身甲或正手弓弩凿开一孔。" }
   },
   "rarityTiers": {
     "common": {

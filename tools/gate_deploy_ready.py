@@ -172,8 +172,8 @@ def check_data_and_sfx():
         stats["charactersCount"] = len(char_list)
         stats["herbariumEntries"] = len(herb_entries)
 
-        if len(acts) != 3:
-            errors.append(f"Expected 3 acts, got {len(acts)}")
+        if len(acts) != 4:
+            errors.append(f"Expected 4 acts, got {len(acts)}")
         if len(monsters) < 11:
             errors.append(f"Expected >= 11 monsters, got {len(monsters)}")
         if len(bosses) < 3:

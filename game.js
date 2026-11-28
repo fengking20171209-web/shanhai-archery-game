@@ -273,6 +273,7 @@ function getUnlockedCampActs(allData, saveState) {
   const allActs = (allData && allData.scenes && allData.scenes.acts) || [];
   const act1Cleared = hasDefeatedBoss(saveState, 'iron_bear_king');
   const act2Cleared = hasDefeatedBoss(saveState, 'sky_eagle_king');
+  const act3Cleared = hasDefeatedBoss(saveState, 'flame_yeti_king');
   const isHigherRealm = Boolean(saveState && saveState.difficulty && saveState.difficulty !== 'normal');
   const out = [];
   for (let i = 0; i < allActs.length; i += 1) {
@@ -282,6 +283,8 @@ function getUnlockedCampActs(allData, saveState) {
     } else if (act.id === 'snow_peak' && (act1Cleared || isHigherRealm)) {
       out.push(act);
     } else if (act.id === 'shennong_gorge' && (act2Cleared || isHigherRealm)) {
+      out.push(act);
+    } else if (act.id === 'kunlun_abyss' && (act3Cleared || isHigherRealm)) {
       out.push(act);
     }
   }
@@ -366,23 +369,39 @@ function getActFocusMeta(act, saveState) {
   if (act.id === 'snow_peak') {
     const cleared = hasDefeatedBoss(saveState, 'sky_eagle_king');
     return {
-      displayName: '第二境 · 绝顶雪山',
-      progressTag: cleared ? '首领已破 · 寒岭畅行' : '当前进度 · 朔风试炼',
+      displayName: '第二幕 · 北冥玄冰原',
+      progressTag: cleared ? '首领已破 · 圣炉出世' : '当前进度 · 寒潮试炼',
       bossLabel: '镇关首领：苍穹金雕王',
       bossKey: 'sky_eagle_king',
       stageLevel: 6,
-      unlockHint: '强横风狙击 · 拦截暴风冰羽'
+      unlockHint: '冰冷抗性检定 · 首通获昆仑乾坤炉'
     };
   }
-  const taotieMode = saveState && saveState.difficulty !== 'normal';
+  if (act.id === 'kunlun_abyss') {
+    const xingyuanDone = hasDefeatedBoss(saveState, 'fallen_general_xingyuan');
+    const forgeDone = hasDefeatedBoss(saveState, 'hellforge_guardian');
+    const chaosDone = hasDefeatedBoss(saveState, 'chaos_devourer_beast');
+    const act4Stage = !xingyuanDone ? 2 : (!forgeDone ? 4 : 5);
+    const nodeName = act4Stage <= 2 ? '绝望焦原(第1~2关)' : (act4Stage <= 4 ? '赤焰冥河(第3~4关)' : '混沌封魔殿(第5关)');
+    const bKey = act4Stage <= 2 ? 'fallen_general_xingyuan' : (act4Stage <= 4 ? 'hellforge_guardian' : 'chaos_devourer_beast');
+    const bLbl = act4Stage <= 2 ? '镇守神将：折翼神将·刑渊' : (act4Stage <= 4 ? '镇炉首领：守炉巨匠' : '终极凶兽：混沌吞天兽');
+    return {
+      displayName: '第四幕 · 昆仑赤焰渊',
+      progressTag: chaosDone ? '终章已破 · 封魔圆满' : `当前节点 · ${nodeName}`,
+      bossLabel: bLbl,
+      bossKey: bKey,
+      stageLevel: act4Stage,
+      unlockHint: act4Stage <= 2 ? '首通刑渊赠2点技艺' : (act4Stage <= 4 ? '夺碎魂神炉爆完美宝石' : '点四象柱诛混沌吞天兽')
+    };
+  }
   const cleared = hasDefeatedBoss(saveState, 'flame_yeti_king');
   return {
-    displayName: '第三境 · 神农幽谷',
-    progressTag: taotieMode ? '四十重 · 惊醒吞天饕餮' : (cleared ? '首领已破 · 秘境深处' : '当前进度 · 幽谷探秘'),
-    bossLabel: taotieMode ? '终极巨兽：吞天饕餮' : '镇关首领：赤焰雪怪王',
-    bossKey: taotieMode ? 'boss_taotie' : 'flame_yeti_king',
+    displayName: '第三幕 · 云梦巫沼泽',
+    progressTag: cleared ? '古卷已悟 · 祭坛刷宝' : '当前进度 · 巫沼寻卷',
+    bossLabel: '河道祭坛：赤焰雪怪王',
+    bossKey: 'flame_yeti_king',
     stageLevel: 12,
-    unlockHint: '高阶破招 · 击碎凌空飞石'
+    unlockHint: '首通古卷赠5点属性 · 盛产亮金黄装'
   };
 }
 
@@ -920,6 +939,15 @@ function createGameApp() {
       ui.modalType = '';
       syncGameClubVisibility();
       return;
+    }
+    if (followup.type === 'cutscene25d' && followup.actId) {
+      const pkg = getLootPkg();
+      if (pkg && pkg.CutscenePlayer25D) {
+        ui.cutsceneSession = pkg.CutscenePlayer25D.createCutsceneSession(followup.actId);
+        ui.modalType = 'cutscene25d';
+        gameClubManager.hideForBattleOrModal();
+        return;
+      }
     }
     if (followup.type === 'encounter' && followup.data) {
       ui.activeEncounter = followup.data;
@@ -2143,6 +2171,23 @@ function createGameApp() {
   function renderActiveModal() {
     if (!ui.modalType) return;
 
+    if (ui.modalType === 'cutscene25d') {
+      const pkg = getLootPkg();
+      if (pkg && pkg.CutscenePlayer25D && ui.cutsceneSession && ui.cutsceneSession.active) {
+        pkg.CutscenePlayer25D.renderCutscene25D(ctx, canvas, metrics, ui.cutsceneSession, {
+          registerHit,
+          onFinish: () => {
+            ui.cutsceneSession = null;
+            closeModal();
+          }
+        });
+      } else {
+        ui.cutsceneSession = null;
+        closeModal();
+      }
+      return;
+    }
+
     if (ui.modalType === 'defeatSettlement') {
       const cmr = getCampModalRenderers();
       if (cmr) cmr.renderDefeatSettlement();
@@ -3108,6 +3153,13 @@ function createGameApp() {
     if ((ui.modalType === 'settlement' || ui.modalType === 'lootLocker') && ui.lootLockerSession) {
       const lockerMod = getLootLockerModule();
       if (lockerMod) lockerMod.stepLockerSession(ui.lootLockerSession, dtSec);
+    }
+    if (ui.modalType === 'cutscene25d' && ui.cutsceneSession) {
+      const pkg = getLootPkg();
+      if (pkg && pkg.CutscenePlayer25D && pkg.CutscenePlayer25D.stepCutsceneSession(ui.cutsceneSession, dtSec)) {
+        ui.cutsceneSession = null;
+        closeModal();
+      }
     }
 
     if (ui.modalType === 'teahouse' && ui.teaQuiz.active) {
