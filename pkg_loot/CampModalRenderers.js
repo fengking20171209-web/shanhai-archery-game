@@ -25,7 +25,7 @@ const OnlineSeedSync = require('../core/OnlineSeedSync');
 const MartialArts = require('../core/MartialArts');
 const AutoEquipSystem = require('../core/AutoEquipSystem');
 const ShanhaiGuideSystem = require('./ShanhaiGuideSystem');
-const DiabloSlateSystem = require('./DiabloSlateSystem');
+const ShanhaiSlateSystem = require('./ShanhaiSlateSystem');
 const PureBlacksmithV2 = require('./PureBlacksmithV2');
 const KunlunCubeSystem = require('./KunlunCubeSystem');
 const GhostMerchantSystem = require('./GhostMerchantSystem');
@@ -4460,9 +4460,9 @@ function createCampModalRenderers(env) {
       syncLiveRefs();
       renderDefeatSettlementOverlay(extraActions);
     },
-    renderDiabloSlateModal(modalType) {
+    renderShanhaiSlateModal(modalType) {
       syncLiveRefs();
-      return DiabloSlateSystem.renderDiabloSlate({
+      return ShanhaiSlateSystem.renderShanhaiSlate({
         ctx,
         canvas,
         metrics,

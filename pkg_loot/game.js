@@ -8,7 +8,7 @@ const AssetLoader = require('../core/AssetLoader');
 const LootLockerCeremony = require('./LootLockerCeremony');
 const HearthstonePortraitSystem = require('./HearthstonePortraitSystem');
 const ShanhaiGuideSystem = require('./ShanhaiGuideSystem');
-const DiabloSlateSystem = require('./DiabloSlateSystem');
+const ShanhaiSlateSystem = require('./ShanhaiSlateSystem');
 const CampModalRenderers = require('./CampModalRenderers');
 const ShanhaiLootCatalogV2 = require('./ShanhaiLootCatalogV2');
 const CutscenePlayer25D = require('./CutscenePlayer25D');
@@ -35,7 +35,7 @@ const LOOT_PACK_EXPORT = {
   LootLockerCeremony,
   HearthstonePortraitSystem,
   ShanhaiGuideSystem,
-  DiabloSlateSystem,
+  ShanhaiSlateSystem,
   CampModalRenderers,
   ShanhaiLootCatalogV2,
   CutscenePlayer25D,

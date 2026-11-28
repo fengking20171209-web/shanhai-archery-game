@@ -203,14 +203,38 @@ function transmuteRerollRareWithSkulls(saveState, instanceId, rngFn) {
   }
   const oldRare = bag[idx];
   const clvl = Math.max(1, Number(saveState.progression && saveState.progression.level) || 1);
-  const newAlvl = Math.max(1, Math.min(60, Math.floor(0.4 * (oldRare.alvl || clvl) + 0.4 * clvl) + 6));
+  const newAlvl = Math.max(1, Math.min(60, Math.floor(0.4 * (oldRare.itemLevel || oldRare.alvl || clvl) + 0.4 * clvl) + 6));
   const rand = typeof rngFn === 'function' ? rngFn : Math.random;
+  const origTplId = oldRare.templateId || oldRare.baseId || '';
+  const exactBase = (Array.isArray(ShanhaiLootCatalogV2.THREE_TIER_BASES)
+    ? ShanhaiLootCatalogV2.THREE_TIER_BASES.find((b) => (b.baseId || b.id) === origTplId)
+    : null) || (origTplId ? {
+    baseId: origTplId,
+    name: oldRare.baseName || oldRare.name,
+    tier: oldRare.baseTier || oldRare.tierGrade || 'fanpin',
+    tierLabel: oldRare.baseTierLabel || '',
+    slot: oldRare.slot || 'mainHand',
+    subType: oldRare.subType || 'two_hand_bow',
+    minLv: 1,
+    maxSockets: Number(oldRare.maxSockets) || 0,
+    baseStats: {},
+    requirements: oldRare.requirements ? Object.assign({}, oldRare.requirements) : undefined
+  } : null);
   const rerolled = ShanhaiLootCatalogV2.generateSixStepRareEquipment({
     alvl: newAlvl,
     slot: oldRare.slot || 'mainHand',
-    forcedTier: oldRare.tierGrade || '',
+    forcedTier: oldRare.baseTier || oldRare.tierGrade || '',
+    baseTemplate: exactBase || undefined,
     subSeed: Math.floor(rand() * 0x7fffffff) || 888888
   });
+  rerolled.instanceId = oldRare.instanceId || rerolled.instanceId;
+  rerolled.uid = oldRare.uid || rerolled.uid;
+  rerolled.maxSockets = Math.max(Number(oldRare.maxSockets) || 0, Number(rerolled.maxSockets) || 0);
+  rerolled.sockets = Math.max(0, Number(oldRare.sockets) || 0);
+  rerolled.socketedGems = Array.isArray(oldRare.socketedGems) ? oldRare.socketedGems.slice() : [];
+  rerolled.socketedGem = oldRare.socketedGem || null;
+  if (oldRare.maxDurability !== undefined) rerolled.maxDurability = oldRare.maxDurability;
+  if (oldRare.durability !== undefined) rerolled.durability = oldRare.durability;
   mats[skullId] = skullQty - 6;
   if (mats[skullId] <= 0) delete mats[skullId];
   bag[idx] = rerolled;
@@ -219,7 +243,7 @@ function transmuteRerollRareWithSkulls(saveState, instanceId, rngFn) {
     ok: true,
     recipe: 'six_skulls_reroll_rare',
     item: rerolled,
-    message: `六骷洗练！【${rerolled.name}】词缀已重塑（${rerolled.affixes.length}词缀）！`
+    message: `六骷洗练！【${rerolled.name}】保留原底材与镶嵌重塑（${rerolled.affixes.length}词缀）！`
   };
 }
 

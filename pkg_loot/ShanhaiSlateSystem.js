@@ -1,8 +1,8 @@
 'use strict';
 
 /**
- * pkg_loot/DiabloSlateSystem.js
- * 《山海猎魂录》暗黑破坏神2（重制版）1:1 几何复刻石板系统（100% 位于 pkg_loot 分包，0 KB 主包占用）
+ * pkg_loot/ShanhaiSlateSystem.js
+ * 《山海猎魂录》商周青铜错金双列十槽与竹简石板系统（100% 位于 pkg_loot 分包，0 KB 主包占用）
  * 涵盖三大同框石板页签：
  * 1. 【物品栏】(bag)：上 10列×6行 不等比例凹陷十槽 + 8px 石棱分隔 + 下 10列×4行 行囊网格(右2列护身符生效区) + 底居中猎金框
  * 2. 【人物状态】(potential)：上身份/天劫凹槽 + 中左红十字四维加点 & 右攻防凹槽 + 下四抗石槽(75%金/正白/负红 + 天劫算式)
@@ -239,34 +239,34 @@ function drawEmptySlotSilhouette(ctx, slotKey, x, y, w, h) {
   ctx.restore();
 }
 
-const D2_SLATE_ICON_OVERRIDES = Object.freeze({
-  leg_houyi_sun_bow: 'd2_houyi_sun_bow',
-  primal_sunbow: 'd2_houyi_sun_bow',
-  bow_xingtian_earthbreaker: 'd2_xingtian_bow',
-  leg_kunlun_frost_xbow: 'd2_kunlun_frost_xbow',
-  leg_baibu_quiver: 'd2_baibu_quiver',
-  leg_qingqiu_nine_tail_pendant: 'd2_amulet_qingqiu_unique',
-  u_xuanwu_belt: 'd2_belt_xuanwu_unique',
-  u_qilin_bracers: 'd2_legs_qilin_unique',
-  u_zhuque_boots: 'd2_boots_zhuque_unique',
-  u_qingqiu_ring: 'd2_ring_qingqiu_unique',
-  u_shennong_ring: 'd2_ring_shennong_unique',
-  base_jade_amulet: 'd2_amulet_jade',
-  base_beast_belt: 'd2_belt_leather',
-  base_scale_gloves: 'd2_legs_scale',
-  base_wind_boots: 'd2_boots_wind',
-  base_bone_ring: 'd2_ring_bone',
-  armory_rare_ring: 'd2_ring_qingqiu_unique',
-  large_charm: 'd2_charm_grand'
+const SHANHAI_SLATE_ICON_OVERRIDES = Object.freeze({
+  leg_houyi_sun_bow: 'sh_houyi_sun_bow',
+  primal_sunbow: 'sh_houyi_sun_bow',
+  bow_xingtian_earthbreaker: 'sh_xingtian_bow',
+  leg_kunlun_frost_xbow: 'sh_kunlun_frost_xbow',
+  leg_baibu_quiver: 'sh_baibu_quiver',
+  leg_qingqiu_nine_tail_pendant: 'sh_amulet_qingqiu_unique',
+  u_xuanwu_belt: 'sh_belt_xuanwu_unique',
+  u_qilin_bracers: 'sh_legs_qilin_unique',
+  u_zhuque_boots: 'sh_boots_zhuque_unique',
+  u_qingqiu_ring: 'sh_ring_qingqiu_unique',
+  u_shennong_ring: 'sh_ring_shennong_unique',
+  base_jade_amulet: 'sh_amulet_jade',
+  base_beast_belt: 'sh_belt_leather',
+  base_scale_gloves: 'sh_legs_scale',
+  base_wind_boots: 'sh_boots_wind',
+  base_bone_ring: 'sh_ring_bone',
+  armory_rare_ring: 'sh_ring_qingqiu_unique',
+  large_charm: 'sh_charm_grand'
 });
 
-function resolveDiabloSlateIconSpec(item) {
+function resolveShanhaiSlateIconSpec(item) {
   if (item && LootLockerCeremony.LOOT_ICON_ATLAS_MAP) {
     const keys = [item.iconId, item.uniqueId, item.templateId, item.charmId, item.baseId, item.id];
     for (let i = 0; i < keys.length; i += 1) {
       const k = String(keys[i] || '').trim();
       if (!k) continue;
-      const ov = D2_SLATE_ICON_OVERRIDES[k];
+      const ov = SHANHAI_SLATE_ICON_OVERRIDES[k];
       if (ov && LootLockerCeremony.LOOT_ICON_ATLAS_MAP[ov]) {
         return Object.assign({ iconId: ov }, LootLockerCeremony.LOOT_ICON_ATLAS_MAP[ov]);
       }
@@ -276,8 +276,8 @@ function resolveDiabloSlateIconSpec(item) {
     const nm = String(item.name || '');
     if (slot === 'ring' || slot === 'ringleft' || slot === 'ringright') {
       const rk = (nm.includes('百草') || nm.includes('神农'))
-        ? 'd2_ring_shennong_unique'
-        : ((rar === 'unique' || rar === 'legendary' || rar === 'rare') ? 'd2_ring_qingqiu_unique' : 'd2_ring_bone');
+        ? 'sh_ring_shennong_unique'
+        : ((rar === 'unique' || rar === 'legendary' || rar === 'rare') ? 'sh_ring_qingqiu_unique' : 'sh_ring_bone');
       if (LootLockerCeremony.LOOT_ICON_ATLAS_MAP[rk]) {
         return Object.assign({ iconId: rk }, LootLockerCeremony.LOOT_ICON_ATLAS_MAP[rk]);
       }
@@ -318,7 +318,7 @@ function drawItemSpriteInBox(ctx, canvas, item, x, y, w, h, clockSec, opts) {
   ctx.lineWidth = rar.ornate ? 1.5 : 1.1;
   ctx.strokeRect(x + 1, y + 1, Math.max(2, w - 2), Math.max(2, h - 2));
 
-  const spec = resolveDiabloSlateIconSpec(item);
+  const spec = resolveShanhaiSlateIconSpec(item);
   const atlasImg = spec ? LootLockerCeremony.resolveLootSprite(canvas, spec.atlasKey) : null;
   const pad = Math.max(2, Math.round(Math.min(w, h) * 0.08));
   const availW = Math.max(10, w - pad * 2);
@@ -1980,7 +1980,7 @@ function computeSlateLayout(metrics) {
   };
 }
 
-function renderDiabloSlate(env, activeModal) {
+function renderShanhaiSlate(env, activeModal) {
   const {
     ctx,
     canvas,
@@ -2038,7 +2038,7 @@ function renderDiabloSlate(env, activeModal) {
 
   renderItemTooltipCard(ctx, canvas, save, ui, layout, helpers);
 
-  ui.diabloSlateDebug = Object.assign({
+  ui.shanhaiSlateDebug = Object.assign({
     modalType: activeModal,
     u: layout.u,
     panelX: layout.panelX,
@@ -2056,5 +2056,5 @@ module.exports = {
   TEN_SLOT_GEOMETRY,
   STASH_VAULT_TABS,
   computeSlateLayout,
-  renderDiabloSlate
+  renderShanhaiSlate
 };

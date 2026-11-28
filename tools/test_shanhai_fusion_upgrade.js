@@ -777,7 +777,7 @@ runCase('game.js: 结算开启 chest_open 仅单次播放不循环刷屏且唯�
 
     const beforeCount = app.getAudioDebugStatus().chestOpenCount;
     chestPlayRealCalls = 0;
-    const openRes = app.openDiabloChestLockerForPreview({ cols: 4 });
+    const openRes = app.openShanhaiChestLockerForPreview({ cols: 4 });
     assert.strictEqual(openRes.ok, true);
     assert.strictEqual(openRes.itemCount, 8);
 

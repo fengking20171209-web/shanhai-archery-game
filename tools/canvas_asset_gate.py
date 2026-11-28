@@ -30,11 +30,11 @@ def check_sprite_transparency():
         (os.path.join(ROOT, "assets", "ui"), ("btn_", "icon_")),
         (os.path.join(ROOT, "assets_main", "art"), ("beast_", "boss_", "bow_", "crossbow_", "icon_")),
         (os.path.join(ROOT, "subpackages", "pkg_art_hd", "art"), ("beast_", "boss_", "bow_", "leg_", "fx_")),
-        (os.path.join(ROOT, "pkg_loot", "images"), ("atlas_loot_", "atlas_diablo_")),
+        (os.path.join(ROOT, "pkg_loot", "images"), ("atlas_loot_", "atlas_shanhai_")),
     ]
 
     additive_black_key_fx = {
-        "fx_diablo_fire_nether_4x4.png",
+        "fx_shanhai_fire_nether_4x4.png",
         "fx_fire_core_4x4_png8_pq.png",
         "fx_lightning_beam_1x4_png8_pq.png",
         "fx_loot_aura_pack_png8_pq.png",

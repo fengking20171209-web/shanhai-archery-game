@@ -11,7 +11,7 @@ ORB_FLIGHT_SEC: 0.50
 const BG_VICTORY_WEBP_PATH = 'pkg_loot/images/bg_loot_chest_victory.webp';
 const ATLAS_EQUIP_WEBP_PATH = 'pkg_loot/images/atlas_loot_equip_4x4.webp';
 const ATLAS_MATS_WEBP_PATH = 'pkg_loot/images/atlas_loot_materials_3x3.webp';
-const ATLAS_D2_SLOTS_PNG8_PATH = 'pkg_loot/images/atlas_diablo_slots_4x4_png8.png';
+const ATLAS_SHANHAI_SLOTS_PNG8_PATH = 'pkg_loot/images/atlas_shanhai_slots_4x4_png8.png';
 const ICON_TILE_SIZE = 128;
 const RARITY_STYLES = Object.freeze({
 primal: {
@@ -117,8 +117,8 @@ const eq = ['eq_bow_pine','eq_bow_rosewood','eq_bow_golden_eagle','eq_xbow_bronz
 eq.forEach((k, i) => { const r = Math.floor(i / 4), c = i % 4; m[k] = { atlasKey: 'equip', row: r, col: c, sx: c * 128, sy: r * 128, sw: 128, sh: 128 }; });
 const mt = ['mat_meat_boar','mat_meat_boss','mat_snake_gall','mat_iron_ore','mat_red_carapace','mat_venom_core','mat_ice_crystal','mat_beast_bone','mat_potion_celadon'];
 mt.forEach((k, i) => { const r = Math.floor(i / 3), c = i % 3; m[k] = { atlasKey: 'mats', row: r, col: c, sx: c * 128, sy: r * 128, sw: 128, sh: 128 }; });
-const d2 = ['d2_houyi_sun_bow','d2_xingtian_bow','d2_kunlun_frost_xbow','d2_baibu_quiver','d2_belt_leather','d2_belt_xuanwu_unique','d2_legs_scale','d2_legs_qilin_unique','d2_boots_wind','d2_boots_zhuque_unique','d2_amulet_jade','d2_amulet_qingqiu_unique','d2_ring_bone','d2_ring_qingqiu_unique','d2_ring_shennong_unique','d2_charm_grand'];
-d2.forEach((k, i) => { const r = Math.floor(i / 4), c = i % 4; m[k] = { atlasKey: 'd2slots', row: r, col: c, sx: c * 128, sy: r * 128, sw: 128, sh: 128 }; });
+const sh = ['sh_houyi_sun_bow','sh_xingtian_bow','sh_kunlun_frost_xbow','sh_baibu_quiver','sh_belt_leather','sh_belt_xuanwu_unique','sh_legs_scale','sh_legs_qilin_unique','sh_boots_wind','sh_boots_zhuque_unique','sh_amulet_jade','sh_amulet_qingqiu_unique','sh_ring_bone','sh_ring_qingqiu_unique','sh_ring_shennong_unique','sh_charm_grand'];
+sh.forEach((k, i) => { const r = Math.floor(i / 4), c = i % 4; m[k] = { atlasKey: 'shslots', row: r, col: c, sx: c * 128, sy: r * 128, sw: 128, sh: 128 }; });
 return Object.freeze(m);
 })();
 const EXACT_ITEM_ICON_MAP = Object.freeze({
@@ -135,17 +135,17 @@ u_qiongqi_quiver: 'eq_quiver_wolf',
 u_kuafu_armor: 'eq_armor_mingguang',
 u_yingzhao_helm: 'eq_helm_crown',
 leg_qingqiu_nine_tail_pendant: 'eq_pendant_jade',
-u_xuanwu_belt: 'd2_belt_xuanwu_unique',
-u_qilin_legguards: 'd2_legs_qilin_unique',
-u_zhuque_boots: 'd2_boots_zhuque_unique',
+u_xuanwu_belt: 'sh_belt_xuanwu_unique',
+u_qilin_legguards: 'sh_legs_qilin_unique',
+u_zhuque_boots: 'sh_boots_zhuque_unique',
 u_qingqiu_ring: 'eq_ring_talisman',
 u_shennong_ring: 'eq_ring_talisman',
-base_jade_amulet: 'd2_amulet_jade',
-base_beast_belt: 'd2_belt_leather',
-base_scale_legs: 'd2_legs_scale',
-base_wind_boots: 'd2_boots_wind',
-armory_blue_belt: 'd2_belt_leather',
-armory_blue_boots: 'd2_boots_wind',
+base_jade_amulet: 'sh_amulet_jade',
+base_beast_belt: 'sh_belt_leather',
+base_scale_legs: 'sh_legs_scale',
+base_wind_boots: 'sh_boots_wind',
+armory_blue_belt: 'sh_belt_leather',
+armory_blue_boots: 'sh_boots_wind',
 w_wood_bow: 'eq_bow_pine',
 base_pine_bow: 'eq_bow_pine',
 base_iron_xbow: 'eq_xbow_bronze',
@@ -160,7 +160,7 @@ base_hawk_hood: 'eq_helm_crown',
 base_bone_ring: 'eq_ring_talisman',
 armory_rare_ring: 'eq_ring_talisman',
 small_charm: 'eq_ring_talisman',
-large_charm: 'd2_charm_grand',
+large_charm: 'sh_charm_grand',
 bp_hundred_pierce_bow: 'eq_blueprint_bamboo',
 bp_twin_star_hxbow: 'eq_blueprint_bamboo',
 bp_gold_wolf_quiver: 'eq_blueprint_bamboo',
@@ -218,13 +218,13 @@ const spriteCache = {
 bg: null,
 equip: null,
 mats: null,
-d2slots: null
+shslots: null
 };
 const SPRITE_PATHS = Object.freeze({
 bg: BG_VICTORY_WEBP_PATH,
 equip: ATLAS_EQUIP_WEBP_PATH,
 mats: ATLAS_MATS_WEBP_PATH,
-d2slots: ATLAS_D2_SLOTS_PNG8_PATH
+shslots: ATLAS_SHANHAI_SLOTS_PNG8_PATH
 });
 function clamp(v, lo, hi) {
 return Math.max(lo, Math.min(hi, v));
@@ -289,7 +289,7 @@ function preloadLootSprites(canvas) {
 resolveLootSprite(canvas, 'bg');
 resolveLootSprite(canvas, 'equip');
 resolveLootSprite(canvas, 'mats');
-resolveLootSprite(canvas, 'd2slots');
+resolveLootSprite(canvas, 'shslots');
 }
 function normalizeRarity(r) {
 const k = String(r || 'magic').toLowerCase();
@@ -337,20 +337,20 @@ if (name.includes('残片') || name.includes('神木') || name.includes('猎金'
 return 'eq_sunbow_shard';
 }
 if (subType === 'belt' || slot === 'belt' || name.includes('腰带') || name.includes('锁甲带')) {
-return (rar === 'primal' || rar === 'unique' || name.includes('玄武')) ? 'd2_belt_xuanwu_unique' : 'd2_belt_leather';
+return (rar === 'primal' || rar === 'unique' || name.includes('玄武')) ? 'sh_belt_xuanwu_unique' : 'sh_belt_leather';
 }
 if (subType === 'gloves' || slot === 'gloves' || subType === 'legs' || slot === 'legs' || name.includes('护腕') || name.includes('射韝') || name.includes('护手') || name.includes('鞲') || name.includes('护胫') || name.includes('胫甲') || name.includes('护腿')) {
-return (rar === 'primal' || rar === 'unique' || name.includes('麒麟') || name.includes('赤鳞')) ? 'd2_legs_qilin_unique' : 'd2_legs_scale';
+return (rar === 'primal' || rar === 'unique' || name.includes('麒麟') || name.includes('赤鳞')) ? 'sh_legs_qilin_unique' : 'sh_legs_scale';
 }
 if (subType === 'boots' || slot === 'boots' || name.includes('靴') || name.includes('履')) {
-return (rar === 'primal' || rar === 'unique' || name.includes('朱雀')) ? 'd2_boots_zhuque_unique' : 'd2_boots_wind';
+return (rar === 'primal' || rar === 'unique' || name.includes('朱雀')) ? 'sh_boots_zhuque_unique' : 'sh_boots_wind';
 }
 if (name.includes('九尾佩')) return 'eq_pendant_jade';
 if (subType === 'amulet' || slot === 'amulet' || name.includes('灵佩') || name.includes('玉佩') || name.includes('辟煞佩') || name.includes('玉璧') || name.includes('暗翠璧') || name.includes('古玉')) {
-return (rar === 'primal' || rar === 'unique') ? 'd2_amulet_qingqiu_unique' : 'd2_amulet_jade';
+return (rar === 'primal' || rar === 'unique') ? 'sh_amulet_qingqiu_unique' : 'sh_amulet_jade';
 }
 if (kind === 'charm' || name.includes('护身符') || name.includes('灵符')) {
-return (item.charmType === 'large_charm' || name.includes('大')) ? 'd2_charm_grand' : 'eq_ring_talisman';
+return (item.charmType === 'large_charm' || name.includes('大')) ? 'sh_charm_grand' : 'eq_ring_talisman';
 }
 if (subType === 'talisman' || subType === 'ring' || slot === 'ring' || slot === 'ringleft' || slot === 'ringright' || name.includes('扳指') || name.includes('玉韘') || name.includes('灵戒') || name.includes('戒')) {
 return 'eq_ring_talisman';
@@ -1505,7 +1505,7 @@ RARITY_STYLES,
 BG_VICTORY_WEBP_PATH,
 ATLAS_EQUIP_WEBP_PATH,
 ATLAS_MATS_WEBP_PATH,
-ATLAS_D2_SLOTS_PNG8_PATH,
+ATLAS_SHANHAI_SLOTS_PNG8_PATH,
 ICON_TILE_SIZE,
 LOOT_ICON_ATLAS_MAP,
 EXACT_ITEM_ICON_MAP,

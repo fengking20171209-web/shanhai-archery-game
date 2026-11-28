@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * 《山海猎魂录》DiabloWeChatVfxKernel 接入验收测试与 600 帧 0-GC 压测脚本
+ * 《山海猎魂录》ShanhaiWeChatVfxKernel 接入验收测试与 600 帧 0-GC 压测脚本
  */
 const assert = require('assert');
 const fs = require('fs');
@@ -89,7 +89,7 @@ function makeCanvasMock(stats) {
 }
 
 async function runAll() {
-  console.log('=== DiabloWeChatVfxKernel 全链路验收测试 ===');
+  console.log('=== ShanhaiWeChatVfxKernel 全链路验收测试 ===');
 
   // Case 1: 6 HQ PNG8 + nether PNG8 format & non-WebP verification
   {
@@ -125,7 +125,7 @@ async function runAll() {
   global.wx = {
     createCanvas: makeCanvasMock(wxStats),
     createOffscreenCanvas() {
-      throw new Error('FORBIDDEN: DiabloWeChatVfxKernel must NOT call wx.createOffscreenCanvas');
+      throw new Error('FORBIDDEN: ShanhaiWeChatVfxKernel must NOT call wx.createOffscreenCanvas');
     },
     createImage() {
       const im = { width: 512, height: 512, naturalWidth: 512, naturalHeight: 512, src: '', onload: null, onerror: null };
@@ -134,9 +134,9 @@ async function runAll() {
     }
   };
 
-  delete require.cache[require.resolve('../core/DiabloWeChatVfxKernel')];
-  const DiabloWeChatVfxKernel = require('../core/DiabloWeChatVfxKernel');
-  const kernel = new DiabloWeChatVfxKernel({ width: 390, height: 844 });
+  delete require.cache[require.resolve('../core/ShanhaiWeChatVfxKernel')];
+  const ShanhaiWeChatVfxKernel = require('../core/ShanhaiWeChatVfxKernel');
+  const kernel = new ShanhaiWeChatVfxKernel({ width: 390, height: 844 });
   {
     assert.strictEqual(kernel.l0Ready, true, 'L0 must pre-bake at startup');
     assert.strictEqual(kernel.hdTier, 'L0', 'Initial tier must be L0');
@@ -152,7 +152,7 @@ async function runAll() {
 
     // Static scan across runtime files
     const runtimeFiles = [
-      'core/DiabloWeChatVfxKernel.js',
+      'core/ShanhaiWeChatVfxKernel.js',
       'core/AssetLoader.js',
       'core/HuntingRenderer.js',
       'core/HuntController.js',
@@ -164,7 +164,7 @@ async function runAll() {
       assert.ok(!/ctx\.filter/.test(src), `${rel} must NOT use CSS ctx.filter`);
       assert.ok(!/globalCompositeOperation\s*=\s*['"]multiply['"]/.test(src), `${rel} must NOT use multiply blend`);
     }
-    const kSrc = fs.readFileSync(path.join(ROOT, 'core/DiabloWeChatVfxKernel.js'), 'utf8');
+    const kSrc = fs.readFileSync(path.join(ROOT, 'core/ShanhaiWeChatVfxKernel.js'), 'utf8');
     assert.ok(!/OffscreenCanvas/.test(kSrc), 'Kernel must NOT reference OffscreenCanvas');
     console.log(`[PASS] Case 2: L0 pre-bake (${kernel.l0BakeMs}ms, 3 startup putImageData, 0 runtime) & 0-DOM/0-filter/0-multiply verified`);
   }
@@ -266,7 +266,7 @@ async function runAll() {
     assert.strictEqual(cLoot.__ops.filter((op) => op[0] === 'drawImage' && op[1] === 'lighter').length, 3, 'Loot aura must draw rune + beam + impact star under lighter');
 
     const fakeMonster = { width: 256, height: 256 };
-    const frozenSpr = DiabloWeChatVfxKernel.bakeStatusVariant(fakeMonster, 0, 0, 256, 256, 128, 128, 'rgba(104,212,255,0.58)');
+    const frozenSpr = ShanhaiWeChatVfxKernel.bakeStatusVariant(fakeMonster, 0, 0, 256, 256, 128, 128, 'rgba(104,212,255,0.58)');
     assert.ok(frozenSpr && frozenSpr.width === 128 && frozenSpr.height === 128, 'bakeStatusVariant must produce cached canvas');
     assert.ok(frozenSpr.__ops.some((op) => op[0] === 'fillRect' && op[1] === 'source-atop'), 'bakeStatusVariant must tint via source-atop');
     console.log('[PASS] Case 5: Frost decals (source-over), Lightning spawnBolt, Loot aura, Quarter-res destination-out LumMask (1/3 dedup) & source-atop status cache verified');

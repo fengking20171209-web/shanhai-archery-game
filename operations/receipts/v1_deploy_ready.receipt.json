@@ -8,9 +8,9 @@
   "save_contract_verified": true,
   "redlines_clean": true,
   "summary_metrics": {
-    "packagedKB": 2397.63,
-    "packagedMB": 2.341,
-    "totalAllPackagesMB": 6.555,
+    "packagedKB": 2349.58,
+    "packagedMB": 2.295,
+    "totalAllPackagesMB": 6.663,
     "subpackages": {
       "pkg_art_hd": {
         "count": 36,
@@ -19,30 +19,30 @@
         "mb": 2.181
       },
       "pkg_audio": {
-        "count": 10,
-        "bytes": 1048034,
-        "kb": 1023.47,
-        "mb": 0.999
+        "count": 11,
+        "bytes": 1054730,
+        "kb": 1030.01,
+        "mb": 1.006
       },
       "pkg_tavern": {
         "count": 20,
-        "bytes": 458335,
-        "kb": 447.59,
+        "bytes": 458338,
+        "kb": 447.6,
         "mb": 0.437
       },
       "pkg_loot": {
-        "count": 16,
-        "bytes": 624292,
-        "kb": 609.66,
-        "mb": 0.595
+        "count": 24,
+        "bytes": 780648,
+        "kb": 762.35,
+        "mb": 0.744
       }
     },
     "packagedFileCount": 70,
     "breakdown": {
       "codeAndData": {
         "count": 34,
-        "bytes": 1300649,
-        "kb": 1270.17
+        "bytes": 1251446,
+        "kb": 1222.12
       },
       "artPng": {
         "count": 27,
@@ -68,9 +68,9 @@
     "totalSfxBytes": 163478,
     "unitTest": {
       "v110AllUnitTestsVerified": true,
-      "normalUniques": 0,
-      "hellZeroMfUniques": 104,
-      "hellHighMfUniques": 232,
+      "normalUniques": 9,
+      "hellZeroMfUniques": 117,
+      "hellHighMfUniques": 253,
       "restoredHellMF": 27,
       "matrixRowVerified": {
         "itemId": "meat_boss_paw",
@@ -78,7 +78,7 @@
         "qty": 3,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-29T02:33:55+08:00"
+        "updatedAt": "2026-11-29T05:30:42+08:00"
       },
       "taotieStageVerified": 3,
       "riverBaitVerified": {
@@ -87,7 +87,7 @@
         "qty": 2,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-29T02:33:55+08:00"
+        "updatedAt": "2026-11-29T05:30:42+08:00"
       },
       "assetSlotCount": 48,
       "packagedArtReadyCount": 48,
@@ -229,43 +229,43 @@
   "diagnostics": {
     "core_modules": {
       "lineCounts": {
-        "game.js": 4025,
+        "game.js": 4170,
         "game.json": 26,
         "app.js": 23,
         "app.json": 16,
         "app.wxss": 25,
-        "core/ReleaseConfig.js": 70,
+        "core/ReleaseConfig.js": 53,
         "core/DataRegistry.js": 74,
         "core/PlatformAdapter.js": 357,
         "core/ObjectPool.js": 185,
-        "core/Ballistics.js": 748,
-        "core/BossAI.js": 809,
-        "core/LootEngine.js": 742,
-        "core/SaveContract.js": 3973,
-        "core/AudioManager.js": 1421,
+        "core/Ballistics.js": 696,
+        "core/BossAI.js": 877,
+        "core/LootEngine.js": 781,
+        "core/SaveContract.js": 4224,
+        "core/AudioManager.js": 1364,
         "core/AdGuard.js": 185,
-        "core/AdManager.js": 828,
-        "core/AssetLoader.js": 677,
-        "core/AssetManifest.js": 209,
-        "core/TowerController.js": 586,
-        "core/StoryEngine.js": 343,
-        "core/CampMinigames.js": 618,
-        "core/CharacterProgression.js": 870,
-        "core/MartialArts.js": 464,
-        "core/QuestEngine.js": 429,
-        "core/CampProfessions.js": 1363,
-        "core/OnlineSeedSync.js": 169,
+        "core/AdManager.js": 818,
+        "core/AssetLoader.js": 658,
+        "core/AssetManifest.js": 212,
+        "core/TowerController.js": 669,
+        "core/StoryEngine.js": 328,
+        "core/CampMinigames.js": 600,
+        "core/CharacterProgression.js": 1021,
+        "core/MartialArts.js": 675,
+        "core/QuestEngine.js": 416,
+        "core/CampProfessions.js": 1338,
+        "core/OnlineSeedSync.js": 154,
         "core/GameClubManager.js": 115,
         "core/GodBowTrialPrologue.js": 122,
-        "core/MeleeAttackVfxSystem.js": 467,
-        "core/AutoEquipSystem.js": 130,
-        "core/HuntingRenderer.js": 2033,
-        "core/HuntController.js": 5081,
+        "core/MeleeAttackVfxSystem.js": 446,
+        "core/AutoEquipSystem.js": 129,
+        "core/HuntingRenderer.js": 2251,
+        "core/HuntController.js": 5761,
         "subpackages/pkg_art_hd/game.js": 204,
-        "subpackages/pkg_audio/game.js": 89,
+        "subpackages/pkg_audio/game.js": 98,
         "pkg_tavern/game.js": 34,
         "pkg_tavern/TavernSystem.js": 1069,
-        "pages/index/index.js": 2258,
+        "pages/index/index.js": 2272,
         "pages/index/index.wxml": 910,
         "pages/index/index.wxss": 1007,
         "pages/index/index.json": 5,
@@ -279,11 +279,11 @@
     },
     "data_and_sfx": {
       "stats": {
-        "actsCount": 3,
-        "monstersCount": 26,
-        "bossesCount": 4,
+        "actsCount": 4,
+        "monstersCount": 28,
+        "bossesCount": 7,
         "uniquesCount": 12,
-        "affixesCount": 19,
+        "affixesCount": 18,
         "charactersCount": 10,
         "herbariumEntries": 8,
         "dataBundleParity": {
@@ -303,8 +303,8 @@
             "kb": 164.58
           }
         },
-        "subAudioBytes": 1045704,
-        "subAudioKB": 1021.2,
+        "subAudioBytes": 1052148,
+        "subAudioKB": 1027.49,
         "webpRegistryCount": 54
       },
       "errors": []
@@ -313,11 +313,11 @@
       "violations": []
     },
     "package_budget": {
-      "packagedBytes": 2455171,
-      "packagedKB": 2397.63,
-      "packagedMB": 2.341,
-      "totalAllPackagesBytes": 6873213,
-      "totalAllPackagesMB": 6.555,
+      "packagedBytes": 2405968,
+      "packagedKB": 2349.58,
+      "packagedMB": 2.295,
+      "totalAllPackagesBytes": 6987065,
+      "totalAllPackagesMB": 6.663,
       "subpackages": {
         "pkg_art_hd": {
           "count": 36,
@@ -326,22 +326,22 @@
           "mb": 2.181
         },
         "pkg_audio": {
-          "count": 10,
-          "bytes": 1048034,
-          "kb": 1023.47,
-          "mb": 0.999
+          "count": 11,
+          "bytes": 1054730,
+          "kb": 1030.01,
+          "mb": 1.006
         },
         "pkg_tavern": {
           "count": 20,
-          "bytes": 458335,
-          "kb": 447.59,
+          "bytes": 458338,
+          "kb": 447.6,
           "mb": 0.437
         },
         "pkg_loot": {
-          "count": 16,
-          "bytes": 624292,
-          "kb": 609.66,
-          "mb": 0.595
+          "count": 24,
+          "bytes": 780648,
+          "kb": 762.35,
+          "mb": 0.744
         }
       },
       "safetyLimitMB": 2.5,
@@ -350,8 +350,8 @@
       "breakdown": {
         "codeAndData": {
           "count": 34,
-          "bytes": 1300649,
-          "kb": 1270.17
+          "bytes": 1251446,
+          "kb": 1222.12
         },
         "artPng": {
           "count": 27,
@@ -374,17 +374,17 @@
           "kb": 0.0
         }
       },
-      "excludedDataJsonBytes": 180896,
-      "excludedDataJsonKB": 176.66,
+      "excludedDataJsonBytes": 183002,
+      "excludedDataJsonKB": 178.71,
       "packagedFileCount": 70,
       "errors": []
     },
     "save_contract": {
       "simulation": {
         "v110AllUnitTestsVerified": true,
-        "normalUniques": 0,
-        "hellZeroMfUniques": 104,
-        "hellHighMfUniques": 232,
+        "normalUniques": 9,
+        "hellZeroMfUniques": 117,
+        "hellHighMfUniques": 253,
         "restoredHellMF": 27,
         "matrixRowVerified": {
           "itemId": "meat_boss_paw",
@@ -392,7 +392,7 @@
           "qty": 3,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-29T02:33:55+08:00"
+          "updatedAt": "2026-11-29T05:30:42+08:00"
         },
         "taotieStageVerified": 3,
         "riverBaitVerified": {
@@ -401,7 +401,7 @@
           "qty": 2,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-29T02:33:55+08:00"
+          "updatedAt": "2026-11-29T05:30:42+08:00"
         },
         "assetSlotCount": 48,
         "packagedArtReadyCount": 48,
@@ -546,5 +546,5 @@
       "errors": []
     }
   },
-  "timestamp": "2026-11-29T02:34:09.116981+08:00"
+  "timestamp": "2026-11-29T05:30:48.276032+08:00"
 }

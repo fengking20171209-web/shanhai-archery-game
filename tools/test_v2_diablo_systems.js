@@ -1342,8 +1342,8 @@ function runAllV2Tests() {
   const migrated10 = SaveContract.loadSave(baseNow + 200000);
   assert.strictEqual(SaveContract.EQUIPMENT_SLOTS.length, 10, 'Must have 10 canonical equipment slots');
   assert.strictEqual(migrated10.equipped.mainHand.instanceId, 'old_w1', 'Legacy weapon must migrate to mainHand');
-  assert.strictEqual(migrated10.equipped.armor.instanceId, 'old_c1', 'Legacy chest must migrate to armor');
-  assert.strictEqual(migrated10.equipped.helm.instanceId, 'old_h1', 'Legacy head must migrate to helm');
+  assert.strictEqual(migrated10.equipped.chest.instanceId, 'old_c1', 'Legacy chest must stay in chest');
+  assert.strictEqual(migrated10.equipped.head.instanceId, 'old_h1', 'Legacy head must stay in head');
   assert.strictEqual(migrated10.equipped.amulet.instanceId, 'old_p1', 'Legacy talisman in ring slot must migrate to amulet');
   assert.strictEqual(migrated10.equipped.ring, undefined, 'Legacy ring property must be cleanly migrated away');
   assert.strictEqual(migrated10.progression.unspentPoints, 100, 'Lv21 legacy save with 0 spent must backfill (21-1)*5 = 100 points');
@@ -1396,29 +1396,29 @@ function runAllV2Tests() {
   assert(maxAfterGengu > maxBeforeGengu);
   assert.strictEqual(migrated10.campHealth.hp, Math.round((hpBeforeGengu / maxBeforeGengu) * maxAfterGengu), 'Attribute allocation changing maxHp must proportionally lock HP');
 
-  // 11D. 五抗 + 煞压透明算式（75% 满抗亮金 / 正数米白 / 跌破 0% 血红）
+  // 11D. 四系抗性 + 天劫扣减透明算式（75% 默认上限 / 正数米白 / 跌破 0% 警示）
   const bootsFire = LootEngine.generateEquipmentByRarity('unique', 'nightmare', 'u_zhuque_boots');
-  bootsFire.stats.fireResist = 115; // 确保扣减煞压后仍触顶 75%
+  bootsFire.stats.fireResist = 115;
   migrated10.bagEquipment.push(bootsFire);
   assert.strictEqual(CharacterProgression.allocateAttribute(migrated10, 'shenfa', 27).ok, true);
-  migrated10.equipped.amulet = null; // 卸下全抗项链使雷/煞抗跌入负值检验血红警示
-  migrated10.activeShaPressurePct = 35;
+  migrated10.equipped.amulet = null;
+  migrated10.activeRealmPenaltyPct = 35;
   assert.strictEqual(SaveContract.equipFromBag(migrated10, bootsFire.instanceId).ok, true);
-  const eff5 = SaveContract.computeEffectiveStats(migrated10);
-  assert.strictEqual(eff5.fiveResists.fire.effective, 75, 'Fire resist must cap at 75%');
-  assert.strictEqual(eff5.fiveResists.fire.capped, true);
-  assert.strictEqual(eff5.fiveResists.sha.negative, true, 'Unbuffered sha resist under -35% sha pressure must be negative (<0%)');
-  assert(eff5.fiveResists.fire.formulaText.includes('披挂总抗') && eff5.fiveResists.fire.formulaText.includes('当前煞压'), 'Five-resist must output transparent formula');
+  const eff4 = SaveContract.computeEffectiveStats(migrated10);
+  assert.strictEqual(eff4.fourResists.fire.effective, 75, 'Fire resist must cap at default 75%');
+  assert.strictEqual(eff4.fourResists.fire.capped, true);
+  assert.strictEqual(eff4.fourResists.poison.negative, true, 'Unbuffered poison resist under -35% realm penalty must be negative (<0%)');
+  assert(eff4.fourResists.fire.formulaText.includes('原始抗性') && eff4.fourResists.fire.formulaText.includes('天劫扣减'), 'Four-resist must output transparent formula');
 
-  // 11E. DiabloSlateSystem 双分辨率几何门禁（375x667 u=31 / 390x844 u=33 / panelY>=94 / 10槽零重叠）
-  const DiabloSlate = require('../pkg_loot/DiabloSlateSystem');
-  const lay375 = DiabloSlate.computeSlateLayout({ windowWidth: 375, windowHeight: 667, safeTop: 20, safeBottom: 0, menuRect: { top: 51, bottom: 83, left: 291, width: 87, height: 32 } });
-  const lay390 = DiabloSlate.computeSlateLayout({ windowWidth: 390, windowHeight: 844, safeTop: 47, safeBottom: 34, menuRect: { top: 51, bottom: 83, left: 291, width: 87, height: 32 } });
+  // 11E. ShanhaiSlateSystem 双分辨率几何门禁（375x667 u=31 / 390x844 u=33 / panelY>=94 / 10槽零重叠）
+  const ShanhaiSlate = require('../pkg_loot/ShanhaiSlateSystem');
+  const lay375 = ShanhaiSlate.computeSlateLayout({ windowWidth: 375, windowHeight: 667, safeTop: 20, safeBottom: 0, menuRect: { top: 51, bottom: 83, left: 291, width: 87, height: 32 } });
+  const lay390 = ShanhaiSlate.computeSlateLayout({ windowWidth: 390, windowHeight: 844, safeTop: 47, safeBottom: 34, menuRect: { top: 51, bottom: 83, left: 291, width: 87, height: 32 } });
   assert.strictEqual(lay375.u, 31, '375x667 must resolve u = 31px');
   assert.strictEqual(lay390.u, 33, '390x844 must resolve u = 33px');
   assert(lay375.panelY >= 94 && lay375.panelBottom <= 667 && lay375.fitsSingleScreen, '375x667 slate must fit single screen below capsule');
   assert(lay390.panelY >= 94 && lay390.panelBottom <= 844 && lay390.fitsSingleScreen, '390x844 slate must fit single screen below capsule');
-  const geom = DiabloSlate.TEN_SLOT_GEOMETRY;
+  const geom = ShanhaiSlate.TEN_SLOT_GEOMETRY;
   assert.strictEqual(geom.length, 10);
   for (let i = 0; i < geom.length; i += 1) {
     for (let j = i + 1; j < geom.length; j += 1) {

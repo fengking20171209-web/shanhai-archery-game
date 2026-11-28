@@ -2,10 +2,11 @@
   "project": "shanhai-archery-miniapp",
   "version": "2.0.0",
   "auditPassed": true,
-  "scannedFileCount": 42,
+  "scannedFileCount": 50,
   "privacyGuideAlignment": "设备信息 + 腾讯官方广告组件 + 匿名开放数据域数值同步（零敏感个人隐私越权接口）",
   "uniqueWxApis": [
     "__isPreviewShim",
+    "cloud",
     "createCanvas",
     "createImage",
     "createInnerAudioContext",
@@ -42,6 +43,7 @@
   ],
   "apiCallCounts": {
     "__isPreviewShim": 6,
+    "cloud": 3,
     "createCanvas": 7,
     "createImage": 4,
     "createInnerAudioContext": 8,
@@ -51,7 +53,7 @@
     "env": 3,
     "getFileSystemManager": 4,
     "getMenuButtonBoundingClientRect": 2,
-    "getOpenDataContext": 2,
+    "getOpenDataContext": 4,
     "getPerformance": 2,
     "getStorageSync": 2,
     "getSystemInfoSync": 2,
@@ -78,37 +80,42 @@
   },
   "apiLocations": {
     "__isPreviewShim": [
-      "core/AdManager.js:228",
-      "core/AdManager.js:235",
-      "core/AdManager.js:245",
-      "core/AudioManager.js:684",
-      "core/AudioManager.js:920",
-      "game.js:387"
+      "core/AdManager.js:210",
+      "core/AdManager.js:216",
+      "core/AdManager.js:225",
+      "core/AudioManager.js:618",
+      "core/AudioManager.js:827",
+      "game.js:434"
+    ],
+    "cloud": [
+      "pkg_loot/TowerLeaderboardV2.js:144",
+      "pkg_loot/TowerLeaderboardV2.js:144",
+      "pkg_loot/TowerLeaderboardV2.js:146"
     ],
     "createCanvas": [
-      "core/DiabloWeChatVfxKernel.js:7",
-      "core/DiabloWeChatVfxKernel.js:7",
       "core/PlatformAdapter.js:11",
       "core/PlatformAdapter.js:156",
       "core/PlatformAdapter.js:158",
       "core/PlatformAdapter.js:189",
-      "core/PlatformAdapter.js:191"
+      "core/PlatformAdapter.js:191",
+      "core/ShanhaiWeChatVfxKernel.js:7",
+      "core/ShanhaiWeChatVfxKernel.js:7"
     ],
     "createImage": [
-      "core/DiabloWeChatVfxKernel.js:58",
-      "core/DiabloWeChatVfxKernel.js:58",
       "core/PlatformAdapter.js:15",
-      "core/PlatformAdapter.js:17"
+      "core/PlatformAdapter.js:17",
+      "core/ShanhaiWeChatVfxKernel.js:58",
+      "core/ShanhaiWeChatVfxKernel.js:58"
     ],
     "createInnerAudioContext": [
-      "core/AudioManager.js:243",
-      "core/AudioManager.js:247",
-      "core/AudioManager.js:250",
-      "core/AudioManager.js:478",
-      "core/AudioManager.js:501",
-      "core/AudioManager.js:892",
-      "core/AudioManager.js:1058",
-      "core/AudioManager.js:1245"
+      "core/AudioManager.js:223",
+      "core/AudioManager.js:227",
+      "core/AudioManager.js:230",
+      "core/AudioManager.js:433",
+      "core/AudioManager.js:453",
+      "core/AudioManager.js:802",
+      "core/AudioManager.js:949",
+      "core/AudioManager.js:1114"
     ],
     "createOffscreenCanvas": [
       "core/PlatformAdapter.js:168",
@@ -118,10 +125,10 @@
     "createRewardedVideoAd": [
       "core/AdGuard.js:64",
       "core/AdGuard.js:114",
-      "core/AdManager.js:244",
-      "core/AdManager.js:370",
-      "core/AdManager.js:375",
-      "core/AdManager.js:615"
+      "core/AdManager.js:224",
+      "core/AdManager.js:335",
+      "core/AdManager.js:339",
+      "core/AdManager.js:568"
     ],
     "downloadFile": [
       "core/PlatformAdapter.js:333",
@@ -133,8 +140,8 @@
       "core/PlatformAdapter.js:315"
     ],
     "getFileSystemManager": [
-      "core/AudioManager.js:1128",
-      "core/AudioManager.js:1141",
+      "core/AudioManager.js:1010",
+      "core/AudioManager.js:1023",
       "core/PlatformAdapter.js:326",
       "core/PlatformAdapter.js:327"
     ],
@@ -143,12 +150,14 @@
       "core/PlatformAdapter.js:37"
     ],
     "getOpenDataContext": [
-      "core/OnlineSeedSync.js:159",
-      "core/OnlineSeedSync.js:161"
+      "core/OnlineSeedSync.js:130",
+      "core/OnlineSeedSync.js:132",
+      "pkg_loot/TowerLeaderboardV2.js:127",
+      "pkg_loot/TowerLeaderboardV2.js:129"
     ],
     "getPerformance": [
-      "core/AdManager.js:141",
-      "core/AdManager.js:143"
+      "core/AdManager.js:132",
+      "core/AdManager.js:134"
     ],
     "getStorageSync": [
       "core/PlatformAdapter.js:245",
@@ -163,60 +172,60 @@
       "core/PlatformAdapter.js:56"
     ],
     "loadSubpackage": [
-      "core/AssetLoader.js:570",
-      "core/AssetLoader.js:572"
+      "core/AssetLoader.js:497",
+      "core/AssetLoader.js:499"
     ],
     "onAudioInterruptionBegin": [
-      "core/AudioManager.js:454",
-      "core/AudioManager.js:455"
+      "core/AudioManager.js:412",
+      "core/AudioManager.js:413"
     ],
     "onAudioInterruptionEnd": [
-      "core/AudioManager.js:469",
-      "core/AudioManager.js:470"
+      "core/AudioManager.js:426",
+      "core/AudioManager.js:427"
     ],
     "onHide": [
-      "core/AudioManager.js:439",
-      "core/AudioManager.js:440",
-      "game.js:3528",
-      "game.js:3529"
+      "core/AudioManager.js:398",
+      "core/AudioManager.js:399",
+      "game.js:3675",
+      "game.js:3676"
     ],
     "onShow": [
-      "core/AudioManager.js:432",
-      "core/AudioManager.js:433",
-      "game.js:3545",
-      "game.js:3546"
+      "core/AudioManager.js:392",
+      "core/AudioManager.js:393",
+      "game.js:3692",
+      "game.js:3693"
     ],
     "onTouchCancel": [
-      "game.js:3526",
-      "game.js:3526"
+      "game.js:3673",
+      "game.js:3673"
     ],
     "onTouchEnd": [
-      "game.js:3525",
-      "game.js:3525"
+      "game.js:3672",
+      "game.js:3672"
     ],
     "onTouchMove": [
-      "game.js:3524",
-      "game.js:3524"
+      "game.js:3671",
+      "game.js:3671"
     ],
     "onTouchStart": [
-      "game.js:3523",
-      "game.js:3523"
+      "game.js:3670",
+      "game.js:3670"
     ],
     "onWindowResize": [
-      "game.js:3527",
-      "game.js:3527"
+      "game.js:3674",
+      "game.js:3674"
     ],
     "preDownloadSubpackage": [
-      "core/AssetLoader.js:557",
-      "core/AssetLoader.js:559"
+      "core/AssetLoader.js:487",
+      "core/AssetLoader.js:489"
     ],
     "request": [
-      "core/OnlineSeedSync.js:92",
-      "core/OnlineSeedSync.js:107"
+      "core/OnlineSeedSync.js:70",
+      "core/OnlineSeedSync.js:83"
     ],
     "setInnerAudioOption": [
-      "core/AudioManager.js:398",
-      "core/AudioManager.js:399"
+      "core/AudioManager.js:360",
+      "core/AudioManager.js:361"
     ],
     "setNavigationBarColor": [
       "core/PlatformAdapter.js:91",
@@ -231,14 +240,14 @@
       "core/PlatformAdapter.js:289"
     ],
     "shareAppMessage": [
-      "core/AdManager.js:552",
-      "core/AdManager.js:564"
+      "core/AdManager.js:507",
+      "core/AdManager.js:519"
     ],
     "showToast": [
-      "core/SaveContract.js:705",
-      "core/SaveContract.js:707",
-      "core/SaveContract.js:2264",
-      "core/SaveContract.js:2266"
+      "core/SaveContract.js:668",
+      "core/SaveContract.js:670",
+      "core/SaveContract.js:2322",
+      "core/SaveContract.js:2324"
     ],
     "vibrateShort": [
       "core/PlatformAdapter.js:236",
@@ -252,5 +261,5 @@
     "realDeviceUsesAuditSafeAssistInsteadOfFakePopup": true,
     "noFakeCountdownDomInAdManager": true
   },
-  "timestamp": "2026-11-29T01:05:21.980742+08:00"
+  "timestamp": "2026-11-29T05:13:38.425876+08:00"
 }

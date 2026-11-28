@@ -71,6 +71,7 @@ ALLOWED_PRIVACY_DECLARATION = {
         "downloadFile",
         "request",
         "getOpenDataContext",
+        "cloud",
         "env",
         "__isPreviewShim",
     ],

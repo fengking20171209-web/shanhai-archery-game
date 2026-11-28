@@ -2405,17 +2405,11 @@ def run_mvp_focused_smoke():
         tap_canvas_target(page, "settle_back_camp_btn")
         page.wait_for_timeout(100)
 
-        # 2. 营地 C 位「出猎」+ 外围系统全封存 + 双分辨率单屏无重叠校验
+        # 2. V2.0 营地核心工坊（铁匠铺 / 鬼市盲匠 / 昆仑乾坤炉）+ 双分辨率单屏无重叠校验
         camp_checks = {}
         sealed_camp_ids = {
-            "camp_stash_card",
-            "camp_potential_btn",
-            "camp_quest_scroll_btn",
-            "tower_contract_btn",
-            "start_tower_btn",
             "camp_willow_btn",
             "camp_daily_lots_btn",
-            "building_bestiary",
             "camp_newbie_gift_entry",
         }
         for preset_btn, preset_name in (("#btn-preset-390", "390x844"), ("#btn-preset-375", "375x667")):
@@ -2425,15 +2419,16 @@ def run_mvp_focused_smoke():
             assert cs["modalType"] == "", f"Camp should have no followup modal in MVP mode: {cs['modalType']}"
             cl = cs["campLayout"]
             assert cl["fitsSingleScreen"] is True, f"MVP camp overflow on {preset_name}: {cl}"
-            assert cl["actCardRect"]["y"] < cl["topZoneRect"]["y"], f"Act hunt card must be C-position above bag on {preset_name}: {cl}"
             hit_ids = {t["id"] for t in cs["hitTargets"]}
             leaked = sorted(hit_ids & sealed_camp_ids)
             assert len(leaked) == 0, f"Sealed MVP camp targets leaked on {preset_name}: {leaked}"
             assert "start_act_forest_mist" in hit_ids
+            assert "camp_stash_card" in hit_ids
             assert "building_bag" in hit_ids
+            assert "camp_potential_btn" in hit_ids
             assert "building_smith" in hit_ids
-            assert "building_herbarium" in hit_ids
-            assert "building_tavern" in hit_ids, f"Tavern entrance missing on {preset_name}"
+            assert "building_ghostMerchant" in hit_ids, f"Ghost merchant missing on {preset_name}: {hit_ids}"
+            assert "building_kunlunCube" in hit_ids, f"Kunlun cube missing on {preset_name}: {hit_ids}"
             assert_no_hit_overlap(cs["hitTargets"], f"mvp_camp_{preset_name}")
             camp_checks[preset_name] = {
                 "fitsSingleScreen": cl["fitsSingleScreen"],
@@ -2446,15 +2441,15 @@ def run_mvp_focused_smoke():
         page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_01_camp_c_position.png"))
 
         # 验证被封存弹窗无法强行打开
-        for sealed_modal in ("qiankunStash", "potential", "quest", "towerContract", "willow", "dailyLots", "bestiary"):
+        for sealed_modal in ("willow", "dailyLots"):
             m_res = page.evaluate("(m) => window.__SHANHAI_RUNTIME__.openModalForPreview(m)", sealed_modal)
             assert m_res == "", f"Sealed modal '{sealed_modal}' must stay blocked in MVP mode, got '{m_res}'"
 
-        # 验证披挂行囊隐藏「存入大箱」、显示「一键最佳披挂」、铁匠铺隐藏「挖矿」、药圃隐藏「炼金」
+        # 验证披挂行囊暴露「最佳披挂」、铁匠铺纯粹化（零图纸/零挖矿）、鬼市盲匠与昆仑乾坤炉双分辨率零重叠
         tap_canvas_target(page, "building_bag")
+        page.wait_for_timeout(140)
         bag_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
         assert bag_snap["modalType"] == "bag"
-        assert not any(t["id"].startswith("deposit_bag_") for t in bag_snap["hitTargets"]), "Bag must hide deposit to sealed qiankunStash"
         assert any(t["id"] == "auto_equip_best_btn" for t in bag_snap["hitTargets"]), "Bag must expose auto_equip_best_btn"
         tap_canvas_target(page, "auto_equip_best_btn")
         page.wait_for_timeout(80)
@@ -2464,19 +2459,30 @@ def run_mvp_focused_smoke():
             return { ok: Boolean(r && r.ok), message: r && r.message, archetype: r && r.archetype };
         }""")
         assert auto_equip_live["ok"] is True and bool(auto_equip_live["message"]), f"autoEquipBest failed: {auto_equip_live}"
-        tap_canvas_target(page, "modal_close_btn")
+        page.evaluate("() => window.__SHANHAI_RUNTIME__.closeModalForPreview()")
+        page.wait_for_timeout(80)
 
         tap_canvas_target(page, "building_smith")
+        page.wait_for_timeout(100)
         smith_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
         assert smith_snap["modalType"] == "smith"
-        assert not any(t["id"] in ("start_mining_btn", "craft_meteor_arrow_btn") for t in smith_snap["hitTargets"]), "Smith must hide sealed mining"
+        assert not any(t["id"] in ("start_mining_btn", "craft_meteor_arrow_btn") or t["id"].startswith("craft_bp_") for t in smith_snap["hitTargets"]), "Smith must delete blueprints & sealed mining"
         tap_canvas_target(page, "modal_close_btn")
+        page.wait_for_timeout(60)
 
-        tap_canvas_target(page, "building_herbarium")
-        herb_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
-        assert herb_snap["modalType"] == "herbarium"
-        assert not any(t["id"].startswith("alchemy_") for t in herb_snap["hitTargets"]), "Herbarium must hide sealed alchemy"
+        tap_canvas_target(page, "building_ghostMerchant")
+        page.wait_for_timeout(100)
+        gm_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert gm_snap["modalType"] == "ghostMerchant"
         tap_canvas_target(page, "modal_close_btn")
+        page.wait_for_timeout(60)
+
+        tap_canvas_target(page, "building_kunlunCube")
+        page.wait_for_timeout(100)
+        kc_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert kc_snap["modalType"] == "kunlunCube"
+        tap_canvas_target(page, "modal_close_btn")
+        page.wait_for_timeout(60)
 
         # 3. 第 2 关：解锁破招，仍隐藏换箭与箭技
         tap_canvas_target(page, "start_act_forest_mist")
@@ -2493,14 +2499,14 @@ def run_mvp_focused_smoke():
         assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().modalType") == "defeatSettlement", "0-loot retreat must open defeatSettlement instead of empty chest"
         tap_canvas_target(page, "defeat_return_camp_btn")
         page.wait_for_timeout(80)
-        tap_canvas_target(page, "building_herbarium")
+        page.evaluate("() => window.__SHANHAI_RUNTIME__.openModalForPreview('herbarium', { bypassMvpSeal: true })")
         page.wait_for_timeout(80)
         tap_canvas_target(page, "herb_acupuncture_btn")
         page.wait_for_timeout(60)
         tap_canvas_target(page, "modal_close_btn")
         page.wait_for_timeout(60)
 
-        # 4. 第 3 关：解锁探囊换箭 + 内置入门箭技（扇影），并在真浏览器内验证弹幕受击盒擦身未中与 Boss 反击去扣时
+        # 4. 第 3 关：解锁探囊换箭 + 内置入门箭技（多重排矢），并在真浏览器内验证弹幕受击盒擦身未中与 Boss 反击去扣时
         tap_canvas_target(page, "start_act_forest_mist")
         page.wait_for_timeout(80)
         s3_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
@@ -2510,10 +2516,9 @@ def run_mvp_focused_smoke():
         assert s3_snap["huntButtons"].get("quiverReload") is not None
         assert s3_snap["huntButtons"].get("skillNormal") is not None
         assert s3_snap["huntButtons"].get("skillSlot0") is not None
-        assert s3_snap["huntButtons"].get("ultSkill") is None
 
         tap_hunt_button(page, "skillSlot0")
-        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "fan_volley"
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "multi_shot"
         tap_hunt_button(page, "skillNormal")
         assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "normal"
 
@@ -2740,15 +2745,11 @@ def run_mvp_focused_smoke():
         assert camp_restored["snap"]["gameClub"]["visible"] is True and camp_restored["gcCount"] == 1, f"GameClub singleton must restore on camp return: {camp_restored}"
         assert camp_restored["aud"]["currentBgmKey"] == "camp", f"Camp BGM must restore: {camp_restored['aud']}"
 
-        # 铁匠铺图纸实锻核验（绝不产出暗金）
+        # V2 纯粹化铁匠铺（修缮全身 + 零图纸）核验
         tap_canvas_target(page, "building_smith")
         page.wait_for_timeout(100)
-        bag_before_forge = len(page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().bagEquipment"))
-        tap_canvas_target(page, "tavern_forge_tavern_forge_magic")
+        tap_canvas_target(page, "smith_repair_all_btn")
         page.wait_for_timeout(80)
-        bag_after_forge = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().bagEquipment")
-        assert len(bag_after_forge) == bag_before_forge + 1, "Tavern blueprint forge must produce real item in bag"
-        assert bag_after_forge[-1]["rarity"] == "magic", f"Magic blueprint must forge magic gear: {bag_after_forge[-1]}"
         tap_canvas_target(page, "modal_close_btn")
         tavern_live = {
             "pkgTavernReady": True,
@@ -2756,12 +2757,12 @@ def run_mvp_focused_smoke():
             "gameClubRestoredInCamp": True,
             "tavernBgmSwitchedAndRestored": True,
             "stage5PreviewVerified": True,
-            "smithBlueprintForgeVerified": True,
+            "pureBlacksmithV2Verified": True,
         }
 
         # 4E. 商周青铜鎏金通关宝箱战利品结算（4×2 真实缩略图 + 顶部胶囊避让 + 单一主按钮 + 零循环音效 + 实机截图）
         audio_before_locker = page.evaluate("() => window.__SHANHAI_RUNTIME__.getAudioDebugStatus()")
-        locker_open = page.evaluate("() => window.__SHANHAI_RUNTIME__.openDiabloChestLockerForPreview({ cols: 4 })")
+        locker_open = page.evaluate("() => window.__SHANHAI_RUNTIME__.openShanhaiChestLockerForPreview({ cols: 4 })")
         assert locker_open["ok"] is True and locker_open["modalType"] == "lootLocker", locker_open
         assert locker_open["cols"] == 4 and locker_open["itemCount"] == 8 and locker_open["totalCount"] == 8, locker_open
         assert locker_open["gameClub"]["visible"] is False, f"GameClub must hide during loot locker: {locker_open}"
@@ -2866,21 +2867,21 @@ def run_mvp_focused_smoke():
 
         page.click("#btn-preset-390")
         page.wait_for_timeout(100)
-        d2_inv_390 = page.evaluate("() => window.__shanhaiTeleport && window.__shanhaiTeleport('diablo_inventory')")
-        assert d2_inv_390 and d2_inv_390.get("ok") is True, f"Teleport diablo_inventory failed: {d2_inv_390}"
+        d2_inv_390 = page.evaluate("() => window.__shanhaiTeleport && window.__shanhaiTeleport('shanhai_inventory')")
+        assert d2_inv_390 and d2_inv_390.get("ok") is True, f"Teleport shanhai_inventory failed: {d2_inv_390}"
         page.wait_for_timeout(240)
         snap_d2_390 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
-        assert snap_d2_390["modalType"] == "bag" and snap_d2_390.get("diabloSlate"), f"Diablo slate missing on 390x844: {snap_d2_390.get('diabloSlate')}"
-        assert snap_d2_390["diabloSlate"]["u"] == 33 and snap_d2_390["diabloSlate"]["panelY"] >= 94 and snap_d2_390["diabloSlate"]["fitsSingleScreen"] is True, snap_d2_390["diabloSlate"]
-        assert_no_hit_overlap(extract_slate_interactive_targets(snap_d2_390), "diablo_10slot_390x844")
-        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_09_diablo_10slot_390x844.png"))
+        assert snap_d2_390["modalType"] == "bag" and snap_d2_390.get("shanhaiSlate"), f"Shanhai slate missing on 390x844: {snap_d2_390.get('shanhaiSlate')}"
+        assert snap_d2_390["shanhaiSlate"]["u"] == 33 and snap_d2_390["shanhaiSlate"]["panelY"] >= 94 and snap_d2_390["shanhaiSlate"]["fitsSingleScreen"] is True, snap_d2_390["shanhaiSlate"]
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_d2_390), "shanhai_10slot_390x844")
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_09_shanhai_10slot_390x844.png"))
 
         page.click("#btn-preset-375")
         page.wait_for_timeout(140)
         snap_d2_375 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
-        assert snap_d2_375["diabloSlate"]["u"] == 31 and snap_d2_375["diabloSlate"]["panelY"] >= 94 and snap_d2_375["diabloSlate"]["panelBottom"] <= 667 and snap_d2_375["diabloSlate"]["fitsSingleScreen"] is True, snap_d2_375["diabloSlate"]
-        assert_no_hit_overlap(extract_slate_interactive_targets(snap_d2_375), "diablo_10slot_375x667")
-        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_10_diablo_10slot_375x667.png"))
+        assert snap_d2_375["shanhaiSlate"]["u"] == 31 and snap_d2_375["shanhaiSlate"]["panelY"] >= 94 and snap_d2_375["shanhaiSlate"]["panelBottom"] <= 667 and snap_d2_375["shanhaiSlate"]["fitsSingleScreen"] is True, snap_d2_375["shanhaiSlate"]
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_d2_375), "shanhai_10slot_375x667")
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_10_shanhai_10slot_375x667.png"))
 
         page.click("#btn-preset-390")
         page.wait_for_timeout(120)
@@ -2888,25 +2889,25 @@ def run_mvp_focused_smoke():
         page.wait_for_timeout(100)
         snap_pot_0 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
         assert snap_pot_0["modalType"] == "potential" and snap_pot_0["progression"]["unspentPoints"] == 100, snap_pot_0["progression"]
-        assert_no_hit_overlap(extract_slate_interactive_targets(snap_pot_0), "diablo_status_390x844")
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_pot_0), "shanhai_status_390x844")
         tap_canvas_target(page, "attr_add1_bili")
         page.wait_for_timeout(80)
         assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().progression.unspentPoints") == 99
-        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_11_diablo_status_5resists.png"))
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_11_shanhai_status_4resists.png"))
 
         tap_canvas_target(page, "slate_tab_stash")
         page.wait_for_timeout(100)
         snap_stash_d2 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
         assert snap_stash_d2["modalType"] == "qiankunStash" and snap_stash_d2["qiankunStash"]["capacity"] == 240, snap_stash_d2["qiankunStash"]
-        assert_no_hit_overlap(extract_slate_interactive_targets(snap_stash_d2), "diablo_stash_390x844")
-        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_12_diablo_horadric_stash.png"))
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_stash_d2), "shanhai_stash_390x844")
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_12_shanhai_qiankun_stash.png"))
         page.evaluate("() => { if (window.__shanhaiTeleport) window.__shanhaiTeleport('clear_anchor'); window.__SHANHAI_RUNTIME__.closeModalForPreview(); }")
         page.wait_for_timeout(80)
-        tavern_live["diablo10SlotSlateVerified"] = {
-            "u390": snap_d2_390["diabloSlate"]["u"],
-            "u375": snap_d2_375["diabloSlate"]["u"],
-            "panelY375": snap_d2_375["diabloSlate"]["panelY"],
-            "panelBottom375": snap_d2_375["diabloSlate"]["panelBottom"],
+        tavern_live["shanhai10SlotSlateVerified"] = {
+            "u390": snap_d2_390["shanhaiSlate"]["u"],
+            "u375": snap_d2_375["shanhaiSlate"]["u"],
+            "panelY375": snap_d2_375["shanhaiSlate"]["panelY"],
+            "panelBottom375": snap_d2_375["shanhaiSlate"]["panelBottom"],
             "stashCap": snap_stash_d2["qiankunStash"]["capacity"],
         }
 

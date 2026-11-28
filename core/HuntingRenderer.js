@@ -3,7 +3,7 @@ const PlatformAdapter = require('./PlatformAdapter');
 const AssetManifest = require('./AssetManifest');
 const AssetLoader = require('./AssetLoader');
 const Ballistics = require('./Ballistics');
-const DiabloVfx = require('./DiabloWeChatVfxKernel');
+const ShanhaiVfx = require('./ShanhaiWeChatVfxKernel');
 const _trajectoryScratch = [];
 const _parallaxCompositeCache = {
 canvas: null,
@@ -764,7 +764,7 @@ ctx.textAlign = 'center';
 ctx.fillText(`幽冥触须 ${Math.ceil(ten.hp)}`, ten.x, ten.y - 30);
 ctx.restore();
 }
-const vfx = DiabloVfx.getShared();
+const vfx = ShanhaiVfx.getShared();
 for (let i = 0, fs = st.enemyProjectiles || []; i < fs.length; i += 1) {
 const fb = fs[i]; if (!fb || !fb.active || fb.isStereo) continue;
 if (fb.type === 'charged_lightning_bolt') {
@@ -839,7 +839,7 @@ const peakIntensity = age <= 2.6
 : (0.86 + 0.10 * Math.sin((age - 2.6) * 3.2 + i));
 const totalAlpha = fadeAlpha * peakIntensity;
 ctx.save();
-const vfxLoot = DiabloVfx.getShared();
+const vfxLoot = ShanhaiVfx.getShared();
 const usedHdLoot = vfxLoot.renderLootAura(ctx, x, y, nowSec || age, widthScale, totalAlpha, Boolean(beam.isSet || beam.rarity === 'set'));
 if (!usedHdLoot) {
 if (age <= 0.24 && !beam.collecting) {
@@ -1501,7 +1501,7 @@ const orbY = dockY + dockH * 0.50;
 const nowOrb = (st.env && typeof st.env.clock === 'number') ? st.env.clock : (Date.now() * 0.001);
 const qiCapOrb = Math.max(1, Number((st.playerStats && st.playerStats.qiCap) || 100));
 const qiRatioOrb = clamp((Number(st.qi) || 0) / qiCapOrb, 0, 1);
-const drawDiabloLiquidOrb = (ox, ratio, cfg) => {
+const drawShanhaiLiquidOrb = (ox, ratio, cfg) => {
 const r = orbR;
 const pct = clamp(ratio, 0, 1);
 const pulse = 0.5 + 0.5 * Math.sin(nowOrb * (cfg.warnPulse ? 7.5 : 3.2));
@@ -1626,7 +1626,7 @@ ctx.fillStyle = '#fff7e2';
 ctx.fillText(cfg.ch, ox, orbY + 0.5);
 ctx.restore();
 };
-drawDiabloLiquidOrb(dockX - 24, hpRatio, {
+drawShanhaiLiquidOrb(dockX - 24, hpRatio, {
 ch: '血',
 phase: 0,
 warnPulse: isLowHp,
@@ -1641,7 +1641,7 @@ bubble: '#ffe2d6',
 innerRim: 'rgba(255, 198, 178, 0.32)',
 rimCol: isLowHp ? '#ff6b6b' : '#e0ab4e'
 });
-drawDiabloLiquidOrb(dockX + dockW + 24, qiRatioOrb, {
+drawShanhaiLiquidOrb(dockX + dockW + 24, qiRatioOrb, {
 ch: '灵',
 phase: 2.1,
 warnPulse: false,
@@ -1690,7 +1690,7 @@ ctx.restore();
 }
 function renderStereoProjectiles(ctx, projectiles, nowSec) {
 if (!ctx || !Array.isArray(projectiles) || projectiles.length === 0) return;
-const vfx = DiabloVfx.getShared();
+const vfx = ShanhaiVfx.getShared();
 for (let i = 0; i < projectiles.length; i += 1) {
 const p = projectiles[i];
 if (!p || !p.active || (!p.isStereo && !p.type)) continue;
@@ -1866,7 +1866,7 @@ ctx.fillText(`白骨牢笼(${st.playerBoneCage.hp})`, cx, cy - 34);
 ctx.restore();
 }
 const list = st.skillVfxList || [];
-const vfxSkill = DiabloVfx.getShared();
+const vfxSkill = ShanhaiVfx.getShared();
 for (let i = 0; i < list.length; i += 1) {
 const fx = list[i];
 const ratio = clamp(fx.timer / Math.max(0.05, fx.duration || 0.45), 0, 1);
@@ -2073,7 +2073,7 @@ ctx.fill();
 ctx.restore();
 }
 function renderLegendaryColumn(ctx, x, y, nowSec) {
-if (DiabloVfx.getShared().renderLootAura(ctx, x, y, nowSec || 0, 1.0, 1.0, false)) return;
+if (ShanhaiVfx.getShared().renderLootAura(ctx, x, y, nowSec || 0, 1.0, 1.0, false)) return;
 ctx.save();
 ctx.translate(x, y);
 ctx.rotate(nowSec);

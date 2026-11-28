@@ -79,7 +79,7 @@
     }
   }
 
-  function seedDiablo10SlotTestLoadout(rt) {
+  function seedShanhai10SlotTestLoadout(rt) {
     try {
       const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
       const CP = window.__SHANHAI_CJS__.loadModule('/core/CharacterProgression.js');
@@ -105,8 +105,8 @@
 
       const mk = (rar, id, uidSuffix) => {
         const it = LE.generateEquipmentByRarity(rar, 'nightmare', id);
-        it.instanceId = `d2_seed_${uidSuffix}`;
-        it.uid = `uid_d2_${uidSuffix}`;
+        it.instanceId = `sh_seed_${uidSuffix}`;
+        it.uid = `uid_sh_${uidSuffix}`;
         return SC.normalizeEquipmentObject(it);
       };
       const seedBoots = mk('unique', 'u_zhuque_boots', 'boots_zhuque');
@@ -132,10 +132,10 @@
       sv.bagEquipment = [bagSpareRing, bagFrostXbow, bagRareBelt, bagMagicBoots];
 
       sv.charms = {
-        largeEquipped: [{ charmId: 'ch_lg_d2_1', charmType: 'large_charm', name: '太古破甲大护身符', mf: 6, armorPen: 5, allResist: 8 }],
+        largeEquipped: [{ charmId: 'ch_lg_sh_1', charmType: 'large_charm', name: '太古破甲大护身符', mf: 6, armorPen: 5, allResist: 8 }],
         smallEquipped: [
-          { charmId: 'ch_sm_d2_1', charmType: 'small_charm', name: '山海吉运小符', mf: 7, atk: 3, allResist: 5 },
-          { charmId: 'ch_sm_d2_2', charmType: 'small_charm', name: '辟火灵韵小符', mf: 5, atk: 2, allResist: 6 }
+          { charmId: 'ch_sm_sh_1', charmType: 'small_charm', name: '山海吉运小符', mf: 7, atk: 3, allResist: 5 },
+          { charmId: 'ch_sm_sh_2', charmType: 'small_charm', name: '辟火灵韵小符', mf: 5, atk: 2, allResist: 6 }
         ],
         stash: [
           { charmId: 'ch_st_inactive_1', charmType: 'large_charm', name: '荒古镇煞大符', mf: 6, armorPen: 4, allResist: 7 }
@@ -164,7 +164,7 @@
       SC.applyDefeatWoundedState(sv, Date.now(), { skipPersist: true });
       SC.persistSave(sv);
     } catch (e) {
-      console.error('seedDiablo10SlotTestLoadout error:', e);
+      console.error('seedShanhai10SlotTestLoadout error:', e);
     }
   }
 
@@ -177,12 +177,12 @@
         rt.closeModalForPreview();
       }
     },
-    diablo_inventory: {
-      id: 'diablo_inventory',
-      label: '暗黑2·十槽物品栏与百点潜能',
+    shanhai_inventory: {
+      id: 'shanhai_inventory',
+      label: '商周青铜·十槽物品栏与百点潜能',
       run(rt) {
         rt.concludeHuntIfActive();
-        seedDiablo10SlotTestLoadout(rt);
+        seedShanhai10SlotTestLoadout(rt);
         rt.openModalForPreview('bag', { bypassMvpSeal: true });
       }
     },
@@ -191,7 +191,7 @@
       label: '营地·乾坤大箱(240格四仓)',
       run(rt) {
         rt.concludeHuntIfActive();
-        seedDiablo10SlotTestLoadout(rt);
+        seedShanhai10SlotTestLoadout(rt);
         rt.openModalForPreview('qiankunStash', { bypassMvpSeal: true });
       }
     },
@@ -215,7 +215,7 @@
       id: 'loot_locker',
       label: '开箱·商周青铜秘匣结算',
       run(rt) {
-        rt.openDiabloChestLockerForPreview({ cols: 4 });
+        rt.openShanhaiChestLockerForPreview({ cols: 4 });
       }
     },
     su_guide: {

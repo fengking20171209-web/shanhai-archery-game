@@ -173,8 +173,8 @@ runCase('game.js: 战败严禁弹空宝箱、0战利品硬拦、残血实血入�
     assert.ok(joinedDefeat.includes('魂归青松营地') && joinedDefeat.includes('前往铁匠铺淬炼'), '必须提供双主按钮');
     assert.ok(!joinedDefeat.includes('通关秘匣'), '战败页面绝不可出现通关秘匣字样');
 
-    // 2. 0 战利品调用 openDiabloChestLockerForPreview({ items: [] }) 也必须被硬拦为 defeatSettlement
-    const zeroLoot = app.openDiabloChestLockerForPreview({ items: [] });
+    // 2. 0 战利品调用 openShanhaiChestLockerForPreview({ items: [] }) 也必须被硬拦为 defeatSettlement
+    const zeroLoot = app.openShanhaiChestLockerForPreview({ items: [] });
     assert.strictEqual(zeroLoot.modalType, 'defeatSettlement', '0 战利品严禁弹出空通关秘匣');
 
     // 3. 点「魂归青松营地」回营地 -> 校验单屏 FitsSingleScreen + 残血条 + 药圃高亮「可调息」

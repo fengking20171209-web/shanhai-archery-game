@@ -23,7 +23,7 @@ const { gameClubManager } = require('./core/GameClubManager');
 const { GodBowTrialPrologue } = require('./core/GodBowTrialPrologue');
 const AutoEquipSystem = require('./core/AutoEquipSystem');
 const { QuestNarrativeDirector } = require('./core/QuestNarrativeDirector');
-const DiabloVfx = require('./core/DiabloWeChatVfxKernel'), _cBXY = [0, 0, 0, 0];
+const ShanhaiVfx = require('./core/ShanhaiWeChatVfxKernel'), _cBXY = [0, 0, 0, 0];
 
 const DIFFICULTY_OPTIONS = [
   { key: 'normal', label: '凡境', desc: '一至二十七级 · 初涉山海' },
@@ -440,7 +440,7 @@ function createGameApp() {
 
   function prewarmAllSprites() {
     if (!canvas) return;
-    const vfx = DiabloVfx.getShared({ width: metrics.windowWidth, height: metrics.windowHeight });
+    const vfx = ShanhaiVfx.getShared({ width: metrics.windowWidth, height: metrics.windowHeight });
     AssetLoader.prewarmMainAssets(canvas);
     AssetLoader.prewarmSubpackages(canvas, () => {
       if (AssetLoader.isSubpackageReady('pkg_art_hd')) {
@@ -1607,7 +1607,7 @@ function createGameApp() {
       }
 
       _cBXY[0] = padX + 46; _cBXY[2] = padX + innerW - 46; _cBXY[1] = _cBXY[3] = ctaY + ctaH * 0.56;
-      DiabloVfx.getShared().renderBrazierFlame(ctx, _cBXY, Date.now() * 0.001, isTall ? 1 : 0.84, 0);
+      ShanhaiVfx.getShared().renderBrazierFlame(ctx, _cBXY, Date.now() * 0.001, isTall ? 1 : 0.84, 0);
 
       drawButton(
         `start_act_${focusedAct.id}`,
@@ -2255,10 +2255,10 @@ function createGameApp() {
 
     if (ui.modalType === 'bag' || ui.modalType === 'potential' || ui.modalType === 'qiankunStash') {
       const cmr = getCampModalRenderers();
-      if (cmr && typeof cmr.renderDiabloSlateModal === 'function') {
-        cmr.renderDiabloSlateModal(ui.modalType);
+      if (cmr && typeof cmr.renderShanhaiSlateModal === 'function') {
+        cmr.renderShanhaiSlateModal(ui.modalType);
       } else {
-        renderSubpackageModalFallback('正在展开暗黑石板……', true);
+        renderSubpackageModalFallback('正在展开青铜石板……', true);
       }
       return;
     }
@@ -3164,7 +3164,7 @@ function createGameApp() {
   function updateTimers(dtSec) {
     AudioManager.tickMix(Date.now());
     if (ui.viewMode !== 'hunt') {
-      DiabloVfx.getShared().clearScene(ui.modalType === 'tavern' ? 'tavern' : 'camp');
+      ShanhaiVfx.getShared().clearScene(ui.modalType === 'tavern' ? 'tavern' : 'camp');
     }
     narrativeDirector.update(dtSec);
     portraitSystem.update(dtSec);
@@ -3986,7 +3986,7 @@ function createGameApp() {
     autoEquipBest: () => { const r = AutoEquipSystem.applyAutoBestEquip(save); if (r.changed) { ui.autoEquipGlow = { slots: r.changedSlots.slice(), timer: 0.45, duration: 0.45 }; AudioManager.play('quiver_pickup'); } showToast(r.message); renderFrame(); return r; },
     openTavernForPreview: () => { concludeHuntIfActive(); ui.viewMode = 'camp'; openModal('tavern'); renderFrame(); return { ok: true, modalType: ui.modalType, gameClub: gameClubManager.getState() }; },
     openTavernStage5ForPreview: () => { concludeHuntIfActive(); ui.viewMode = 'camp'; const ts = SaveContract.ensureTavernState(save); if (ts.tickets < 2) ts.tickets = 3; SaveContract.persistSave(save); openModal('tavern', { startStage: 5, freePreviewStart: true }); renderFrame(); return { ok: true, modalType: ui.modalType, stage: ui.tavernSession ? ui.tavernSession.stage : 5 }; },
-    openDiabloChestLockerForPreview: (opts) => {
+    openShanhaiChestLockerForPreview: (opts) => {
       concludeHuntIfActive();
       const o = opts || {};
       const demoItems = Array.isArray(o.items) ? o.items : [
@@ -4253,7 +4253,7 @@ function createGameApp() {
         questLastReply: ui.questLastReply || '',
         questOutroCard: clonePlainSnapshot(ui.questOutroCard),
         campLayout: clonePlainSnapshot(ui.campLayoutDebug),
-        diabloSlate: clonePlainSnapshot(ui.diabloSlateDebug),
+        shanhaiSlate: clonePlainSnapshot(ui.shanhaiSlateDebug),
         stashTab: ui.stashTab,
         stashSelected: clonePlainSnapshot(ui.stashSelected),
         potentialTab: ui.potentialTab,

@@ -134,7 +134,7 @@ function collectOwnedUniqueIds(saveState) {
 /**
  * 执行单次盲选购买（寻珍率对盲选严格无效，完整执行三道防崩盘铁锁）
  */
-function blindSelectPurchase(saveState, shelfIndex, rngFn) {
+function blindSelectPurchase(saveState, shelfIndex, rngFn, opts) {
   if (!saveState || typeof saveState !== 'object') return { ok: false, message: '存档未就绪' };
   const rand = typeof rngFn === 'function' ? rngFn : Math.random;
   const gm = ensureGhostMerchantState(saveState, rand);
@@ -224,7 +224,9 @@ function blindSelectPurchase(saveState, shelfIndex, rngFn) {
   created.tierGrade = created.tierGrade || forcedTier;
   if (!Array.isArray(saveState.bagEquipment)) saveState.bagEquipment = [];
   saveState.bagEquipment.push(created);
-  SaveContract.persistSave(saveState);
+  if (!(opts && opts.skipPersist)) {
+    SaveContract.persistSave(saveState);
+  }
 
   return {
     ok: true,
@@ -241,8 +243,10 @@ function blindSelectPurchase(saveState, shelfIndex, rngFn) {
 /**
  * 3,000 人盲匠压力测试模拟：验证 5% 天工底材闸门、零夔王套泄露与毕业天工黄弓稀缺度
  */
-function simulateGhostMerchantStressTest(options) {
-  const opts = options || {};
+function simulateGhostMerchantStressTest(options, pullsArg) {
+  const opts = typeof options === 'number'
+    ? { players: options, pullsPerPlayer: pullsArg || 4 }
+    : (options || {});
   const players = Math.max(100, Number(opts.players) || 3000);
   const pullsPerPlayer = Math.max(1, Number(opts.pullsPerPlayer) || 4);
   const rand = ShanhaiLootCatalogV2.createMulberry32(opts.seed || 20261129);
@@ -266,7 +270,7 @@ function simulateGhostMerchantStressTest(options) {
       const gm = ensureGhostMerchantState(s, rand);
       gm.shelf[2] = { slotIndex: 2, slot: 'mainHand', name: '古旧弓胎剪影', price: 68000, isFixedJewelry: false, soldOut: false };
       s.bagEquipment.length = 0;
-      const out = blindSelectPurchase(s, 2, rand);
+      const out = blindSelectPurchase(s, 2, rand, { skipPersist: true });
       if (out.ok) {
         totalArmorWeaponPulls += 1;
         if (out.forcedTier === 'tiangong') tiangongCount += 1;

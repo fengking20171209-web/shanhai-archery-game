@@ -6,7 +6,7 @@
 const SaveContract = require('../core/SaveContract');
 const AudioManager = require('../core/AudioManager');
 const PlatformAdapter = require('../core/PlatformAdapter');
-const DiabloVfx = require('../core/DiabloWeChatVfxKernel');
+const ShanhaiVfx = require('../core/ShanhaiWeChatVfxKernel');
 const _tavBrazierXY = [0, 0, 0, 0];
 
 const _tavernGradCache = typeof WeakMap === 'function' ? new WeakMap() : null;
@@ -918,7 +918,7 @@ function renderTavernOverlay(ctx, canvas, metrics, saveState, session, helpers) 
   _tavBrazierXY[1] = cupCy + 18;
   _tavBrazierXY[2] = w - 44;
   _tavBrazierXY[3] = cupCy + 18;
-  DiabloVfx.getShared().renderBrazierFlame(ctx, _tavBrazierXY, session.animClock || 0, isCompact ? 0.85 : 1, 0);
+  ShanhaiVfx.getShared().renderBrazierFlame(ctx, _tavBrazierXY, session.animClock || 0, isCompact ? 0.85 : 1, 0);
 
   // 暗金开盅冲击波纹
   if (session.shockwaveTimer > 0) {

@@ -1,6 +1,6 @@
 const PlatformAdapter = require('./PlatformAdapter');
 const AudioManager = require('./AudioManager');
-const DiabloWeChatVfxKernel = require('./DiabloWeChatVfxKernel');
+const ShanhaiWeChatVfxKernel = require('./ShanhaiWeChatVfxKernel');
 const SUBPACKAGE_STATES = {
 pkg_art_hd: { name: 'pkg_art_hd', status: 'idle', ready: false, progress: 0, error: '' },
 pkg_audio: { name: 'pkg_audio', status: 'idle', ready: false, progress: 0, error: '' },
@@ -205,7 +205,7 @@ const srcW = Number(img.naturalWidth || img.width || spec.width || 256);
 const srcH = Number(img.naturalHeight || img.height || spec.height || 256);
 const halfW = Math.max(24, Math.round(srcW * 0.5));
 const halfH = Math.max(24, Math.round(srcH * 0.5));
-let whiteCanvas = DiabloWeChatVfxKernel.bakeStatusVariant(img, 0, 0, srcW, srcH, halfW, halfH, '#ffffff');
+let whiteCanvas = ShanhaiWeChatVfxKernel.bakeStatusVariant(img, 0, 0, srcW, srcH, halfW, halfH, '#ffffff');
 if (!whiteCanvas) {
 const oc = PlatformAdapter.createOffscreenCanvas(halfW, halfH);
 if (oc && typeof oc.getContext === 'function') {
@@ -234,7 +234,7 @@ const variants = {};
 const sk = Object.keys(STATUS_TINT_MAP);
 for (let i = 0; i < sk.length; i += 1) {
 const k = sk[i];
-variants[k] = DiabloWeChatVfxKernel.bakeStatusVariant(img, 0, 0, srcW, srcH, stW, stH, STATUS_TINT_MAP[k]);
+variants[k] = ShanhaiWeChatVfxKernel.bakeStatusVariant(img, 0, 0, srcW, srcH, stW, stH, STATUS_TINT_MAP[k]);
 }
 statusVariantCache[cacheKey] = variants;
 }
@@ -467,7 +467,7 @@ AudioManager.setSubpackageReady('pkg_tavern', true);
 }
 if (name === 'pkg_art_hd') {
 if (canvasNode) prewarmGroup(canvasNode, 'pkg_art_hd');
-DiabloWeChatVfxKernel.getShared().syncSubpackageHd(canvasNode, (c) => PlatformAdapter.createImage(c));
+ShanhaiWeChatVfxKernel.getShared().syncSubpackageHd(canvasNode, (c) => PlatformAdapter.createImage(c));
 }
 if (name === 'pkg_loot') {
 const exp = getSubpackageExport('pkg_loot');

@@ -23,7 +23,7 @@ const { GodBowTrialPrologue, PROLOGUE_DURATION_SEC } = require('./GodBowTrialPro
 const { MeleeAttackVfxSystem } = require('./MeleeAttackVfxSystem');
 const { PetrifyShatterSystem } = require('./PetrifyShatterSystem');
 const AutoEquipSystem = require('./AutoEquipSystem');
-const DiabloVfx = require('./DiabloWeChatVfxKernel');
+const ShanhaiVfx = require('./ShanhaiWeChatVfxKernel');
 const HUNT_BASE_QUIVER_FLOOR = 44; // 30基础+14猎场配箭+4箭囊=48支（严格落在46~50支区间）
 const CALIBRATED_STAGE_BATCH_COUNT = 16;
 const STAGE_WAVE_PRESSURE_30 = Object.freeze([
@@ -419,18 +419,18 @@ return Boolean(this.combat);
 triggerShake(durationSec) {
 const dur = Number(durationSec) || 0.3;
 this.shakeTimer = Math.max(this.shakeTimer, dur);
-DiabloVfx.getShared().addTrauma(Math.min(0.85, dur * 1.35));
+ShanhaiVfx.getShared().addTrauma(Math.min(0.85, dur * 1.35));
 },
 triggerBeamShake(durationSec, maxAmpPx) {
 const dur = Number(durationSec) || 0.12;
 this.beamShakeDuration = dur;
 this.beamShakeTimer = dur;
 this.beamShakeMaxAmp = Number(maxAmpPx) || 3.8;
-DiabloVfx.getShared().addTrauma(Math.min(0.65, (this.beamShakeMaxAmp / 12) + 0.18));
+ShanhaiVfx.getShared().addTrauma(Math.min(0.65, (this.beamShakeMaxAmp / 12) + 0.18));
 },
 triggerUnifiedHitStop(st, durationMs) {
 const dur = Math.min(90, Math.max(16, Math.round(Number(durationMs) || 45)));
-const vfx = DiabloVfx.getShared();
+const vfx = ShanhaiVfx.getShared();
 const accepted = vfx.triggerHitStop(dur, (sc) => {
 if (this.combat) this.combat.vfxTimeScale = sc;
 });
@@ -524,30 +524,24 @@ if (typeof AssetLoader.preloadChapterForStage === 'function') {
 AssetLoader.preloadChapterForStage(stageProfile.stageLevel, null);
 }
 const magMax = Math.max(6, 6 + Math.max(0, Math.round(effStats.extraArrows || 0)));
-if (
-combatUnlocks.arrowSkills &&
-ReleaseConfig.isFeatureEnabled &&
-!ReleaseConfig.isFeatureEnabled('ENABLE_MARTIAL_TREE')
-) {
+if (combatUnlocks.arrowSkills) {
 const baseMp = effStats.martialProfile || {};
 const existingSlots = Array.isArray(baseMp.activeSlots) ? baseMp.activeSlots : ['', ''];
 if (!existingSlots[0] && !existingSlots[1]) {
 const act1Cleared = isStageAutoPatrolUnlocked(save, 'forest_mist', false, 0);
 const builtInSlots = (act1Cleared || actCfg.id !== 'forest_mist')
-? ['fan_volley', 'soul_pierce']
-: ['fan_volley', ''];
-const effLevels = Object.assign({}, baseMp.effectiveLevels || {}, { fan_volley: 1 });
-if (builtInSlots[1] === 'soul_pierce') {
-effLevels.soul_pierce = 1;
+? ['multi_shot', 'flame_blast_arrow']
+: ['multi_shot', ''];
+const effLevels = Object.assign({}, baseMp.effectiveLevels || {}, { multi_shot: 1 });
+if (builtInSlots[1] === 'flame_blast_arrow') {
+effLevels.flame_blast_arrow = 1;
 }
 effStats.martialProfile = Object.assign({}, baseMp, {
 activeSlots: builtInSlots,
-ultSlot: '',
+ultSlot: baseMp.ultSlot || '',
 effectiveLevels: effLevels,
-fanArrows: baseMp.fanArrows || 3,
-fanDmgScale: baseMp.fanDmgScale || 0.90,
-soulPierceDmgBonus: baseMp.soulPierceDmgBonus || 1.15,
-soulPierceChance: baseMp.soulPierceChance || 0.45
+fanArrows: baseMp.fanArrows || 5,
+fanDmgScale: baseMp.fanDmgScale || 0.75
 });
 }
 }
@@ -752,7 +746,7 @@ this.outOfArrowsPrompt = false;
 this.shakeTimer = 0;
 this.hitStopMs = 0;
 this.beamShakeTimer = 0;
-DiabloVfx.getShared({ width: this.combat.width, height: this.combat.height }).clearScene(`hunt_act_${Date.now()}`);
+ShanhaiVfx.getShared({ width: this.combat.width, height: this.combat.height }).clearScene(`hunt_act_${Date.now()}`);
 this._focusTouchId = null;
 this._focusToggleLocked = false;
 this.hideAssistBanner();
@@ -964,7 +958,7 @@ this.outOfArrowsPrompt = false;
 this.shakeTimer = 0;
 this.hitStopMs = 0;
 this.beamShakeTimer = 0;
-DiabloVfx.getShared({ width: this.combat.width, height: this.combat.height }).clearScene(`hunt_tower_${Date.now()}`);
+ShanhaiVfx.getShared({ width: this.combat.width, height: this.combat.height }).clearScene(`hunt_tower_${Date.now()}`);
 this._focusTouchId = null;
 this._focusToggleLocked = false;
 this.hideAssistBanner();
@@ -2545,7 +2539,7 @@ st.timeLeft = Math.max(0, st.timeLeft - scaledTimePenalty);
 PlatformAdapter.vibrateShort('heavy');
 AudioManager.play('boss_roar');
 this.triggerShake(o.hitFxType === 'rock_crack' ? 0.36 : 0.26);
-DiabloVfx.getShared().triggerImpactFlash(o.isBossFullUltimate ? 0.30 : 0.22);
+ShanhaiVfx.getShared().triggerImpactFlash(o.isBossFullUltimate ? 0.30 : 0.22);
 const lossLine = scaledTimePenalty > 0
 ? `${sourceName}重击 气血-${dmg} 余时-${scaledTimePenalty.toFixed(1)}秒`
 : ((o.interruptStreak && hadStreakBuff)
@@ -2638,7 +2632,7 @@ if (!st || !ctx) return;
 const canvasNode = getCanvas();
 const bossActive = Boolean(st.boss && st.boss.active);
 const hudLayout = this.syncCombatHudMetrics(st);
-const vfx = DiabloVfx.getShared({ width: st.width, height: st.height });
+const vfx = ShanhaiVfx.getShared({ width: st.width, height: st.height });
 const rawStep = this._lastRawDt > 0 ? this._lastRawDt : 0.016;
 const worldStep = typeof this._lastWorldDt === 'number' ? this._lastWorldDt : rawStep;
 vfx.stepCamera(rawStep);
@@ -2819,14 +2813,14 @@ attacker.depthZ = Math.max(0.56, (attacker.depthZ || 0.86) - 0.14);
 onImpactClaw: (_monster, info) => {
 const hitSec = (info && info.hitStopSec) || 0.045;
 this.triggerUnifiedHitStop(st, hitSec * 1000);
-DiabloVfx.getShared().addTrauma(0.42);
+ShanhaiVfx.getShared().addTrauma(0.42);
 }
 }, rawStep);
 st.meleeStatusLabel = sys.playerStatusLabel || '状态安宁';
 if (sys.shakeTimerSec > 0) {
 st.microShakeTimer = Math.max(st.microShakeTimer || 0, sys.shakeTimerSec);
 st.microShakeAmp = Math.max(st.microShakeAmp || 0, sys.shakeMagnitudePx || 8);
-DiabloVfx.getShared().addTrauma(Math.min(0.45, (sys.shakeMagnitudePx || 8) * 0.03));
+ShanhaiVfx.getShared().addTrauma(Math.min(0.45, (sys.shakeMagnitudePx || 8) * 0.03));
 }
 for (let i = 0; i < st.monsters.length; i += 1) {
 const m = st.monsters[i];
@@ -3642,7 +3636,7 @@ this.spawnBurstParticles(st, pr.x, pr.y, pColor, isFrost ? 18 : 14);
 if (isFrost) {
 st.qi = Math.min((st.playerStats && st.playerStats.qiCap) || 100, (Number(st.qi) || 0) + (pr.qiReward || 12));
 st.skillVfxList.push({ type: 'ice_ring', x: pr.x, y: pr.y, radius: 52, timer: 0.34, duration: 0.34 });
-DiabloVfx.getShared().spawnDecal(pr.x, pr.y + 18, 92, 3.0);
+ShanhaiVfx.getShared().spawnDecal(pr.x, pr.y + 18, 92, 3.0);
 }
 this.triggerDantianRejuvenate(st);
 if (pr.type === 'poison_sac') {
@@ -3885,11 +3879,11 @@ if (res.isCrit) {
 st.weakspotHitsCount = (st.weakspotHitsCount || 0) + 1;
 CampProfessions.recordDailyLotProgress(save, 'lot_weakspot', 1);
 this.triggerUnifiedHitStop(st, 34);
-DiabloVfx.getShared().addTrauma(0.24);
+ShanhaiVfx.getShared().addTrauma(0.24);
 }
 if (impactPoint.elementalType) {
 st.usedElementalCoating = true;
-const vfxEl = DiabloVfx.getShared();
+const vfxEl = ShanhaiVfx.getShared();
 if (impactPoint.elementalType === 'fire') {
 this.spawnBurstParticles(st, res.x, res.y, '#ff6b35', 10);
 for (let fk = 0; fk < 3; fk += 1) {
@@ -4168,7 +4162,7 @@ const dmgMult = Math.max(1.1, Number(mp.fireCrowDmgMult) || 1.2) * (mult || 1.0)
 const snowBonus = (st.actCfg && st.actCfg.id === 'snow_peak') ? 1.30 : 1.0;
 const aoeDmg = Math.max(12, Math.round((baseDmg || st.playerStats.atk || 20) * dmgMult * snowBonus * 0.72));
 st.skillVfxList.push({ type: 'fire_ring', x, y, radius: rad, timer: 0.42, duration: 0.42 });
-const vfxFire = DiabloVfx.getShared();
+const vfxFire = ShanhaiVfx.getShared();
 for (let fk = 0; fk < 8; fk += 1) {
 const ang = (Math.PI * 2 * fk) / 8;
 vfxFire.spawnFlame(x + Math.cos(ang) * rad * 0.55, y + Math.sin(ang) * rad * 0.42, Math.cos(ang) * 28, -42, 64, 0.52, 0);
@@ -4211,7 +4205,7 @@ const mp = (st.playerStats && st.playerStats.martialProfile) || {};
 const rad = Math.max(100, Number(mp.freezeRadius) || 112);
 const freezeDur = Math.max(1.2, Number(mp.freezeDurationSec) || 1.4);
 st.skillVfxList.push({ type: 'ice_ring', x, y, radius: rad, timer: 0.55, duration: 0.55 });
-const vfxIce = DiabloVfx.getShared();
+const vfxIce = ShanhaiVfx.getShared();
 vfxIce.spawnDecal(x, y + 14, Math.max(116, rad * 1.45), 3.6);
 for (let ik = 0; ik < 6; ik += 1) {
 const ia = (Math.PI * 2 * ik) / 6;
@@ -4276,7 +4270,7 @@ if (bRes.defeated) this.handleBossDefeated(st);
 }
 if (points.length > 1) {
 st.skillVfxList.push({ type: 'thunder_chain', points, timer: 0.48, duration: 0.48 });
-const vfxBolt = DiabloVfx.getShared();
+const vfxBolt = ShanhaiVfx.getShared();
 for (let bk = 1; bk < points.length; bk += 1) {
 const bp0 = points[bk - 1];
 const bp1 = points[bk];
@@ -4954,7 +4948,7 @@ if (st.telemetry) st.telemetry.projectilesIntercepted = (st.telemetry.projectile
 const qg = pr.qiReward || 12; st.qi = Math.min((st.playerStats && st.playerStats.qiCap) || 100, (Number(st.qi) || 0) + qg);
 AudioManager.play('ice_shatter'); this.spawnBurstParticles(st, pr.x, pr.y, '#9cf2ff', 16);
 st.skillVfxList.push({ type: 'ice_ring', x: pr.x, y: pr.y, radius: 48, timer: 0.34, duration: 0.34 });
-DiabloVfx.getShared().spawnDecal(pr.x, pr.y + 16, 86, 2.8);
+ShanhaiVfx.getShared().spawnDecal(pr.x, pr.y + 16, 86, 2.8);
 this.spawnFloatText(st, pr.x, pr.y - 14, `劈碎冰球！凝神+${qg}`, '#9cf2ff', 15, true);
 }
 });
@@ -4971,11 +4965,11 @@ this.spawnBurstParticles(st, st.boss.x, st.boss.y, hv ? '#ffb830' : '#7ef5dd', 1
 this.spawnFloatText(st, st.boss.x, st.boss.y - 24, `${hv ? '重劈' : '斩击'} -${b.finalDamage || dmg}`, '#ffd452', 17, hv);
 if (b.defeated) this.handleBossDefeated(st);
 }
-DiabloVfx.getShared().spawnSlash(tx, ty, hv ? 172 : 138, hv ? -0.32 : -0.16, 0.24, (st.meleeComboStep % 2 === 1) ? -1 : 1);
+ShanhaiVfx.getShared().spawnSlash(tx, ty, hv ? 172 : 138, hv ? -0.32 : -0.16, 0.24, (st.meleeComboStep % 2 === 1) ? -1 : 1);
 if (hc > 0 && (hv || th)) {
 const msHit = k === 'slam' ? 65 : (k === 'heavy' ? 55 : 45);
 this.triggerUnifiedHitStop(st, msHit);
-DiabloVfx.getShared().addTrauma(k === 'slam' ? 0.48 : (k === 'heavy' ? 0.38 : 0.26));
+ShanhaiVfx.getShared().addTrauma(k === 'slam' ? 0.48 : (k === 'heavy' ? 0.38 : 0.26));
 st.verticalShakeTimer = 0.15; st.verticalShakeAmp = k === 'slam' ? 4 : (k === 'heavy' ? 3.5 : 3);
 PlatformAdapter.vibrateShort(hv ? 'heavy' : 'light');
 }
