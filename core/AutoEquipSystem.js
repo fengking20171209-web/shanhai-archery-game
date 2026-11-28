@@ -3,9 +3,9 @@ const CP = require('./CharacterProgression');
 const REPLACE_MARGIN = 0.5;
 const MS = new Set(['melee','blade','sword','sabre','spear','axe','hammer','halberd','dagger','heavy_blade','melee_blade','melee_spear','melee_weapon']);
 const MR = /[刀剑枪斧锤戟匕棍棒]/;
-const WM = [['atk',1.55],['armorPen',3.8],['physReduction',4.4],['allResist',2.5],['fireResist',0.8],['iceResist',0.8],['lightningResist',0.8],['poisonResist',0.8],['shaResist',1.1],['critBonus',130],['weakCritBonus',75],['bossDmgBonus',135],['allMartialLevel',36],['freeFireCrowChance',45],['freeThunderChance',45]];
-const WR = [['atk',1.25],['armorPen',2.4],['drawSpeedBonus',130],['bossTimeSave',12],['critBonus',115],['weakCritBonus',95],['weakspotScale',70],['bossDmgBonus',110],['allMartialLevel',32],['freeFireCrowChance',120],['freeThunderChance',120],['arrowRecoverChance',75],['physReduction',1.1],['allResist',0.9],['fireResist',0.5],['iceResist',0.5],['lightningResist',0.5],['poisonResist',0.5],['shaResist',0.7],['stayExtend',24]];
-const DL = [['atk','伤害',''],['armorPen','破甲',''],['allMartialLevel','武艺',''],['physReductionPct','护体','%'],['maxHp','气血',''],['extraArrows','箭容',''],['mf','寻宝','%']];
+const WM = [['atk',1.55],['armorPen',3.8],['physReduction',4.4],['allResist',2.5],['fireResist',0.8],['iceResist',0.8],['lightningResist',0.8],['poisonResist',0.8],['fhr',0.9],['critBonus',130],['weakCritBonus',75],['bossDmgBonus',135],['allMartialLevel',36],['freeFireCrowChance',45],['freeThunderChance',45]];
+const WR = [['atk',1.25],['armorPen',2.4],['drawSpeedBonus',130],['bossTimeSave',12],['critBonus',115],['weakCritBonus',95],['weakspotScale',70],['bossDmgBonus',110],['allMartialLevel',32],['freeFireCrowChance',120],['freeThunderChance',120],['arrowRecoverChance',75],['physReduction',1.1],['allResist',0.9],['fireResist',0.5],['iceResist',0.5],['lightningResist',0.5],['poisonResist',0.5],['fhr',0.6],['piercePct',1.4],['stayExtend',24]];
+const DL = [['atk','伤害',''],['armorPen','破甲',''],['allMartialLevel','技艺',''],['physReductionPct','护体','%'],['maxHp','气血',''],['mf','寻珍','%']];
 const N = (v) => Number(v) || 0;
 
 function isMeleeWeapon(it) {
@@ -19,7 +19,6 @@ function isMeleeWeapon(it) {
 function isItemWearable(sv, it, excludeSlot) {
   if (!sv || !it || typeof it !== 'object' || it.sealed || it.isSealed) return false;
   if (N(it.reqLevel || it.minLevel || it.levelReq) > Math.max(1, N(CP.ensureProgressionState(sv).level))) return false;
-  if (sv.difficulty === 'normal' && it.rarity !== 'white' && it.rarity !== 'common') return false;
   const dropOff = excludeSlot === 'mainHand' && sv.equipped && sv.equipped.offHand && !SC.validateSlotCompatibility(it, sv.equipped.offHand);
   const ex = dropOff ? { excludeSlots: ['mainHand', 'offHand'] } : (excludeSlot ? { excludeSlot } : undefined);
   const r = CP.checkItemRequirements(sv, it, ex);
@@ -49,10 +48,10 @@ function scoreEquipmentItem(it, arch, ctx) {
   const s = it.stats || {};
   const p = ctx || { totalArrows: 10, difficulty: 'normal' };
   const isM = arch === 'melee';
-  let sc = (it.legendaryEffectId ? 28 : 0) + N(s.maxHp || s.hpBonus || s.hp) * (isM ? 0.85 : 0.25);
-  if (p.difficulty !== 'normal') sc += N(s.mf) * (isM ? 0.55 : 0.65);
+  let sc = (it.legendaryEffectId || it.setId ? 28 : 0) + N(s.maxHp || s.hpBonus || s.hp) * (isM ? 0.85 : 0.25);
+  sc += N(s.mf) * (isM ? 0.55 : 0.65);
   (isM ? WM : WR).forEach(([k, w]) => { sc += N(s[k]) * w; });
-  if (!isM) sc += N(s.extraArrows) * 3.2 * ((p.totalArrows < 12 || (typeof p.bagArrows === 'number' && p.bagArrows < 12)) ? 1.45 : 1);
+  if (!isM) sc += N(s.extraArrows) * 1.5;
   return sc;
 }
 

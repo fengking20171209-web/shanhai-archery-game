@@ -1392,7 +1392,7 @@ function renderPlayerSurvivalDock(ctx, st, w, h, hudLayout) {
     statuses.push({ icon: '涡', text: '噬灵旋涡', bg: 'rgba(82, 42, 138, 0.92)', fg: '#e9d8ff', border: '#c084fc' });
   }
   if (Number(st.playerNetResist) < 0) {
-    statuses.push({ icon: '煞', text: `煞压${Math.round(st.playerNetResist)}%`, bg: 'rgba(118, 28, 32, 0.92)', fg: '#ffd2cc', border: '#fb7185' });
+    statuses.push({ icon: '劫', text: `减抗${Math.round(st.playerNetResist)}%`, bg: 'rgba(118, 28, 32, 0.92)', fg: '#ffd2cc', border: '#fb7185' });
   }
   if (isLowHp) {
     statuses.push({ icon: '危', text: '气血危急', bg: 'rgba(148, 26, 26, 0.94)', fg: '#ffe2dc', border: '#ff6b6b' });

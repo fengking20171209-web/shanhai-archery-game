@@ -91,16 +91,16 @@
     <!-- 三档境界门禁切换器 -->
     <view class="diff-bar">
       <view class="diff-tab {{save.difficulty === 'normal' ? 'diff-active-normal' : ''}}" data-diff="normal" bindtap="onSelectDifficulty">
-        <text class="diff-name">凡尘境 · 休闲</text>
-        <text class="diff-desc">纯白装·练箭攒内力</text>
+        <text class="diff-name">凡境 · 初涉</text>
+        <text class="diff-desc">一至二十七级·抗性零损</text>
       </view>
       <view class="diff-tab {{save.difficulty === 'nightmare' ? 'diff-active-nm' : ''}}" data-diff="nightmare" bindtap="onSelectDifficulty">
-        <text class="diff-name">凶兽境 · 寻宝</text>
-        <text class="diff-desc">开铁匠/符袋/饕餮</text>
+        <text class="diff-name">劫境 · 涤荡</text>
+        <text class="diff-desc">天劫减抗三十五·百炼</text>
       </view>
       <view class="diff-tab {{save.difficulty === 'hell' ? 'diff-active-hell' : ''}}" data-diff="hell" bindtap="onSelectDifficulty">
-        <text class="diff-name">荒神境 · 问鼎</text>
-        <text class="diff-desc">高爆暗金·高值灵符</text>
+        <text class="diff-name">绝境 · 问鼎</text>
+        <text class="diff-desc">天劫减抗八十五·天工</text>
       </view>
     </view>
 

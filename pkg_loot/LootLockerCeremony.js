@@ -339,8 +339,8 @@ return 'eq_sunbow_shard';
 if (subType === 'belt' || slot === 'belt' || name.includes('腰带') || name.includes('锁甲带')) {
 return (rar === 'primal' || rar === 'unique' || name.includes('玄武')) ? 'd2_belt_xuanwu_unique' : 'd2_belt_leather';
 }
-if (subType === 'legs' || slot === 'legs' || name.includes('护胫') || name.includes('胫甲') || name.includes('护腿')) {
-return (rar === 'primal' || rar === 'unique' || name.includes('麒麟')) ? 'd2_legs_qilin_unique' : 'd2_legs_scale';
+if (subType === 'gloves' || slot === 'gloves' || subType === 'legs' || slot === 'legs' || name.includes('护腕') || name.includes('射韝') || name.includes('护手') || name.includes('鞲') || name.includes('护胫') || name.includes('胫甲') || name.includes('护腿')) {
+return (rar === 'primal' || rar === 'unique' || name.includes('麒麟') || name.includes('赤鳞')) ? 'd2_legs_qilin_unique' : 'd2_legs_scale';
 }
 if (subType === 'boots' || slot === 'boots' || name.includes('靴') || name.includes('履')) {
 return (rar === 'primal' || rar === 'unique' || name.includes('朱雀')) ? 'd2_boots_zhuque_unique' : 'd2_boots_wind';
@@ -372,12 +372,12 @@ return (rar === 'primal' || rar === 'unique' || rar === 'rare' || name.includes(
 ? 'eq_quiver_wolf'
 : 'eq_quiver_willow';
 }
-if (subType === 'armor' || slot === 'armor' || name.includes('甲') || name.includes('铠') || name.includes('猎衣') || name.includes('猎装')) {
-return (rar === 'primal' || rar === 'unique' || rar === 'rare' || name.includes('明光') || name.includes('青铜') || name.includes('玄武') || name.includes('夸父'))
+if (subType === 'chest' || slot === 'chest' || subType === 'armor' || slot === 'armor' || name.includes('甲') || name.includes('铠') || name.includes('猎衣') || name.includes('猎装') || name.includes('疾风衣') || name.includes('羽衣')) {
+return (rar === 'primal' || rar === 'unique' || rar === 'rare' || name.includes('明光') || name.includes('青铜') || name.includes('玄武') || name.includes('夸父') || name.includes('夔王'))
 ? 'eq_armor_mingguang'
 : 'eq_armor_leather';
 }
-if (subType === 'helm' || slot === 'helm' || name.includes('冠') || name.includes('盔') || name.includes('兜')) {
+if (subType === 'head' || slot === 'head' || subType === 'helm' || slot === 'helm' || name.includes('冠') || name.includes('盔') || name.includes('兜') || name.includes('帽') || name.includes('胄')) {
 return (name.includes('盔') || name.includes('玄铁')) ? 'eq_helm_iron' : 'eq_helm_crown';
 }
 if (name.includes('蛇胆') || name.includes('熊胆') || name.includes('灵胆')) return 'mat_snake_gall';

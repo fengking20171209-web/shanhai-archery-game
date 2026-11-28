@@ -5,7 +5,7 @@
  * 《山海猎魂录》暗黑破坏神2（重制版）1:1 几何复刻石板系统（100% 位于 pkg_loot 分包，0 KB 主包占用）
  * 涵盖三大同框石板页签：
  * 1. 【物品栏】(bag)：上 10列×6行 不等比例凹陷十槽 + 8px 石棱分隔 + 下 10列×4行 行囊网格(右2列护身符生效区) + 底居中猎金框
- * 2. 【人物状态】(potential)：上身份/煞压凹槽 + 中左红十字四维加点 & 右攻防凹槽 + 下五抗石槽(75%金/正白/负红 + 煞压算式)
+ * 2. 【人物状态】(potential)：上身份/天劫凹槽 + 中左红十字四维加点 & 右攻防凹槽 + 下四抗石槽(75%金/正白/负红 + 天劫算式)
  * 3. 【乾坤大箱】(qiankunStash)：四分仓石签(壹·神兵/贰·奇珍/叁·灵符/肆·残卷) + 10列×6行(每仓60格/共240格) + 双向存取
  */
 
@@ -19,15 +19,15 @@ const LootLockerCeremony = require('./LootLockerCeremony');
 
 // 严格 1:1 对标《暗黑2》上半截 10列×6行 不等比例凹陷石槽几何跨度（左闭右开 [colStart, colEnd) × [rowStart, rowEnd)）
 const TEN_SLOT_GEOMETRY = Object.freeze([
-  { slot: 'mainHand', label: '正手', hint: '神弓/重弩', colStart: 0, colEnd: 2, rowStart: 0, rowEnd: 4 },
-  { slot: 'legs', label: '腿部', hint: '护腿/胫甲', colStart: 0, colEnd: 2, rowStart: 4, rowEnd: 6 },
-  { slot: 'helm', label: '头部', hint: '冠冕/束巾', colStart: 4, colEnd: 6, rowStart: 0, rowEnd: 2 },
-  { slot: 'amulet', label: '项链', hint: '护颈灵佩', colStart: 6, colEnd: 7, rowStart: 1, rowEnd: 2 },
-  { slot: 'armor', label: '胸部', hint: '身甲/猎衣', colStart: 4, colEnd: 6, rowStart: 2, rowEnd: 5 },
+  { slot: 'mainHand', label: '正手', hint: '弓弩兵器', colStart: 0, colEnd: 2, rowStart: 0, rowEnd: 4 },
+  { slot: 'gloves', label: '手部', hint: '护腕/射韝', colStart: 0, colEnd: 2, rowStart: 4, rowEnd: 6 },
+  { slot: 'head', label: '头部', hint: '冠胄/束巾', colStart: 4, colEnd: 6, rowStart: 0, rowEnd: 2 },
+  { slot: 'amulet', label: '颈部', hint: '护颈玉佩', colStart: 6, colEnd: 7, rowStart: 1, rowEnd: 2 },
+  { slot: 'chest', label: '胸部', hint: '身甲/猎衣', colStart: 4, colEnd: 6, rowStart: 2, rowEnd: 5 },
   { slot: 'ringLeft', label: '左戒', hint: '左手扳指', colStart: 3, colEnd: 4, rowStart: 5, rowEnd: 6 },
-  { slot: 'belt', label: '腰带', hint: '束腰兽带', colStart: 4, colEnd: 6, rowStart: 5, rowEnd: 6 },
+  { slot: 'belt', label: '腰部', hint: '束腰兽带', colStart: 4, colEnd: 6, rowStart: 5, rowEnd: 6 },
   { slot: 'ringRight', label: '右戒', hint: '右手灵戒', colStart: 6, colEnd: 7, rowStart: 5, rowEnd: 6 },
-  { slot: 'offHand', label: '副手', hint: '箭囊/猎壶', colStart: 8, colEnd: 10, rowStart: 0, rowEnd: 4 },
+  { slot: 'offHand', label: '副手', hint: '箭袋/猎壶', colStart: 8, colEnd: 10, rowStart: 0, rowEnd: 4 },
   { slot: 'boots', label: '脚部', hint: '战靴/疾履', colStart: 8, colEnd: 10, rowStart: 4, rowEnd: 6 }
 ]);
 
@@ -173,7 +173,7 @@ function drawEmptySlotSilhouette(ctx, slotKey, x, y, w, h) {
     ctx.moveTo(cx + 5, cy - h * 0.24);
     ctx.lineTo(cx + 4, cy - h * 0.40);
     ctx.stroke();
-  } else if (slotKey === 'helm') {
+  } else if (slotKey === 'head') {
     ctx.beginPath();
     ctx.arc(cx, cy + 2, s * 0.28, Math.PI, 0, false);
     ctx.lineTo(cx + s * 0.28, cy + s * 0.24);
@@ -189,7 +189,7 @@ function drawEmptySlotSilhouette(ctx, slotKey, x, y, w, h) {
     ctx.arc(cx, cy + s * 0.16, s * 0.16, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-  } else if (slotKey === 'armor') {
+  } else if (slotKey === 'chest') {
     ctx.beginPath();
     ctx.moveTo(cx - w * 0.32, cy - h * 0.30);
     ctx.lineTo(cx + w * 0.32, cy - h * 0.30);
@@ -209,9 +209,9 @@ function drawEmptySlotSilhouette(ctx, slotKey, x, y, w, h) {
     ctx.beginPath();
     ctx.arc(cx, cy - s * 0.22, 3, 0, Math.PI * 2);
     ctx.fill();
-  } else if (slotKey === 'legs') {
-    ctx.strokeRect(cx - s * 0.28, cy - s * 0.28, s * 0.22, s * 0.56);
-    ctx.strokeRect(cx + s * 0.06, cy - s * 0.28, s * 0.22, s * 0.56);
+  } else if (slotKey === 'gloves') {
+    ctx.strokeRect(cx - s * 0.28, cy - s * 0.24, s * 0.24, s * 0.48);
+    ctx.strokeRect(cx + s * 0.04, cy - s * 0.24, s * 0.24, s * 0.48);
   } else if (slotKey === 'boots') {
     ctx.beginPath();
     ctx.moveTo(cx - s * 0.24, cy - s * 0.26);
@@ -243,13 +243,13 @@ const D2_SLATE_ICON_OVERRIDES = Object.freeze({
   leg_baibu_quiver: 'd2_baibu_quiver',
   leg_qingqiu_nine_tail_pendant: 'd2_amulet_qingqiu_unique',
   u_xuanwu_belt: 'd2_belt_xuanwu_unique',
-  u_qilin_legguards: 'd2_legs_qilin_unique',
+  u_qilin_bracers: 'd2_legs_qilin_unique',
   u_zhuque_boots: 'd2_boots_zhuque_unique',
   u_qingqiu_ring: 'd2_ring_qingqiu_unique',
   u_shennong_ring: 'd2_ring_shennong_unique',
   base_jade_amulet: 'd2_amulet_jade',
   base_beast_belt: 'd2_belt_leather',
-  base_scale_legs: 'd2_legs_scale',
+  base_scale_gloves: 'd2_legs_scale',
   base_wind_boots: 'd2_boots_wind',
   base_bone_ring: 'd2_ring_bone',
   armory_rare_ring: 'd2_ring_qingqiu_unique',
@@ -1260,7 +1260,7 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
   const campHp = SaveContract.getCampHealthSnapshot(save);
   const curHp = campHp.hp;
   const maxHp = effStats.maxHp;
-  const shaPressure = effStats.shaPressurePct || 0;
+  const realmPenalty = effStats.realmPenaltyPct || 0;
   const stepAmt = ui.attrAllocStep === 5 ? 5 : 1;
 
   // 1. 上区：名号、等级经验与实时状态凹槽
@@ -1287,12 +1287,12 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
     ix += idBoxes[i].w + idGap;
   }
 
-  // 状态指示带 + 武艺心法入口 + 煞压说明触发器
+  // 状态指示带 + 弓箭技艺入口 + 天劫减抗说明触发器
   const stBarY = contentTopY + idRowH + 4;
   const stBarH = 22;
   const martialBtnW = 60;
-  const shaBtnW = 72;
-  const stMainW = fullW - martialBtnW - shaBtnW - 8;
+  const penBtnW = 72;
+  const stMainW = fullW - martialBtnW - penBtnW - 8;
   drawRecessedSlotWell(ctx, gridX, stBarY, stMainW, stBarH, '#0A0C10');
   ctx.save();
   ctx.fillStyle = campHp.wounded ? '#FF867C' : '#9EF0CC';
@@ -1306,22 +1306,22 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
   drawRaisedStoneButton(
     ctx,
     registerHit,
-    'status_sha_pressure_btn',
+    'status_realm_penalty_btn',
     gridX + stMainW + 4,
     stBarY,
-    shaBtnW,
+    penBtnW,
     stBarH,
-    shaPressure > 0 ? `煞压 −${shaPressure}%` : '煞压 0%',
+    realmPenalty > 0 ? `天劫 −${realmPenalty}%` : '天劫 0%',
     {
-      crimson: shaPressure > 0,
+      crimson: realmPenalty > 0,
       fontSize: 10,
       onTap: () => {
         AudioManager.play('ui_click');
-        ui.showShaExplain = !ui.showShaExplain;
+        ui.showRealmPenaltyExplain = !ui.showRealmPenaltyExplain;
       }
     }
   );
-  drawRaisedStoneButton(ctx, registerHit, 'potential_tab_martial', gridX + stMainW + shaBtnW + 8, stBarY, martialBtnW, stBarH, '武艺心法', {
+  drawRaisedStoneButton(ctx, registerHit, 'potential_tab_martial', gridX + stMainW + penBtnW + 8, stBarY, martialBtnW, stBarH, '弓箭技艺', {
     fontSize: 10,
     onTap: () => { ui.potentialTab = 'martial'; }
   });
@@ -1459,31 +1459,30 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
     }
   });
 
-  // 3. 下区：暗黑2经典底部石刻五抗面板（烈焰/寒霜/雷殛/毒瘴/煞气 + 煞压透明算式）
+  // 3. 下区：正统四系元素抗性面板（火焰/冰冷/闪电/毒素 + 天劫减抗透明算式）
   const resPanelY = poolY + poolH + 6;
-  const resRowH = 21;
-  const resPanelH = 20 + 5 * resRowH + 6;
+  const resRowH = 24;
+  const resPanelH = 22 + 4 * resRowH + 8;
   drawBeveledBox(ctx, gridX, resPanelY, fullW, resPanelH, '#14161B', '#383B44', '#08090C', 1.3);
   ctx.save();
   ctx.fillStyle = '#D8B46A';
   ctx.font = 'bold 10px serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  const shaTitle = ui.showShaExplain
-    ? `煞压说明：凶兽境/高阶试炼煞气侵体，全五抗实时扣减 ${shaPressure}%`
-    : '五元抗性石槽（满抗上限75%亮金 · 跌破0%警示血红）';
-  ctx.fillText(shaTitle, gridX + 8, resPanelY + 10.5, fullW - 16);
+  const penTitle = ui.showRealmPenaltyExplain
+    ? `天劫说明：劫境扣35% / 绝境扣85%，当前全四抗实时扣减 ${realmPenalty}%`
+    : '四系元素抗性（默认上限75%亮金 · 跌破0%警示深红）';
+  ctx.fillText(penTitle, gridX + 8, resPanelY + 11, fullW - 16);
   ctx.restore();
 
-  const fiveKeys = ['fire', 'ice', 'lightning', 'poison', 'sha'];
-  const fiveMap = effStats.fiveResists || {};
-  for (let i = 0; i < fiveKeys.length; i += 1) {
-    const rk = fiveKeys[i];
-    const rInfo = fiveMap[rk] || { label: '抗性', gross: 0, shaPenalty: 0, effective: 0, capped: false, negative: false, formulaText: '' };
-    const ry = resPanelY + 20 + i * resRowH;
+  const fourKeys = ['fire', 'ice', 'lightning', 'poison'];
+  const fourMap = effStats.fourResists || effStats.fiveResists || {};
+  for (let i = 0; i < fourKeys.length; i += 1) {
+    const rk = fourKeys[i];
+    const rInfo = fourMap[rk] || { label: '抗性', gross: 0, realmPenalty: 0, effective: 0, maxCap: 75, capped: false, negative: false, formulaText: '' };
+    const ry = resPanelY + 22 + i * resRowH;
     drawRecessedSlotWell(ctx, gridX + 5, ry, fullW - 10, resRowH - 2, '#090A0D');
 
-    // 严格暗黑2抗性颜色：75% 亮金色 / 正数米白色 / <0% 血红色
     const valColor = rInfo.capped ? '#FFD84D' : (rInfo.negative ? '#FF4D4F' : '#ECE3D0');
     ctx.save();
     ctx.textAlign = 'left';
@@ -1494,7 +1493,7 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
 
     ctx.fillStyle = '#8C96A6';
     ctx.font = '9px sans-serif';
-    ctx.fillText(`总抗${rInfo.gross}% − 煞压${rInfo.shaPenalty}% =`, gridX + 74, ry + (resRowH - 2) * 0.5 + 0.5, fullW - 140);
+    ctx.fillText(`原抗${rInfo.gross}% − 天劫${rInfo.realmPenalty || 0}% =`, gridX + 74, ry + (resRowH - 2) * 0.5 + 0.5, fullW - 140);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = valColor;
@@ -1510,7 +1509,7 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
   return { resPanelBottom: resPanelY + resPanelH };
 }
 
-function renderHoradricStashTab(ctx, canvas, save, ui, layout, helpers) {
+function renderQiankunStashTab(ctx, canvas, save, ui, layout, helpers) {
   const { registerHit, showToast, openModal, readOnlyCombat, clockSec } = helpers;
   const { gridX, contentTopY, u } = layout;
   const gridW = 10 * u;
@@ -1783,7 +1782,7 @@ function renderDiabloSlate(env, activeModal) {
   } else if (activeModal === 'potential') {
     subDebug = renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers);
   } else if (activeModal === 'qiankunStash') {
-    renderHoradricStashTab(ctx, canvas, save, ui, layout, helpers);
+    renderQiankunStashTab(ctx, canvas, save, ui, layout, helpers);
   }
 
   renderItemTooltipCard(ctx, canvas, save, ui, layout, helpers);

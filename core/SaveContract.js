@@ -11,19 +11,19 @@ const CAMPFIRE_PATROL_MAX_HOURS = 12;
 const CAMPFIRE_PATROL_MAX_MINUTES = CAMPFIRE_PATROL_MAX_HOURS * 60;
 
 const EQUIPMENT_SLOTS = [
-  'mainHand', 'offHand', 'helm', 'amulet', 'armor', 'belt', 'ringLeft', 'ringRight', 'legs', 'boots'
+  'mainHand', 'offHand', 'head', 'amulet', 'chest', 'gloves', 'belt', 'ringLeft', 'ringRight', 'boots'
 ];
 const SLOT_CN_NAMES = Object.freeze({
-  mainHand: '正手',
-  offHand: '副手',
-  helm: '头部',
-  amulet: '项链',
-  armor: '胸部',
-  belt: '腰带',
-  ringLeft: '左戒',
-  ringRight: '右戒',
-  legs: '腿部',
-  boots: '脚部'
+  mainHand: '正手弓弩',
+  offHand: '副手箭袋',
+  head: '头部冠胄',
+  amulet: '颈部玉佩',
+  chest: '胸部身甲',
+  gloves: '手部护腕',
+  belt: '腰部束带',
+  ringLeft: '左扳指',
+  ringRight: '右灵戒',
+  boots: '脚部战靴'
 });
 const MAX_BAG_EQUIPMENT = 40;
 const MAX_CHARM_STASH = 30;
@@ -519,7 +519,8 @@ function stampSaveMeta(saveObj, nowMs) {
   saveObj._saveMeta = {
     rev: prevRev + 1,
     savedAtMs: typeof nowMs === 'number' && Number.isFinite(nowMs) ? Math.floor(nowMs) : Date.now(),
-    schemaVersion: String(saveObj.schemaVersion || '2.0.0')
+    schemaVersion: String(saveObj.schemaVersion || SAVE_SCHEMA_VERSION_V2),
+    fnv1a: computeSaveFnv1aChecksum(saveObj)
   };
 }
 
@@ -809,17 +810,26 @@ function isAmuletLikeItem(it) {
   return false;
 }
 
+const SOCKET_ALLOWED_SLOTS = new Set(['mainHand', 'head', 'chest']);
+
+function convertLegacyLegsNameToGloves(rawName) {
+  const n = String(rawName || '护腕');
+  if (n.includes('麒麟踏岳')) return n.replace(/(胫甲|护胫|护腿)/g, '护腕');
+  if (n.includes('山鳞')) return n.replace(/(胫甲|护胫|护腿)/g, '射韝');
+  if (/(胫甲|护胫|护腿)/.test(n)) return n.replace(/(胫甲|护胫|护腿)/g, '护腕');
+  return n;
+}
+
 function normalizeEquipmentObject(it) {
   if (!it || typeof it !== 'object') return null;
   if (typeof it.name === 'string' && /^(百炼·){2,}/.test(it.name)) {
     it.name = it.name.replace(/^(百炼·)+/, '百炼·');
   }
-  if (!it.uid) {
-    it.uid = String(it.instanceId || `uid_${fnv1aUint32(JSON.stringify([it.templateId, it.name, it.slot]))}`);
-  }
+  const wasLegs = it.slot === 'legs' || it.subType === 'legs';
   if (it.slot === 'weapon') it.slot = 'mainHand';
-  else if (it.slot === 'chest') it.slot = 'armor';
-  else if (it.slot === 'head') it.slot = 'helm';
+  else if (it.slot === 'armor') it.slot = 'chest';
+  else if (it.slot === 'helm') it.slot = 'head';
+  else if (it.slot === 'legs') it.slot = 'gloves';
   else if (it.slot === 'ring') {
     if (isAmuletLikeItem(it)) {
       it.slot = 'amulet';
@@ -829,33 +839,114 @@ function normalizeEquipmentObject(it) {
       if (!it.subType) it.subType = 'ring';
     }
   }
-  if (it.reqLevel !== undefined && Number(it.reqLevel) > 28) {
-    it.reqLevel = 28;
+  if (it.subType === 'armor') it.subType = 'chest';
+  else if (it.subType === 'helm') it.subType = 'head';
+  else if (it.subType === 'legs') it.subType = 'gloves';
+
+  if (wasLegs) {
+    it.name = convertLegacyLegsNameToGloves(it.name);
+    if (it.templateId === 'base_scale_legs') it.templateId = 'base_scale_gloves';
+    else if (it.templateId === 'u_qilin_legguards') it.templateId = 'u_qilin_bracers';
+    it.migratedFromSlot = 'legs';
+  }
+
+  if (!it.uid) {
+    it.uid = String(it.instanceId || `uid_${fnv1aUint32(JSON.stringify([it.templateId, it.name, it.slot]))}`);
+  }
+  if (!it.instanceId) {
+    it.instanceId = it.uid;
+  }
+
+  if (!it.stats || typeof it.stats !== 'object') {
+    it.stats = {};
+  }
+  if (it.stats.shaResist !== undefined) {
+    const legacySha = Number(it.stats.shaResist) || 0;
+    if (legacySha > 0) {
+      it.stats.poisonResist = (Number(it.stats.poisonResist) || 0) + legacySha;
+    }
+    delete it.stats.shaResist;
+  }
+  if (it.stats.potionRows !== undefined) {
+    delete it.stats.potionRows;
+  }
+  if (it.slot === 'belt') {
+    if (!it.stats.maxHp && !it.stats.hpBonus && !it.stats.hp) {
+      it.stats.maxHp = Math.max(15, Math.round(12 + (Number(it.reqLevel) || 1) * 1.2));
+    }
+    if (!it.stats.fhr) {
+      it.stats.fhr = 10;
+    }
+  }
+  if (Array.isArray(it.affixes)) {
+    for (let ai = 0; ai < it.affixes.length; ai += 1) {
+      const af = it.affixes[ai];
+      if (af && af.key === 'shaResist') {
+        const v = Number(af.value) || 0;
+        af.key = 'poisonResist';
+        af.label = '毒素抗性';
+        af.text = `毒素抗性+${v}%`;
+      }
+    }
+  }
+
+  if (!SOCKET_ALLOWED_SLOTS.has(it.slot)) {
+    it.maxSockets = 0;
+    it.sockets = 0;
+    if (Array.isArray(it.socketedGems)) it.socketedGems = [];
+  } else {
+    it.maxSockets = Math.min(1, Math.max(0, Math.floor(Number(it.maxSockets !== undefined ? it.maxSockets : (it.sockets || 0)) || 0)));
+    it.sockets = Math.min(it.maxSockets, Math.max(0, Math.floor(Number(it.sockets) || 0)));
+    if (!Array.isArray(it.socketedGems)) it.socketedGems = [];
+  }
+
+  if (it.reqLevel !== undefined) {
+    it.reqLevel = Math.min(60, Math.max(1, Math.floor(Number(it.reqLevel) || 1)));
   }
   return it;
 }
 
 function migrateEquipped5To10(saveState) {
-  if (!saveState || typeof saveState !== 'object') return { migrated: false };
+  if (!saveState || typeof saveState !== 'object') return { migrated: false, legsMigrated: false };
   let migrated = false;
+  let legsMigrated = false;
   if (!saveState.equipped || typeof saveState.equipped !== 'object') {
     saveState.equipped = {};
     migrated = true;
   }
+  if (!Array.isArray(saveState.bagEquipment)) {
+    saveState.bagEquipment = [];
+  }
   const rawEq = saveState.equipped;
   if (Object.prototype.hasOwnProperty.call(rawEq, 'weapon')) {
     if (rawEq.weapon && (!rawEq.mainHand || rawEq.mainHand.instanceId === 'starter_pine_bow')) rawEq.mainHand = rawEq.weapon;
+    else if (rawEq.weapon) saveState.bagEquipment.unshift(normalizeEquipmentObject(rawEq.weapon));
     delete rawEq.weapon;
     migrated = true;
   }
-  if (Object.prototype.hasOwnProperty.call(rawEq, 'chest')) {
-    if (rawEq.chest && !rawEq.armor) rawEq.armor = rawEq.chest;
-    delete rawEq.chest;
+  if (Object.prototype.hasOwnProperty.call(rawEq, 'armor')) {
+    if (rawEq.armor && !rawEq.chest) rawEq.chest = rawEq.armor;
+    else if (rawEq.armor) saveState.bagEquipment.unshift(normalizeEquipmentObject(rawEq.armor));
+    delete rawEq.armor;
     migrated = true;
   }
-  if (Object.prototype.hasOwnProperty.call(rawEq, 'head')) {
-    if (rawEq.head && !rawEq.helm) rawEq.helm = rawEq.head;
-    delete rawEq.head;
+  if (Object.prototype.hasOwnProperty.call(rawEq, 'helm')) {
+    if (rawEq.helm && !rawEq.head) rawEq.head = rawEq.helm;
+    else if (rawEq.helm) saveState.bagEquipment.unshift(normalizeEquipmentObject(rawEq.helm));
+    delete rawEq.helm;
+    migrated = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rawEq, 'legs')) {
+    if (rawEq.legs && typeof rawEq.legs === 'object') {
+      const convertedGloves = normalizeEquipmentObject(rawEq.legs);
+      if (!rawEq.gloves) {
+        rawEq.gloves = convertedGloves;
+      } else {
+        saveState.bagEquipment.unshift(convertedGloves);
+      }
+      legsMigrated = true;
+    }
+    delete rawEq.legs;
     migrated = true;
   }
 
@@ -877,12 +968,12 @@ function migrateEquipped5To10(saveState) {
       if (isAmuletLikeItem(legacyRing)) {
         legacyRing.slot = 'amulet';
         if (!rawEq.amulet) rawEq.amulet = legacyRing;
-        else if (Array.isArray(saveState.bagEquipment)) saveState.bagEquipment.unshift(legacyRing);
+        else saveState.bagEquipment.unshift(legacyRing);
       } else {
         legacyRing.slot = 'ringLeft';
         if (!rawEq.ringLeft) rawEq.ringLeft = legacyRing;
         else if (!rawEq.ringRight && (!rawEq.ringLeft || rawEq.ringLeft.uid !== legacyRing.uid)) rawEq.ringRight = legacyRing;
-        else if (Array.isArray(saveState.bagEquipment)) saveState.bagEquipment.unshift(legacyRing);
+        else saveState.bagEquipment.unshift(legacyRing);
       }
     }
   }
@@ -892,13 +983,65 @@ function migrateEquipped5To10(saveState) {
     migrated = true;
   }
 
-  if (Array.isArray(saveState.bagEquipment)) {
-    for (let bi = 0; bi < saveState.bagEquipment.length; bi += 1) {
-      normalizeEquipmentObject(saveState.bagEquipment[bi]);
-    }
+  for (let bi = 0; bi < saveState.bagEquipment.length; bi += 1) {
+    const bIt = saveState.bagEquipment[bi];
+    if (bIt && (bIt.slot === 'legs' || bIt.subType === 'legs')) legsMigrated = true;
+    normalizeEquipmentObject(bIt);
   }
 
-  return { migrated };
+  return { migrated, legsMigrated };
+}
+
+const SAVE_SCHEMA_VERSION_V2 = '2.1.0';
+
+function computeSaveFnv1aChecksum(saveObj) {
+  if (!saveObj || typeof saveObj !== 'object') return '00000000';
+  const copy = Object.assign({}, saveObj);
+  delete copy._saveMeta;
+  delete copy._recoveredFromBak;
+  delete copy._corruptRecoveryBlocked;
+  delete copy._storageLoadStatus;
+  return fnv1aHash32(JSON.stringify(copy));
+}
+
+const MIGRATIONS = Object.freeze([
+  {
+    id: 'v2_1_0_ten_slots_gloves_four_resists',
+    targetVersion: SAVE_SCHEMA_VERSION_V2,
+    apply(saveState) {
+      const slotRes = migrateEquipped5To10(saveState);
+      ensureQiankunStashState(saveState);
+      if (saveState.activeShaPressurePct !== undefined) {
+        if (typeof saveState.activeShaPressurePct === 'number' && saveState.activeRealmPenaltyPct === undefined) {
+          saveState.activeRealmPenaltyPct = saveState.activeShaPressurePct;
+        }
+        delete saveState.activeShaPressurePct;
+      }
+      saveState.schemaVersion = SAVE_SCHEMA_VERSION_V2;
+      return { migrated: true, legsMigrated: slotRes.legsMigrated };
+    }
+  }
+]);
+
+function runSaveMigrations(saveState, rawBeforeMigrate) {
+  if (!saveState || typeof saveState !== 'object') return { migrated: false, legsMigrated: false, fnv1a: '00000000' };
+  const curVer = String(saveState.schemaVersion || '1.0.0');
+  let didMigrate = false;
+  let legsMigrated = false;
+  if (curVer !== SAVE_SCHEMA_VERSION_V2 || (saveState.equipped && (saveState.equipped.legs || saveState.equipped.helm || saveState.equipped.armor || saveState.equipped.weapon))) {
+    if (rawBeforeMigrate && typeof rawBeforeMigrate === 'object') {
+      const preBak = Object.assign({}, rawBeforeMigrate, {
+        _preMigrationFnv1a: computeSaveFnv1aChecksum(rawBeforeMigrate)
+      });
+      PlatformAdapter.setStorage(getSaveBakKey(), preBak);
+    }
+    for (let i = 0; i < MIGRATIONS.length; i += 1) {
+      const r = MIGRATIONS[i].apply(saveState);
+      if (r && r.migrated) didMigrate = true;
+      if (r && r.legsMigrated) legsMigrated = true;
+    }
+  }
+  return { migrated: didMigrate, legsMigrated, fnv1a: computeSaveFnv1aChecksum(saveState) };
 }
 
 function createDefaultQiankunStash() {
@@ -1221,7 +1364,7 @@ function createDefaultSave() {
   };
 
   return {
-    schemaVersion: '2.0.0',
+    schemaVersion: SAVE_SCHEMA_VERSION_V2,
     heroId: 'hero_hunter',
     difficulty: 'normal',
     onboardingSeen: false,
@@ -1240,13 +1383,13 @@ function createDefaultSave() {
     equipped: {
       mainHand: normalizeEquipmentObject(starterBow),
       offHand: normalizeEquipmentObject(starterQuiver),
-      helm: null,
+      head: null,
       amulet: null,
-      armor: null,
+      chest: null,
+      gloves: null,
       belt: null,
       ringLeft: null,
       ringRight: null,
-      legs: null,
       boots: null
     },
     bagEquipment: [],
@@ -1854,6 +1997,10 @@ function verifyProgressionIntegrity(saveState) {
     p.integritySig = expectedSig;
     return { ok: true, tampered: false, rolledBack: false, migrated: true };
   }
+  if (inv.valid && typeof CharacterProgression.isMatchingAnyLegacySig === 'function' && CharacterProgression.isMatchingAnyLegacySig(p)) {
+    p.integritySig = expectedSig;
+    return { ok: true, tampered: false, rolledBack: false, migrated: true };
+  }
 
   const sigMismatch = Boolean(!p.integritySig || p.integritySig !== expectedSig || (pShadowValid && p.integritySig !== pShadow.integritySig));
   if (!inv.valid || sigMismatch) {
@@ -2082,7 +2229,7 @@ function loadSave(explicitNowMs) {
     rawSavedEq.mainHand = rawSavedEq.weapon;
   }
   const outSave = Object.assign(def, saved, {
-    schemaVersion: '2.0.0',
+    schemaVersion: saved.schemaVersion || '1.0.0',
     equipped: Object.assign(def.equipped, rawSavedEq),
     materials: Object.assign({}, saved.materials || {}),
     charms: Object.assign(def.charms, saved.charms || {}),
@@ -2115,7 +2262,7 @@ function loadSave(explicitNowMs) {
   }
   QuestEngine.ensureQuestState(outSave);
   CampProfessions.ensureProfessionsState(outSave, nowMs);
-  const slotMigration = migrateEquipped5To10(outSave);
+  const slotMigration = runSaveMigrations(outSave, saved);
   ensureQiankunStashState(outSave);
   ensureCampfirePatrolState(outSave, nowMs);
   ensureTavernState(outSave, nowMs);
@@ -2527,14 +2674,14 @@ function computeEffectiveStats(saveState) {
   StoryEngine.ensureBondSaveState(saveState);
   CharacterProgression.ensureProgressionState(saveState);
   const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
-  const isNormal = saveState.difficulty === 'normal';
   const buff = saveState.nextRoundBuff || {};
 
   let atk = 8 + (Number(buff.atkBonus) || 0) + bondTotals.atk;
   let armorPen = (Number(buff.armorPenBonus) || 0) + bondTotals.armorPen;
   let extraArrows = (Number(buff.extraArrows) || 0) + bondTotals.extraArrows;
   let weakspotScale = bondTotals.weakspotScale;
-  let mf = isNormal ? 0 : ((Number(buff.mfBonus) || 0) + bondTotals.mf);
+  let mf = (Number(buff.mfBonus) || 0) + bondTotals.mf;
+  let goldFindPct = 0;
   let bossTimeSave = 0;
   let stayExtend = 0;
   let drawSpeedBonus = 0;
@@ -2544,24 +2691,109 @@ function computeEffectiveStats(saveState) {
   let arrowRecoverChance = 0;
   let equipResist = 0;
   let equipPhysReduction = 0;
+  let flatPhysReduction = 0;
   let equipMaxHp = 0;
+  let equipQiBonus = 0;
   let equipBiliBonus = 0;
   let equipShenfaBonus = 0;
   let equipGenguBonus = 0;
   let equipShenshiBonus = 0;
   let dodgePct = 0;
+  let fhr = 0;
+  let moveSpeedPct = 0;
+  let piercePct = 0;
+  let lifeStealPct = 0;
+  let manaStealPct = 0;
+  let cannotBeFrozen = false;
+  let coldAbsorbPct = 0;
+  let damageToManaPct = 0;
+  let thorns = 0;
+  let lifeOnKill = 0;
+  let hpRegenPerSec = 0;
+  let lightRadius = 0;
+  let attackRating = 60;
+  let arPerLevel = 0;
+  let poisonLengthReducePct = 0;
+  let sentryMaxBonus = 0;
+  let sentryDmgBonus = 0;
   const specificResists = {
     fireResist: 0,
     iceResist: 0,
     lightningResist: 0,
-    poisonResist: 0,
-    shaResist: 0
+    poisonResist: 0
+  };
+  const maxResistBonuses = {
+    maxFireResist: 0,
+    maxIceResist: 0,
+    maxLightningResist: 0,
+    maxPoisonResist: 0,
+    maxAllResist: 0
   };
   let allMartialLevel = 0;
   let freeFireCrowChance = 0;
   let freeThunderChance = 0;
   const legendaryEffects = {};
   const slotStates = {};
+  const setPieceCounts = {};
+  const activeSetItems = [];
+
+  const applyStatBag = (st) => {
+    if (!st || typeof st !== 'object') return;
+    const allAttrsAdd = Math.floor(Number(st.allAttrs) || 0);
+    atk += Number(st.atk) || 0;
+    armorPen += Number(st.armorPen) || 0;
+    extraArrows += Number(st.extraArrows) || 0;
+    weakspotScale += Number(st.weakspotScale) || 0;
+    equipResist += Number(st.allResist) || 0;
+    equipPhysReduction += Number(st.physReduction) || 0;
+    flatPhysReduction += Number(st.flatPhysReduction) || 0;
+    equipMaxHp += Number(st.maxHp || st.hpBonus || st.hp) || 0;
+    equipQiBonus += Number(st.qiBonus || st.manaBonus) || 0;
+    equipBiliBonus += Math.floor(Number(st.biliBonus) || 0) + allAttrsAdd;
+    equipShenfaBonus += Math.floor(Number(st.shenfaBonus) || 0) + allAttrsAdd;
+    equipGenguBonus += Math.floor(Number(st.genguBonus) || 0) + allAttrsAdd;
+    equipShenshiBonus += Math.floor(Number(st.shenshiBonus || st.lingshiBonus) || 0) + allAttrsAdd;
+    dodgePct += Number(st.dodgePct) || 0;
+    fhr += Number(st.fhr) || 0;
+    moveSpeedPct += Number(st.moveSpeedPct) || 0;
+    piercePct += Number(st.piercePct) || 0;
+    lifeStealPct += Number(st.lifeStealPct) || 0;
+    manaStealPct += Number(st.manaStealPct) || 0;
+    if (st.cannotBeFrozen) cannotBeFrozen = true;
+    coldAbsorbPct += Number(st.coldAbsorbPct) || 0;
+    damageToManaPct += Number(st.damageToManaPct) || 0;
+    thorns += Number(st.thorns) || 0;
+    lifeOnKill += Number(st.lifeOnKill) || 0;
+    hpRegenPerSec += Number(st.hpRegenPerSec) || 0;
+    lightRadius += Number(st.lightRadius) || 0;
+    attackRating += Number(st.attackRating || st.ar) || 0;
+    arPerLevel += Number(st.arPerLevel) || 0;
+    poisonLengthReducePct += Number(st.poisonLengthReducePct) || 0;
+    sentryMaxBonus += Math.floor(Number(st.sentryMaxBonus) || 0);
+    sentryDmgBonus += Number(st.sentryDmgBonus) || 0;
+    specificResists.fireResist += Number(st.fireResist) || 0;
+    specificResists.iceResist += Number(st.iceResist) || 0;
+    specificResists.lightningResist += Number(st.lightningResist) || 0;
+    specificResists.poisonResist += Number(st.poisonResist) || 0;
+    maxResistBonuses.maxFireResist += Number(st.maxFireResist) || 0;
+    maxResistBonuses.maxIceResist += Number(st.maxIceResist) || 0;
+    maxResistBonuses.maxLightningResist += Number(st.maxLightningResist) || 0;
+    maxResistBonuses.maxPoisonResist += Number(st.maxPoisonResist) || 0;
+    maxResistBonuses.maxAllResist += Number(st.maxAllResist) || 0;
+    allMartialLevel += Math.floor(Number(st.allMartialLevel || st.allBowSkills) || 0);
+    freeFireCrowChance += Number(st.freeFireCrowChance) || 0;
+    freeThunderChance += Number(st.freeThunderChance) || 0;
+    mf += Number(st.mf) || 0;
+    goldFindPct += Number(st.goldFindPct) || 0;
+    bossTimeSave += Number(st.bossTimeSave) || 0;
+    stayExtend += Number(st.stayExtend) || 0;
+    const iasAdd = Number(st.iasPct) ? (Number(st.iasPct) / 100) : 0;
+    drawSpeedBonus += (Number(st.drawSpeedBonus) || 0) + iasAdd;
+    equipCritBonus += Number(st.critBonus) || 0;
+    bossDmgBonus += Number(st.bossDmgBonus) || 0;
+    weakCritBonus += Number(st.weakCritBonus) || 0;
+    arrowRecoverChance += Number(st.arrowRecoverChance) || 0;
+  };
 
   for (let i = 0; i < EQUIPMENT_SLOTS.length; i += 1) {
     const slot = EQUIPMENT_SLOTS[i];
@@ -2570,11 +2802,10 @@ function computeEffectiveStats(saveState) {
       slotStates[slot] = { item: null, sealed: false, attrSealed: false, sealReason: '' };
       continue;
     }
-    const realmSealed = isNormal && eq.rarity !== 'white' && eq.rarity !== 'common';
     const reqCheck = CharacterProgression.checkItemRequirements(saveState, eq, { excludeSlot: slot });
     const attrSealed = !reqCheck.met;
-    const sealed = realmSealed || attrSealed;
-    const sealReason = attrSealed ? reqCheck.shortReason : (realmSealed ? '凡尘境封印' : '');
+    const sealed = attrSealed;
+    const sealReason = attrSealed ? reqCheck.shortReason : '';
     slotStates[slot] = { item: eq, sealed, attrSealed, sealReason, missing: reqCheck.missing || [] };
 
     if (sealed) {
@@ -2584,40 +2815,55 @@ function computeEffectiveStats(saveState) {
       continue;
     }
 
-    const st = eq.stats || {};
-    const allAttrsAdd = Math.floor(Number(st.allAttrs) || 0);
-    atk += Number(st.atk) || 0;
-    armorPen += Number(st.armorPen) || 0;
-    extraArrows += Number(st.extraArrows) || 0;
-    weakspotScale += Number(st.weakspotScale) || 0;
-    equipResist += Number(st.allResist) || 0;
-    equipPhysReduction += Number(st.physReduction) || 0;
-    equipMaxHp += Number(st.maxHp || st.hpBonus || st.hp) || 0;
-    equipBiliBonus += Math.floor(Number(st.biliBonus) || 0) + allAttrsAdd;
-    equipShenfaBonus += Math.floor(Number(st.shenfaBonus) || 0) + allAttrsAdd;
-    equipGenguBonus += Math.floor(Number(st.genguBonus) || 0) + allAttrsAdd;
-    equipShenshiBonus += Math.floor(Number(st.shenshiBonus) || 0) + allAttrsAdd;
-    dodgePct += Number(st.dodgePct) || 0;
-    specificResists.fireResist += Number(st.fireResist) || 0;
-    specificResists.iceResist += Number(st.iceResist) || 0;
-    specificResists.lightningResist += Number(st.lightningResist) || 0;
-    specificResists.poisonResist += Number(st.poisonResist) || 0;
-    specificResists.shaResist += Number(st.shaResist) || 0;
-    allMartialLevel += Math.floor(Number(st.allMartialLevel) || 0);
-    freeFireCrowChance += Number(st.freeFireCrowChance) || 0;
-    freeThunderChance += Number(st.freeThunderChance) || 0;
-    if (!isNormal) {
-      mf += Number(st.mf) || 0;
+    applyStatBag(eq.stats);
+    if (Array.isArray(eq.socketedGems)) {
+      for (let gi = 0; gi < eq.socketedGems.length; gi += 1) {
+        const gem = eq.socketedGems[gi];
+        if (gem && gem.bonusStats) applyStatBag(gem.bonusStats);
+      }
     }
-    bossTimeSave += Number(st.bossTimeSave) || 0;
-    stayExtend += Number(st.stayExtend) || 0;
-    drawSpeedBonus += Number(st.drawSpeedBonus) || 0;
-    equipCritBonus += Number(st.critBonus) || 0;
-    bossDmgBonus += Number(st.bossDmgBonus) || 0;
-    weakCritBonus += Number(st.weakCritBonus) || 0;
-    arrowRecoverChance += Number(st.arrowRecoverChance) || 0;
     if (eq.legendaryEffectId) {
       legendaryEffects[eq.legendaryEffectId] = true;
+    }
+    if (eq.setId) {
+      const sKey = String(eq.setId);
+      const itemKey = String(eq.templateId || eq.setItemId || eq.name || slot);
+      if (!setPieceCounts[sKey]) setPieceCounts[sKey] = new Set();
+      setPieceCounts[sKey].add(itemKey);
+      activeSetItems.push(eq);
+    }
+  }
+
+  const activeSetSummaries = {};
+  for (let si = 0; si < activeSetItems.length; si += 1) {
+    const sItem = activeSetItems[si];
+    const cnt = setPieceCounts[sItem.setId] ? setPieceCounts[sItem.setId].size : 0;
+    if (Array.isArray(sItem.partialItemBonuses)) {
+      for (let pi = 0; pi < sItem.partialItemBonuses.length; pi += 1) {
+        const pb = sItem.partialItemBonuses[pi];
+        if (pb && cnt >= (Number(pb.minPieces) || 2) && pb.stats) {
+          applyStatBag(pb.stats);
+        }
+      }
+    }
+  }
+  const setKeys = Object.keys(setPieceCounts);
+  if (setKeys.length > 0) {
+    const seedSets = (DataRegistry.getEquipmentSeed && DataRegistry.getEquipmentSeed().greenSets) || [];
+    for (let ski = 0; ski < setKeys.length; ski += 1) {
+      const sk = setKeys[ski];
+      const cnt = setPieceCounts[sk].size;
+      activeSetSummaries[sk] = cnt;
+      const setDef = seedSets.find((sd) => sd && sd.setId === sk);
+      if (setDef && Array.isArray(setDef.setBonuses)) {
+        for (let bi = 0; bi < setDef.setBonuses.length; bi += 1) {
+          const sb = setDef.setBonuses[bi];
+          if (sb && cnt >= (Number(sb.pieces) || 2)) {
+            if (sb.stats) applyStatBag(sb.stats);
+            if (sb.effectId) legendaryEffects[sb.effectId] = true;
+          }
+        }
+      }
     }
   }
 
@@ -2634,22 +2880,16 @@ function computeEffectiveStats(saveState) {
       charmResist += Number(ch.allResist || ch.bonusResist) || 0;
       charmShenfaBonus += Number(ch.shenfaBonus) || 0;
       charmQiRegenBonus += Number(ch.qiRegenBonus) || 0;
-      if (!isNormal) {
-        charmMF += Number(ch.mf) || 0;
-        atk += Number(ch.atk || ch.bonusAtk) || 0;
-      }
+      charmMF += Number(ch.mf) || 0;
+      atk += Number(ch.atk || ch.bonusAtk) || 0;
     }
     for (let i = 0; i < larges.length; i += 1) {
       const ch = larges[i];
       charmResist += Number(ch.allResist || ch.bonusResist) || 0;
-      if (!isNormal) {
-        charmMF += Number(ch.mf) || 0;
-        armorPen += Number(ch.armorPen || ch.bonusArmorPen) || 0;
-      }
+      charmMF += Number(ch.mf) || 0;
+      armorPen += Number(ch.armorPen || ch.bonusArmorPen) || 0;
     }
-    if (!isNormal) {
-      mf += charmMF;
-    }
+    mf += charmMF;
   }
 
   const progDerived = CharacterProgression.computeDerivedFromProgression(saveState, {
@@ -2660,6 +2900,7 @@ function computeEffectiveStats(saveState) {
     equipGenguBonus,
     equipShenshiBonus,
     specificResists,
+    maxResistBonuses,
     charmResist,
     charmShenfaBonus,
     buffResist: Number(buff.resistBonus) || 0,
@@ -2672,15 +2913,14 @@ function computeEffectiveStats(saveState) {
   drawSpeedBonus += progDerived.shenfaDrawBonus;
   weakspotScale += progDerived.shenfaWeakspotBonus;
   equipCritBonus += progDerived.shenfaCritBonus;
-  if (!isNormal) {
-    mf += progDerived.shenshiMfBonus + progDerived.paragonMfBonus + progDerived.permanentMfBonus;
-  }
+  mf += progDerived.shenshiMfBonus + progDerived.paragonMfBonus + progDerived.permanentMfBonus;
+  attackRating += (progDerived.level * arPerLevel) + Math.max(0, (progDerived.attrs.shenfa - 15) * 5);
 
   const unlockedBestiary = (saveState.bestiary && saveState.bestiary.unlocked) || {};
   const activeCoating = (saveState.professions && saveState.professions.alchemy && saveState.professions.alchemy.activeCoating) || { id: '', name: '', element: '', charges: 0 };
   const minArrowDmg = Math.max(1, Math.round(atk * 0.85));
   const maxArrowDmg = Math.max(minArrowDmg, Math.round(atk * 1.18));
-  const estDps = Math.round(((minArrowDmg + maxArrowDmg) * 0.5) * (1 + Math.min(0.60, drawSpeedBonus)) * 1.35);
+  const estDps = Math.round(((minArrowDmg + maxArrowDmg) * 0.5) * (1 + Math.min(0.80, drawSpeedBonus)) * 1.35);
   const defenseRating = Math.round(40 + progDerived.physReductionPct * 6 + (progDerived.attrs.gengu || 15) * 2.2);
 
   return {
@@ -2689,28 +2929,49 @@ function computeEffectiveStats(saveState) {
     maxArrowDmg,
     estDps,
     defenseRating,
-    dodgePct: Math.min(35, Math.round(dodgePct)),
+    attackRating: Math.round(attackRating),
+    dodgePct: Math.min(45, Math.round(dodgePct)),
+    fhr: Math.min(120, Math.round(fhr)),
+    moveSpeedPct: Math.min(80, Math.round(moveSpeedPct)),
+    piercePct: Math.min(95, Math.round(piercePct)),
+    lifeStealPct: Math.max(0, Math.round(lifeStealPct * 10) / 10),
+    manaStealPct: Math.max(0, Math.round(manaStealPct * 10) / 10),
+    effectiveLifeStealPct: Math.round(lifeStealPct * progDerived.leechEfficiency * 100) / 100,
+    effectiveManaStealPct: Math.round(manaStealPct * progDerived.leechEfficiency * 100) / 100,
+    cannotBeFrozen,
+    coldAbsorbPct: Math.min(40, Math.round(coldAbsorbPct)),
+    damageToManaPct: Math.min(80, Math.round(damageToManaPct)),
+    thorns: Math.round(thorns),
+    lifeOnKill: Math.round(lifeOnKill),
+    hpRegenPerSec: Math.round(hpRegenPerSec),
+    lightRadius: Math.round(lightRadius),
+    flatPhysReduction: Math.round(flatPhysReduction),
+    poisonLengthReducePct: Math.min(75, Math.round(poisonLengthReducePct)),
+    sentryMaxCount: Math.min(3, 2 + Math.max(0, sentryMaxBonus)),
+    sentryDmgBonus: Math.max(0, Math.round(sentryDmgBonus * 100) / 100),
     armorPen: Math.round(armorPen),
     extraArrows: Math.round(extraArrows),
     magMax: 6 + Math.max(0, Math.round(extraArrows)),
     weakspotScale: Math.min(0.85, Math.round(weakspotScale * 100) / 100),
     mf: Math.round(mf),
+    goldFindPct: Math.round(goldFindPct),
     charmMF: Math.round(charmMF),
     bossTimeSave: Math.min(2.8, Math.round(bossTimeSave * 100) / 100),
     stayExtend: Math.min(0.65, Math.round(stayExtend * 100) / 100),
-    drawSpeedBonus: Math.min(0.60, Math.round(drawSpeedBonus * 100) / 100),
+    drawSpeedBonus: Math.min(0.80, Math.round(drawSpeedBonus * 100) / 100),
     bossDmgBonus: Math.min(1.20, Math.round(bossDmgBonus * 100) / 100),
     weakCritBonus: Math.min(1.50, Math.round(weakCritBonus * 100) / 100),
     arrowRecoverChance: Math.min(0.65, Math.round(arrowRecoverChance * 100) / 100),
-    allMartialLevel: Math.min(6, Math.max(0, allMartialLevel)),
+    allMartialLevel: Math.min(10, Math.max(0, allMartialLevel)),
     freeFireCrowChance: Math.min(0.45, Math.round(freeFireCrowChance * 100) / 100),
     freeThunderChance: Math.min(0.45, Math.round(freeThunderChance * 100) / 100),
     martialProfile,
     legendaryEffects,
+    activeSetSummaries,
     maxHp: progDerived.maxHp,
     soupBuffPct: Number(buff.tempMaxHpPct) || 0,
     soupBuffName: String(buff.soupBuffName || ''),
-    qiCap: (saveState.qiCap || 100) + bondTotals.qiCapBonus + progDerived.shenshiQiBonus,
+    qiCap: (saveState.qiCap || 100) + bondTotals.qiCapBonus + progDerived.shenshiQiBonus + equipQiBonus,
     swayMult: Math.round(((Number(buff.swayMult) || 1.0) * bondTotals.swayMultFactor) * 1000) / 1000,
     qiRegenBonus: Math.round(((Number(buff.qiRegenBonus) || 0) + bondTotals.qiRegenBonus + charmQiRegenBonus) * 10) / 10,
     critBonus: Math.round(((Number(buff.critBonus) || 0) + bondTotals.critBonus + equipCritBonus) * 100) / 100,
@@ -2720,7 +2981,7 @@ function computeEffectiveStats(saveState) {
     smithGoldDiscount: bondTotals.smithGoldDiscount,
     bestiaryUnlockedMap: unlockedBestiary,
     slotStates,
-    charmsSealed: isNormal,
+    charmsSealed: false,
     level: progDerived.level,
     exp: progDerived.exp,
     expRequired: progDerived.expRequired,
@@ -2735,8 +2996,12 @@ function computeEffectiveStats(saveState) {
     physDamageMult: progDerived.physDamageMult,
     netResist: progDerived.netResist,
     resistPenalty: progDerived.resistPenalty,
-    shaPressurePct: progDerived.shaPressurePct,
-    fiveResists: progDerived.fiveResists,
+    realmPenaltyPct: progDerived.realmPenaltyPct,
+    leechEfficiency: progDerived.leechEfficiency,
+    chillDurationMult: progDerived.chillDurationMult,
+    deathExpLossPct: progDerived.deathExpLossPct,
+    fourResists: progDerived.fourResists,
+    fiveResists: progDerived.fourResists,
     resistDamageMult: progDerived.resistDamageMult,
     chillSlowAmplifier: progDerived.chillSlowAmplifier,
     paragonPoints: progDerived.paragonPoints,
@@ -4111,6 +4376,10 @@ module.exports = {
   completeDailyFixedAffixChallenge,
   EQUIPMENT_SLOTS,
   SLOT_CN_NAMES,
+  MIGRATIONS,
+  SAVE_SCHEMA_VERSION_V2,
+  computeSaveFnv1aChecksum,
+  runSaveMigrations,
   QIANKUN_TAB_CAPACITY,
   migrateEquipped5To10,
   normalizeEquipmentObject,

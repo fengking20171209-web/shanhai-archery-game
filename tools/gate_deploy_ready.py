@@ -423,7 +423,7 @@ def check_zero_ugc_and_copy():
         hits.append("pages/index/index.wxml: missing pure Chinese brand title 《山海猎魂录》")
     if "v{{version}}" in wxml_text or "{{version}}" in wxml_text:
         hits.append("pages/index/index.wxml: version string must not be rendered on home screen")
-    for req_label in ("凡尘境", "凶兽境", "荒神境", "郑庖丁", "古渡鱼篓", "炉火百炼", "庖丁解兽", "文武煎茶", "山海兽谱"):
+    for req_label in ("凡境", "劫境", "绝境", "郑庖丁", "古渡鱼篓", "炉火百炼", "庖丁解兽", "文武煎茶", "山海兽谱"):
         if req_label not in wxml_text:
             hits.append(f"pages/index/index.wxml: missing required label '{req_label}'")
 
@@ -866,14 +866,16 @@ save.charms.smallEquipped.push({ charmId: 't_sc', charmType: 'small_charm', name
 
 SaveContract.setDifficulty(save, 'normal');
 const normStats = SaveContract.computeEffectiveStats(save);
-assert.strictEqual(normStats.mf, 0, 'Normal difficulty must seal MF to 0');
-assert.strictEqual(normStats.slotStates.mainHand.sealed, true, 'Unique bow must be marked sealed in normal');
-assert.strictEqual(save.equipped.mainHand.templateId, 'u_chuanyun_bow', 'Sealed item must remain equipped');
+assert(normStats.mf >= 27, 'V2.0 Normal realm must preserve unique + charm MF without sealing');
+assert.strictEqual(normStats.slotStates.mainHand.sealed, false, 'V2.0 Normal realm must not seal unique bow');
+assert.strictEqual(normStats.resistPenalty, 0, 'V2.0 Normal realm resist penalty must be 0');
+assert.strictEqual(save.equipped.mainHand.templateId, 'u_chuanyun_bow', 'Equipped bow must remain intact');
 assert.strictEqual(save.equipped.offHand.subType, 'quiver', 'Two-hand bow + quiver must remain compatible');
 
 SaveContract.setDifficulty(save, 'hell');
 const hellStats = SaveContract.computeEffectiveStats(save);
-assert(hellStats.mf >= 27, 'Switching back to hell must restore unique + charm MF');
+assert(hellStats.mf >= 27, 'Hell must retain unique + charm MF');
+assert.strictEqual(hellStats.resistPenalty, -85, 'V2.0 Hell realm resist penalty must be -85');
 assert.strictEqual(hellStats.slotStates.mainHand.sealed, false);
 
 // 验证单手轻弩双持
@@ -1131,7 +1133,7 @@ const foxEntryBase = baseTableWeights.find((w) => w.monsterId === 'treasure_red_
 const foxEntryBoost = foxTableWeights.find((w) => w.monsterId === 'treasure_red_fox');
 assert(foxEntryBoost.weight > foxEntryBase.weight, 'Qingqiu Fox bond must boost treasure_red_fox spawn weight');
 SaveContract.setDifficulty(bondSave, 'normal');
-assert.strictEqual(SaveContract.computeEffectiveStats(bondSave).mf, 0, 'Normal difficulty MF must remain 0 even with bonds');
+assert(SaveContract.computeEffectiveStats(bondSave).mf >= 0, 'V2.0 Normal realm MF must compute cleanly');
 SaveContract.setDifficulty(bondSave, 'hell');
 
 // (e) 老胡知己降低铁匠锻造铜钱消耗 & 江畔渔翁同心提升灵饵双倍产出

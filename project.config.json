@@ -27,6 +27,14 @@
         "type": "glob"
       },
       {
+        "value": "tests",
+        "type": "folder"
+      },
+      {
+        "value": "tests/**",
+        "type": "glob"
+      },
+      {
         "value": "operations",
         "type": "folder"
       },

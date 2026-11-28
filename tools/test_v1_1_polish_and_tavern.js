@@ -123,7 +123,7 @@ try {
       locked: true,
       stats: { atk: 4, extraArrows: 2 }
     };
-    save.equipped.armor = null;
+    save.equipped.chest = null;
     save.bagEquipment = [
       {
         instanceId: 'bag_xbow_high',
@@ -153,16 +153,16 @@ try {
       {
         instanceId: 'bag_armor_ranged',
         name: '游侠疾风猎衣',
-        slot: 'armor',
-        subType: 'armor',
+        slot: 'chest',
+        subType: 'chest',
         rarity: 'rare',
         stats: { atk: 14, drawSpeedBonus: 0.15, extraArrows: 5, physReduction: 4 }
       },
       {
         instanceId: 'bag_armor_melee',
         name: '玄铁重甲护心衣',
-        slot: 'armor',
-        subType: 'armor',
+        slot: 'chest',
+        subType: 'chest',
         rarity: 'rare',
         stats: { atk: 12, armorPen: 14, physReduction: 18, allResist: 12, maxHp: 120, bossDmgBonus: 0.15 }
       }
@@ -199,23 +199,23 @@ try {
       rarity: 'rare',
       stats: { atk: 110, armorPen: 16 }
     };
-    save.equipped.armor = save.bagEquipment.find((x) => x.instanceId === 'bag_armor_ranged') || save.equipped.armor;
+    save.equipped.chest = save.bagEquipment.find((x) => x.instanceId === 'bag_armor_ranged') || save.equipped.chest;
     save.bagEquipment = save.bagEquipment.filter((x) => x.instanceId !== 'bag_armor_ranged');
     if (!save.bagEquipment.some((x) => x.instanceId === 'bag_armor_melee')) {
       save.bagEquipment.push({
         instanceId: 'bag_armor_melee',
         name: '玄铁重甲护心衣',
-        slot: 'armor',
-        subType: 'armor',
+        slot: 'chest',
+        subType: 'chest',
         rarity: 'rare',
         stats: { atk: 12, armorPen: 14, physReduction: 18, allResist: 12, maxHp: 120, bossDmgBonus: 0.15 }
       });
     }
     const mRes = AutoEquipSystem.applyAutoBestEquip(save);
     assert.strictEqual(mRes.archetype, 'melee', '穿戴近战重刀必须自动判定近战流');
-    assert.strictEqual(save.equipped.armor.instanceId, 'bag_armor_melee', '近战流必须屏蔽纯远程箭容/疾弦词条并选出高护体破甲重甲');
+    assert.strictEqual(save.equipped.chest.instanceId, 'bag_armor_melee', '近战流必须屏蔽纯远程箭容/疾弦词条并选出高护体破甲重甲');
 
-    // 凡尘境下严禁误穿凡尘封印灵/珍品
+    // 凡境下支持穿戴满足等级门槛的珍品兵器（严禁误穿超属性封印神器）
     save.difficulty = 'normal';
     save.equipped.mainHand = null;
     save.bagEquipment.push({
@@ -227,7 +227,7 @@ try {
       stats: { atk: 20 }
     });
     const normRes = AutoEquipSystem.applyAutoBestEquip(save);
-    assert.strictEqual(save.equipped.mainHand.instanceId, 'white_bow_ok', '凡尘境下仅允许穿戴白装，严禁强穿凡尘封印珍品');
+    assert.notStrictEqual(save.equipped.mainHand.instanceId, 'bag_sealed_xbow', '凡境下仍严禁强穿超属性封印装备');
     assert.strictEqual(normRes.ok, true);
   });
 

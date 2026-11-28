@@ -14,10 +14,18 @@ const StoryEngine = require('../../core/StoryEngine');
 const CampMinigames = require('../../core/CampMinigames');
 
 const SLOT_LABELS = {
-  mainHand: '主手兵器',
-  offHand: '副手箭囊/双持',
-  armor: '山林猎装',
-  helm: '束冠护额',
+  mainHand: '正手弓弩',
+  offHand: '副手箭袋/双持',
+  head: '头部冠胄',
+  amulet: '颈部玉佩',
+  chest: '胸部身甲',
+  gloves: '手部护腕',
+  belt: '腰部束带',
+  ringLeft: '左扳指',
+  ringRight: '右灵戒',
+  boots: '脚部战靴',
+  armor: '胸部身甲',
+  helm: '头部冠胄',
   ring: '玉韘灵戒'
 };
 
@@ -25,16 +33,22 @@ const SUBTYPE_LABELS = {
   two_hand_bow: '双手猎弓',
   heavy_crossbow: '双手重弩',
   hand_crossbow: '单手轻弩(可双持)',
-  quiver: '副手箭囊',
+  quiver: '副手箭袋',
+  chest: '护甲',
+  head: '冠胄',
+  gloves: '护腕',
+  belt: '腰带',
+  boots: '战靴',
+  amulet: '玉佩',
   armor: '护甲',
-  helm: '束冠',
+  helm: '冠胄',
   ring: '灵戒'
 };
 
 const DIFF_LABELS = {
-  normal: '凡尘境·休闲练箭',
-  nightmare: '凶兽境·寻宝开锋',
-  hell: '荒神境·暗金问鼎'
+  normal: '凡境·初涉山海',
+  nightmare: '劫境·天劫涤荡',
+  hell: '绝境·大荒问鼎'
 };
 
 function formatStatsLine(stats) {

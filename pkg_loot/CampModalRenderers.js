@@ -28,16 +28,25 @@ const ShanhaiGuideSystem = require('./ShanhaiGuideSystem');
 const DiabloSlateSystem = require('./DiabloSlateSystem');
 
 const DIFFICULTY_OPTIONS = [
-  { key: 'normal', label: '凡尘境', desc: '一至十五级 · 初入山海' },
-  { key: 'nightmare', label: '凶兽境', desc: '十六至三十级 · 凶兽试炼' }
+  { key: 'normal', label: '凡境', desc: '一至二十七级 · 初涉山海' },
+  { key: 'nightmare', label: '劫境', desc: '二十八至四十六级 · 天劫涤荡' },
+  { key: 'hell', label: '绝境', desc: '四十七至六十级 · 大荒绝境' }
 ];
 
 const SLOT_LABELS = {
-  mainHand: '主手兵器',
-  offHand: '副手箭囊',
-  armor: '身甲猎衣',
-  helm: '冠冕束巾',
-  ring: '扳指护佩'
+  mainHand: '正手弓弩',
+  offHand: '副手箭袋',
+  head: '头部冠胄',
+  amulet: '颈部玉佩',
+  chest: '胸部身甲',
+  gloves: '手部护腕',
+  belt: '腰部束带',
+  ringLeft: '左扳指',
+  ringRight: '右灵戒',
+  boots: '脚部战靴',
+  armor: '胸部身甲',
+  helm: '头部冠胄',
+  ring: '扳指玉佩'
 };
 
 const RARITY_COLORS = {

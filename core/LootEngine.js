@@ -45,9 +45,11 @@ function formatAffixText(af, val) {
     || af.key === 'iceResist'
     || af.key === 'lightningResist'
     || af.key === 'poisonResist'
-    || af.key === 'shaResist'
+    || af.key === 'fhr'
+    || af.key === 'piercePct'
     || af.key === 'dodgePct'
     || af.key === 'mf'
+    || af.key === 'goldFindPct'
   ) {
     return `${af.label}+${val}%`;
   }
@@ -236,7 +238,7 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       rarity: outRarity,
       rarityTier: 'legendary',
       qualityLabel: '古宝传奇',
-      reqLevel: Math.min(28, Math.max(1, Math.floor(Number(chosen.reqLevel) || 16))),
+      reqLevel: Math.min(60, Math.max(1, Math.floor(Number(chosen.reqLevel) || 16))),
       legendaryEffectId: chosen.legendaryEffectId || '',
       legendaryEffectName: chosen.legendaryEffectName || '',
       legendaryEffectDesc: chosen.legendaryEffectDesc || '',
@@ -334,8 +336,8 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
   if (rarity === 'rare') {
     if (base.subType === 'two_hand_bow' || base.subType === 'heavy_crossbow') {
       requirements = { bili: 45 };
-    } else if (base.slot === 'armor' || base.slot === 'legs' || base.slot === 'belt') {
-      requirements = { gengu: base.slot === 'armor' ? 50 : 35 };
+    } else if (base.slot === 'chest' || base.slot === 'gloves' || base.slot === 'belt') {
+      requirements = { gengu: base.slot === 'chest' ? 50 : 35 };
     } else if (base.subType === 'quiver' || base.subType === 'hand_crossbow' || base.slot === 'boots') {
       requirements = { shenfa: 38 };
     } else {

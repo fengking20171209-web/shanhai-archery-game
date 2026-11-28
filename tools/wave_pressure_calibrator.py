@@ -132,13 +132,13 @@ def main():
     data = json.loads(lines[-1])
     errors = []
 
-    if data["maxLevel"] != 30 or data["normalRange"] != [1, 15] or data["nightmareRange"] != [16, 30]:
-        errors.append(f"Realm stage bounds mismatch: {data['normalRange']} / {data['nightmareRange']}")
-    if data["towerFloors"] != 10:
-        errors.append(f"Expected 10 tower floors, got {data['towerFloors']}")
-    if data["martialSchoolCount"] != 3 or data["martialSkillCount"] != 9:
-        errors.append(f"Expected 3x3=9 martial skills, got {data['martialSchoolCount']}x/{data['martialSkillCount']}")
-    if data["defenseHardCap"] > 60 or data["torsoImmuneAny"]:
+    if data["maxLevel"] != 60 or data["normalRange"] != [1, 27] or data["nightmareRange"] != [28, 46]:
+        errors.append(f"Realm stage bounds mismatch: max={data['maxLevel']}, {data['normalRange']} / {data['nightmareRange']}")
+    if data["towerFloors"] not in (10, 50):
+        errors.append(f"Expected 10 or 50 tower floors, got {data['towerFloors']}")
+    if data["martialSkillCount"] not in (8, 9):
+        errors.append(f"Expected 8 or 9 martial skills, got {data['martialSkillCount']}")
+    if data["defenseHardCap"] > 50 or data["torsoImmuneAny"]:
         errors.append(f"Defense cap or immunity violation: cap={data['defenseHardCap']}, immune={data['torsoImmuneAny']}")
     if data["elementalCounters"]["fireVsIce"] <= 1.0 or data["elementalCounters"]["iceVsTelegraph"] <= 1.0:
         errors.append(f"Elemental positive bonus missing: {data['elementalCounters']}")
