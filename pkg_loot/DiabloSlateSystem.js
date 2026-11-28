@@ -41,10 +41,11 @@ const STASH_VAULT_TABS = Object.freeze([
 const RARITY_THEME = Object.freeze({
   white: { label: '凡品', text: '#E6E2D8', border: 'rgba(186, 180, 168, 0.58)', wellBg: 'rgba(28, 30, 36, 0.78)', ornate: false },
   common: { label: '凡品', text: '#E6E2D8', border: 'rgba(186, 180, 168, 0.58)', wellBg: 'rgba(28, 30, 36, 0.78)', ornate: false },
-  magic: { label: '灵品', text: '#63B8FF', border: 'rgba(89, 178, 255, 0.78)', wellBg: 'rgba(16, 36, 62, 0.76)', ornate: false },
-  rare: { label: '珍品', text: '#FFD84D', border: 'rgba(255, 216, 77, 0.86)', wellBg: 'rgba(54, 44, 14, 0.78)', ornate: false },
-  unique: { label: '暗金古宝', text: '#E0A746', border: '#D49B38', wellBg: 'rgba(58, 34, 12, 0.86)', ornate: true },
-  legendary: { label: '暗金古宝', text: '#E8B24E', border: '#E5AE47', wellBg: 'rgba(64, 36, 12, 0.88)', ornate: true }
+  magic: { label: '魔法蓝装', text: '#63B8FF', border: 'rgba(89, 178, 255, 0.78)', wellBg: 'rgba(16, 36, 62, 0.76)', ornate: false },
+  rare: { label: '亮金黄装', text: '#FFD84D', border: 'rgba(255, 216, 77, 0.86)', wellBg: 'rgba(54, 44, 14, 0.78)', ornate: false },
+  set: { label: '翠绿套装', text: '#38E065', border: '#2ECC71', wellBg: 'rgba(14, 52, 28, 0.84)', ornate: true },
+  unique: { label: '暗金传奇', text: '#E0A746', border: '#D49B38', wellBg: 'rgba(58, 34, 12, 0.86)', ornate: true },
+  legendary: { label: '暗金传奇', text: '#E8B24E', border: '#E5AE47', wellBg: 'rgba(64, 36, 12, 0.88)', ornate: true }
 });
 
 function getRarityTheme(r) {
@@ -621,7 +622,8 @@ function renderItemTooltipCard(ctx, canvas, save, ui, layout, helpers) {
     titleColor = rTheme.text;
     const slotCn = SaveContract.SLOT_CN_NAMES[item.slot] || '披挂';
     const reqLv = Number(item.reqLevel || item.minLevel || 1);
-    subTitle = `${rTheme.label} · ${slotCn}${reqLv > 1 ? ` · 需等级${Math.min(28, reqLv)}` : ''}`;
+    const tierTag = item.baseTierLabel ? `${item.baseTierLabel}底材 · ` : '';
+    subTitle = `${rTheme.label} · ${tierTag}${slotCn}${reqLv > 1 ? ` · 需等级${Math.min(60, reqLv)}` : ''}`;
     const buildCandidateExcludeOpts = (cand, explicitSlot) => {
       if (explicitSlot) return { excludeSlots: [explicitSlot] };
       if (!cand || typeof cand !== 'object') return undefined;
@@ -648,27 +650,61 @@ function renderItemTooltipCard(ctx, canvas, save, ui, layout, helpers) {
     if (st.allResist) statParts.push(`全抗+${st.allResist}%`);
     if (st.fireResist) statParts.push(`火抗+${st.fireResist}%`);
     if (st.iceResist) statParts.push(`冰抗+${st.iceResist}%`);
-    if (st.lightningResist) statParts.push(`雷抗+${st.lightningResist}%`);
+    if (st.lightningResist) statParts.push(`电抗+${st.lightningResist}%`);
     if (st.poisonResist) statParts.push(`毒抗+${st.poisonResist}%`);
-    if (st.shaResist) statParts.push(`煞抗+${st.shaResist}%`);
+    if (st.maxFireResist) statParts.push(`火抗上限+${st.maxFireResist}%`);
+    if (st.iasPct) statParts.push(`攻速+${st.iasPct}%`);
+    if (st.fhr) statParts.push(`受创恢复+${st.fhr}%`);
+    if (st.moveSpeedPct) statParts.push(`移速+${st.moveSpeedPct}%`);
+    if (st.piercePct) statParts.push(`穿透+${st.piercePct}%`);
+    if (st.lifeStealPct) statParts.push(`吸生+${st.lifeStealPct}%`);
+    if (st.manaStealPct) statParts.push(`吸灵+${st.manaStealPct}%`);
+    if (st.cannotBeFrozen) statParts.push('无法被冰冻');
     if (st.critBonus) statParts.push(`暴击+${Math.round(st.critBonus * 100)}%`);
     if (st.drawSpeedBonus) statParts.push(`蓄力+${Math.round(st.drawSpeedBonus * 100)}%`);
     if (st.stayExtend) statParts.push(`凝神+${Math.round(st.stayExtend * 100)}%`);
-    if (st.allMartialLevel) statParts.push(`武艺全技+${st.allMartialLevel}`);
+    if (st.allMartialLevel) statParts.push(`弓箭全技+${st.allMartialLevel}`);
     if (st.biliBonus) statParts.push(`臂力+${st.biliBonus}`);
     if (st.shenfaBonus) statParts.push(`身法+${st.shenfaBonus}`);
-    if (st.mf) statParts.push(`寻宝+${st.mf}%`);
+    if (st.mf) statParts.push(`寻珍+${st.mf}%`);
+    if (st.goldFindPct) statParts.push(`铜钱+${st.goldFindPct}%`);
     for (let si = 0; si < statParts.length; si += 3) {
       lines.push({ text: statParts.slice(si, si + 3).join('  ·  '), color: '#9CC8FF' });
     }
     if (item.legendaryEffectName) {
-      lines.push({ text: `【${item.legendaryEffectName}】${item.legendaryEffectDesc || ''}`.slice(0, 30), color: '#E8A844' });
+      lines.push({ text: `【${item.legendaryEffectName}】${item.legendaryEffectDesc || ''}`.slice(0, 34), color: '#E8A844' });
+    }
+    if (item.setId) {
+      const ShanhaiLootCatalogV2 = require('./ShanhaiLootCatalogV2');
+      const setDef = ShanhaiLootCatalogV2.getSetDefinition(item.setId);
+      let wornCount = 0;
+      const wornNames = new Set();
+      for (let k = 0; k < SaveContract.EQUIPMENT_SLOTS.length; k += 1) {
+        const eqIt = save.equipped && save.equipped[SaveContract.EQUIPMENT_SLOTS[k]];
+        if (eqIt && eqIt.setId === item.setId) {
+          wornNames.add(eqIt.templateId || eqIt.setItemId || eqIt.name);
+        }
+      }
+      wornCount = wornNames.size;
+      if (Array.isArray(item.partialItemBonuses)) {
+        for (let pi = 0; pi < item.partialItemBonuses.length; pi += 1) {
+          const pb = item.partialItemBonuses[pi];
+          const activePb = wornCount >= (pb.minPieces || 2);
+          lines.push({ text: `◈ ${pb.label}`, color: activePb ? '#38E065' : '#6A8B74' });
+        }
+      }
+      if (setDef) {
+        lines.push({ text: `【${setDef.setName}】已披挂 ${wornCount}/${setDef.pieces.length} 件`, color: '#52FF7E' });
+        for (let sbi = 0; sbi < setDef.setBonuses.length; sbi += 1) {
+          const sb = setDef.setBonuses[sbi];
+          const activeSb = wornCount >= sb.pieces;
+          lines.push({ text: sb.label.slice(0, 34), color: activeSb ? '#38E065' : '#5E7364' });
+        }
+      }
     }
     if (!reqCheck.met && reqCheck.missing.length > 0) {
       const missTxt = reqCheck.missing.map((m) => `${m.label}需${m.required}（现${m.current}）`).join(' · ');
       lines.push({ text: `未达门槛：${missTxt}`, color: '#FF5A52' });
-    } else if (save.difficulty === 'normal' && item.rarity !== 'white' && item.rarity !== 'common') {
-      lines.push({ text: '凡尘境暂封高阶灵效（入凶兽境全额解封）', color: '#FF8A65' });
     }
   } else if (charm) {
     title = cleanDisplayName(charm.name || '太古护身符');
@@ -884,7 +920,7 @@ function renderItemTooltipCard(ctx, canvas, save, ui, layout, helpers) {
     }
   }
 
-  const lineCount = Math.min(4, lines.length);
+  const lineCount = Math.min(6, lines.length);
   const btnRowH = actions.length > 0 ? 30 : 0;
   const cardH = 48 + lineCount * 15 + btnRowH + 10;
   const anchorY = Number(sel.anchorY) || (panelY + panelH * 0.5);

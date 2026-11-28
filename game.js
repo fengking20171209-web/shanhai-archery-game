@@ -52,6 +52,7 @@ const RARITY_COLORS = {
   common: '#E6E2D8',
   magic: '#59B2FF',
   rare: '#FFD84D',
+  set: '#38E065',
   unique: '#D49B38',
   legendary: '#D49B38'
 };
@@ -59,10 +60,11 @@ const RARITY_COLORS = {
 const RARITY_LABELS = {
   white: '凡品',
   common: '凡品',
-  magic: '灵品',
-  rare: '珍品',
-  unique: '古宝传奇',
-  legendary: '古宝传奇'
+  magic: '魔法蓝装',
+  rare: '亮金黄装',
+  set: '翠绿套装',
+  unique: '暗金传奇',
+  legendary: '暗金传奇'
 };
 
 const CAMP_BUILDINGS = [

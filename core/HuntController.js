@@ -1329,6 +1329,20 @@ function createHuntController(deps) {
           st.playerShieldHp = 0;
         }
       }
+      if (st.shennongWardCooldown > 0) {
+        st.shennongWardCooldown = Math.max(0, st.shennongWardCooldown - dtReal);
+      }
+      if (st.shennongDrTimer > 0) {
+        st.shennongDrTimer = Math.max(0, st.shennongDrTimer - dtReal);
+      }
+      if (st.playerHp > 0 && st.playerStats && (Number(st.playerStats.hpRegenPerSec) || 0) > 0) {
+        st._hpRegenAccum = (st._hpRegenAccum || 0) + Number(st.playerStats.hpRegenPerSec) * dtReal;
+        if (st._hpRegenAccum >= 1) {
+          const rHeal = Math.floor(st._hpRegenAccum);
+          st._hpRegenAccum -= rHeal;
+          st.playerHp = Math.min(st.playerMaxHp || 120, st.playerHp + rHeal);
+        }
+      }
       if (st.poisonTimer > 0) {
         st.poisonTimer = Math.max(0, st.poisonTimer - dtReal);
         st.poisonTickTimer = (st.poisonTickTimer || 0) - dtReal;
@@ -2253,9 +2267,10 @@ function createHuntController(deps) {
       const sourceName = o.sourceName || (st.boss && st.boss.active ? st.boss.name : '精怪袭击');
       const martialProfile = (st.playerStats && st.playerStats.martialProfile) || {};
 
-      if (o.isMelee && (Number(martialProfile.meleeDodgeChance) || 0) > 0 && Math.random() < martialProfile.meleeDodgeChance) {
+      if ((o.isMelee && (Number(martialProfile.meleeDodgeChance) || 0) > 0 && Math.random() < martialProfile.meleeDodgeChance)
+        || ((Number(st.playerStats && st.playerStats.dodgePct) || 0) > 0 && Math.random() * 100 < Number(st.playerStats.dodgePct))) {
         AudioManager.play('bow_draw');
-        this.spawnFloatText(st, st.width * 0.5, st.height * 0.44, '迎风破妄 · 残影免伤！', '#7bdcb5', 16, true);
+        this.spawnFloatText(st, st.width * 0.5, st.height * 0.44, '凌波微步 · 残影闪避！', '#7bdcb5', 16, true);
         return { survived: true, dodged: true };
       }
 
@@ -2263,6 +2278,17 @@ function createHuntController(deps) {
         ? ((st.playerStats && typeof st.playerStats.resistDamageMult === 'number') ? st.playerStats.resistDamageMult : 1.0)
         : ((st.playerStats && typeof st.playerStats.physDamageMult === 'number') ? st.playerStats.physDamageMult : 1.0);
       let dmg = Math.max(1, Math.round((Number(damage) || 0) * defMult));
+      if (!o.isElemental && (Number(st.playerStats && st.playerStats.flatPhysReduction) || 0) > 0) {
+        dmg = Math.max(1, dmg - Number(st.playerStats.flatPhysReduction));
+      }
+      if ((st.shennongDrTimer || 0) > 0) {
+        dmg = Math.max(1, Math.round(dmg * 0.70));
+      }
+      if ((o.applyChill || o.elementType === 'ice') && (Number(st.playerStats && st.playerStats.coldAbsorbPct) || 0) > 0) {
+        const absAmt = Math.round(dmg * (Number(st.playerStats.coldAbsorbPct) / 100));
+        dmg = Math.max(1, dmg - absAmt);
+        st.playerHp = Math.min(Number(st.playerMaxHp) || 120, (st.playerHp || 0) + Math.max(1, Math.floor(absAmt * 0.5)));
+      }
 
       const maxHp = Math.max(120, Number(st.playerMaxHp) || 120);
       if (!o.isBossFullUltimate) {
@@ -2326,10 +2352,16 @@ function createHuntController(deps) {
         this.pushScreenFx(st, o.hitFxType);
       }
       if (o.applyChill) {
-        st.chillSlowTimer = Math.max(st.chillSlowTimer || 0, 3.5);
+        if (st.playerStats && st.playerStats.cannotBeFrozen) {
+          this.spawnFloatText(st, st.width * 0.5, st.height * 0.46, '寒鸦护体 · 免疫冰冻！', '#70d6ff', 14, true);
+        } else {
+          const chillMult = (st.playerStats && Number(st.playerStats.chillDurationMult)) || 1.0;
+          st.chillSlowTimer = Math.max(st.chillSlowTimer || 0, 3.5 * chillMult);
+        }
       }
       if (o.applyPoison) {
-        st.poisonTimer = Math.max(st.poisonTimer || 0, 4.0);
+        const pRed = 1 - ((Number(st.playerStats && st.playerStats.poisonLengthReducePct) || 0) / 100);
+        st.poisonTimer = Math.max(st.poisonTimer || 0, Math.max(0.8, 4.0 * pRed));
         st.poisonTickTimer = 1.0;
       }
       if (o.applySluggish) {
@@ -2382,6 +2414,35 @@ function createHuntController(deps) {
           '气血跌破三成！速用凝神缓时避其锋芒！',
           1.5
         );
+      }
+
+      const d2mPct = Number(st.playerStats && st.playerStats.damageToManaPct) || 0;
+      if (d2mPct > 0 && dmg > 0) {
+        const addQi = Math.max(1, Math.round(dmg * (d2mPct / 100)));
+        st.qi = Math.min((st.playerStats && st.playerStats.qiCap) || 100, (st.qi || 0) + addQi);
+      }
+      if (effects.kui_ox_drum_shock && Math.random() < 0.20 && Array.isArray(st.monsters)) {
+        for (let ki = 0; ki < st.monsters.length; ki += 1) {
+          const km = st.monsters[ki];
+          if (km && km.alive) {
+            const cut = Math.max(1, Math.round(km.hp * 0.15));
+            km.hp = Math.max(1, km.hp - cut);
+            km.hitFlashTimer = 0.08;
+          }
+        }
+        this.spawnFloatText(st, st.width * 0.5, st.height * 0.38, '夔鼓震雷 · 群怪削血！', '#38E065', 16, true);
+      }
+      if (st.playerHp > 0 && (st.playerHp / maxHp) < 0.35) {
+        if (effects.shennong_herbal_ward && (st.shennongWardCooldown || 0) <= 0) {
+          const wHeal = Math.max(1, Math.round(maxHp * 0.45));
+          st.playerHp = Math.min(maxHp, st.playerHp + wHeal);
+          st.poisonTimer = 0;
+          st.chillSlowTimer = 0;
+          st.shennongDrTimer = 1.5;
+          st.shennongWardCooldown = 15.0;
+          st.shennongWardMaxCd = 15.0;
+          this.spawnFloatText(st, st.width * 0.5, st.height * 0.36, `神农护体！气血+${wHeal} 驱散冰毒`, '#38E065', 17, true);
+        }
       }
 
       if (st.playerHp <= 0) {
@@ -3217,11 +3278,42 @@ function createHuntController(deps) {
       st.bannerTimer = 3.8;
     },
 
-    applyOnHitLegendaryAndAffixEffects(st, res, isBossHit) {
+    applyOnHitLegendaryAndAffixEffects(st, res, isBossHit, fromSentry) {
       const save = getSave();
       const effects = (st.playerStats && st.playerStats.legendaryEffects) || {};
       const charge = Number(res.chargeRatio) || 0;
       let refundedArrow = false;
+
+      // 玩家本体命中双吸（神机弩卫绝不触发双吸）
+      if (!fromSentry && res.damage > 0 && st.playerStats) {
+        const lsPct = Number(st.playerStats.effectiveLifeStealPct) || 0;
+        if (lsPct > 0) {
+          const healLs = Math.max(1, Math.round(res.damage * (lsPct / 100)));
+          st.playerHp = Math.min(st.playerMaxHp || 120, (st.playerHp || 0) + healLs);
+        }
+        const msPct = Number(st.playerStats.effectiveManaStealPct) || 0;
+        if (msPct > 0) {
+          const gainMs = Math.max(1, Math.round(res.damage * (msPct / 100)));
+          st.qi = Math.min(st.playerStats.qiCap || 100, (st.qi || 0) + gainMs);
+        }
+      }
+
+      // 【金乌落日弓】命中触发小范围阳炎溅射火伤 +18
+      if (!fromSentry && effects.jinwu_sun_splash) {
+        this.spawnBurstParticles(st, res.x, res.y, '#ff7b29', 9);
+        const splashDmg = 18;
+        if (Array.isArray(st.monsters)) {
+          for (let si = 0; si < st.monsters.length; si += 1) {
+            const sm = st.monsters[si];
+            if (!sm || !sm.alive) continue;
+            if (Math.hypot(sm.x - res.x, sm.y - res.y) <= 86) {
+              sm.hp = Math.max(0, sm.hp - splashDmg);
+              sm.hitFlashTimer = 0.06;
+              if (sm.hp <= 0) this.handleMonsterKilled(st, sm, false);
+            }
+          }
+        }
+      }
 
       if (effects.houyi_sun_burn_pierce && charge >= 0.95) {
         this.spawnBurstParticles(st, res.x, res.y, '#ff9430', 10);
@@ -3582,11 +3674,13 @@ function createHuntController(deps) {
           this.maybeTriggerFreeEquipMartialProc(st, res.x, res.y, finalDmg);
         }
 
+        const equipPierceChance = ((Number(st.playerStats && st.playerStats.piercePct) || 0) / 100);
+        const totalPierceChance = Math.max(Number(impactPoint.pierceChance) || 0, equipPierceChance);
         if (impactPoint.skillId === 'explosive_fire_crow') {
           this.triggerFireCrowBlast(st, res.x, res.y, finalDmg, 1.0);
         } else if (impactPoint.skillId === 'xuanming_freeze') {
           this.triggerXuanmingFreeze(st, res.x, res.y);
-        } else if (impactPoint.skillId === 'soul_pierce' && (impactPoint.pierceChance || 0) > 0 && Math.random() < impactPoint.pierceChance) {
+        } else if (!impactPoint.fromSentry && totalPierceChance > 0 && Math.random() < totalPierceChance) {
           let backTarget = null;
           for (let bi = 0; bi < st.monsters.length; bi += 1) {
             const bm = st.monsters[bi];
@@ -3660,6 +3754,9 @@ function createHuntController(deps) {
       }
       st.killsCount = (st.killsCount || 0) + 1;
       st.score += (m.score || 20) + (isCrit ? 8 : 0);
+      if (st.playerStats && (Number(st.playerStats.lifeOnKill) || 0) > 0) {
+        st.playerHp = Math.min(st.playerMaxHp || 120, (st.playerHp || 0) + Number(st.playerStats.lifeOnKill));
+      }
       if (m.guaranteedTripleBeam && st.isGodBowPrologue && st.godBowPrologue && st.godBowPrologue.active) {
         st.godBowPrologue.triggerClimaxLootBeams({
           onLootBeamBurst: (beams) => this.triggerPrologueTripleBeams(st, beams)

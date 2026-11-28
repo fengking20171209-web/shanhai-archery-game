@@ -141,7 +141,7 @@ function registerSubpackageExport(n, m) { if (n && m) subpackageExports[String(n
 function getSubpackageExport(n) {
 const k = String(n || '');
 if (subpackageExports[k]) return subpackageExports[k];
-if (!PlatformAdapter.hasWx() && typeof process !== 'undefined' && process && process.versions && process.versions.node && (k === 'pkg_tavern' || k === 'pkg_loot')) {
+if (typeof process !== 'undefined' && process && process.versions && process.versions.node && (k === 'pkg_tavern' || k === 'pkg_loot')) {
 try {
 const m = require(['..', k, 'game'].join('/'));
 if (k === 'pkg_tavern' && m && m.TavernSystem) return (subpackageExports[k] = m.TavernSystem);

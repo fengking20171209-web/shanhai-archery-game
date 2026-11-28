@@ -38,8 +38,9 @@ const RARITY_RANK = {
   common: 1,
   magic: 2,
   rare: 3,
-  unique: 4,
-  legendary: 4
+  set: 4,
+  unique: 5,
+  legendary: 5
 };
 
 function fnv1aUint32(str) {
@@ -2849,7 +2850,12 @@ function computeEffectiveStats(saveState) {
   }
   const setKeys = Object.keys(setPieceCounts);
   if (setKeys.length > 0) {
-    const seedSets = (DataRegistry.getEquipmentSeed && DataRegistry.getEquipmentSeed().greenSets) || [];
+    const AssetLoaderRef = require('./AssetLoader');
+    const pkgLoot = AssetLoaderRef && typeof AssetLoaderRef.getSubpackageExport === 'function'
+      ? AssetLoaderRef.getSubpackageExport('pkg_loot')
+      : null;
+    const catSets = (pkgLoot && pkgLoot.ShanhaiLootCatalogV2 && pkgLoot.ShanhaiLootCatalogV2.GREEN_SETS_4) || [];
+    const seedSets = catSets.concat((DataRegistry.getEquipmentSeed && DataRegistry.getEquipmentSeed().greenSets) || []);
     for (let ski = 0; ski < setKeys.length; ski += 1) {
       const sk = setKeys[ski];
       const cnt = setPieceCounts[sk].size;

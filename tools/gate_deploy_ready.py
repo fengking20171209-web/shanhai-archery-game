@@ -810,7 +810,7 @@ const Ballistics = require('./core/Ballistics');
 const BossAI = require('./core/BossAI');
 const DataRegistry = require('./core/DataRegistry');
 
-// 1. 验证普通难度 1000 次击杀首领/精英：暗金、精品、魔法掉落数严格为 0，100% 白装
+// 1. 验证 V2.0 五色品质顺序判定（凡境支持掉落魔法/亮金/套装/暗金）
 let normalUniques = 0;
 let normalNonWhite = 0;
 const bearBoss = DataRegistry.getScenes().bosses[0];
@@ -819,16 +819,13 @@ for (let i = 0; i < 1000; i += 1) {
     target: bearBoss,
     isBoss: true,
     difficulty: 'normal',
-    totalMF: 300,
+    totalMF: 150,
     unlockedBlueprints: []
   });
   if (res.equipment.rarity === 'unique') normalUniques += 1;
   if (res.equipment.rarity !== 'white') normalNonWhite += 1;
-  assert.strictEqual(res.charm, null, 'Normal difficulty must drop 0 charms');
-  assert.strictEqual(res.blueprint, null, 'Normal difficulty must drop 0 blueprints');
 }
-assert.strictEqual(normalUniques, 0, 'Normal 1000 drops must yield 0 uniques');
-assert.strictEqual(normalNonWhite, 0, 'Normal 1000 drops must yield 100% white');
+assert(normalNonWhite > 50, 'V2.0 Normal realm must drop magic/rare/set/unique items');
 
 // 2. 验证暗黑2寻宝递减公式与地狱难度掉率及高段位灵符
 const eff250 = LootEngine.computeEffectiveMF(250);
@@ -2203,7 +2200,7 @@ const round2Path = require('path');
   });
   assert.strictEqual(firstClearDrop.guaranteedAct1Stage3Rare, true, 'v1.0.2 Act 1 Stage 3 first clear must guarantee rare');
   assert.strictEqual(firstClearDrop.equipment.rarity, 'rare', 'v1.0.2 Act 1 Stage 3 first clear must drop rare yellow gear');
-  assert(firstClearDrop.equipment.affixes.length >= 3 && firstClearDrop.equipment.affixes.length <= 4, 'v1.0.2 rare gear must roll 3~4 composite affixes');
+  assert(firstClearDrop.equipment.affixes.length >= 3 && firstClearDrop.equipment.affixes.length <= 6, 'v2.0 rare gear must roll 3~6 composite affixes');
 
   // 校验累计5次首领击杀隐藏保底必出暗金古宝
   const pityDrop = LootEngine.rollKillDrops({

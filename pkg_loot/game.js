@@ -10,6 +10,7 @@ const HearthstonePortraitSystem = require('./HearthstonePortraitSystem');
 const ShanhaiGuideSystem = require('./ShanhaiGuideSystem');
 const DiabloSlateSystem = require('./DiabloSlateSystem');
 const CampModalRenderers = require('./CampModalRenderers');
+const ShanhaiLootCatalogV2 = require('./ShanhaiLootCatalogV2');
 
 if (typeof LootLockerCeremony.resetFailedSprites === 'function') {
   LootLockerCeremony.resetFailedSprites();
@@ -28,7 +29,8 @@ const LOOT_PACK_EXPORT = {
   HearthstonePortraitSystem,
   ShanhaiGuideSystem,
   DiabloSlateSystem,
-  CampModalRenderers
+  CampModalRenderers,
+  ShanhaiLootCatalogV2
 };
 
 if (AssetLoader && typeof AssetLoader.registerSubpackageExport === 'function') {

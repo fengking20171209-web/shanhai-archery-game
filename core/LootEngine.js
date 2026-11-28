@@ -1,13 +1,22 @@
 const DataRegistry = require('./DataRegistry');
 const ReleaseConfig = require('./ReleaseConfig');
+const AssetLoader = require('./AssetLoader');
+
+function getLootCatalogV2() {
+  const exp = AssetLoader && typeof AssetLoader.getSubpackageExport === 'function'
+    ? AssetLoader.getSubpackageExport('pkg_loot')
+    : null;
+  return (exp && exp.ShanhaiLootCatalogV2) ? exp.ShanhaiLootCatalogV2 : null;
+}
 
 const RARITY_META = Object.freeze({
   common: { id: 'common', label: '凡品', color: '#E6E2D8', borderColor: '#E6E2D8', rank: 1 },
   white: { id: 'common', label: '凡品', color: '#E6E2D8', borderColor: '#E6E2D8', rank: 1 },
-  magic: { id: 'magic', label: '灵品', color: '#59B2FF', borderColor: '#59B2FF', rank: 2 },
-  rare: { id: 'rare', label: '珍品', color: '#FFD84D', borderColor: '#FFD84D', rank: 3 },
-  legendary: { id: 'legendary', label: '古宝传奇', color: '#D49B38', borderColor: '#D49B38', rank: 4 },
-  unique: { id: 'legendary', label: '古宝传奇', color: '#D49B38', borderColor: '#D49B38', rank: 4 }
+  magic: { id: 'magic', label: '魔法蓝装', color: '#59B2FF', borderColor: '#59B2FF', rank: 2 },
+  rare: { id: 'rare', label: '亮金黄装', color: '#FFD84D', borderColor: '#FFD84D', rank: 3 },
+  set: { id: 'set', label: '翠绿套装', color: '#38E065', borderColor: '#2ECC71', rank: 4 },
+  legendary: { id: 'legendary', label: '暗金传奇', color: '#D49B38', borderColor: '#D49B38', rank: 5 },
+  unique: { id: 'legendary', label: '暗金传奇', color: '#D49B38', borderColor: '#D49B38', rank: 5 }
 });
 
 const BOSS_LEGENDARY_PITY_THRESHOLD = 5;
@@ -17,7 +26,7 @@ function getRarityMeta(rarity) {
 }
 
 function isLegendaryRarity(rarity) {
-  return rarity === 'legendary' || rarity === 'unique';
+  return rarity === 'legendary' || rarity === 'unique' || rarity === 'set';
 }
 
 function isCommonRarity(rarity) {
@@ -84,31 +93,34 @@ function computeTargetWeaponAtk(itemLevel, rarity) {
  */
 const DIFFICULTY_DROP_TABLE = {
   normal: {
-    unique: 0,
-    rare: 0,
-    magic: 0,
-    smallCharm: 0,
-    largeCharm: 0,
+    unique: 0.005,
+    set: 0.012,
+    rare: 0.065,
+    magic: 0.36,
+    smallCharm: 0.04,
+    largeCharm: 0.03,
     eliteBlueprint: 0,
     bossBlueprint: 0
   },
   nightmare: {
-    unique: 0.006,
-    rare: 0.08,
+    unique: 0.010,
+    set: 0.020,
+    rare: 0.095,
     magic: 0.45,
     smallCharm: 0.07,
     largeCharm: 0.06,
-    eliteBlueprint: 0.06,
-    bossBlueprint: 0.18
+    eliteBlueprint: 0,
+    bossBlueprint: 0
   },
   hell: {
     unique: 0.025,
+    set: 0.032,
     rare: 0.12,
     magic: 0.55,
-    smallCharm: 0.04,
-    largeCharm: 0.03,
-    eliteBlueprint: 0.10,
-    bossBlueprint: 0.28
+    smallCharm: 0.05,
+    largeCharm: 0.04,
+    eliteBlueprint: 0,
+    bossBlueprint: 0
   }
 };
 
@@ -132,28 +144,25 @@ function makeItemId(prefix, rngFn) {
 function computeEffectiveMF(rawMF) {
   const mf = Math.max(0, Number(rawMF) || 0);
   if (mf <= 0) {
-    return { rawMF: 0, uniqueMF: 0, rareMF: 0, magicMF: 0 };
+    return { rawMF: 0, uniqueMF: 0, setMF: 0, rareMF: 0, magicMF: 0 };
   }
   return {
     rawMF: mf,
     uniqueMF: (mf * 250) / (mf + 250),
+    setMF: (mf * 500) / (mf + 500),
     rareMF: (mf * 600) / (mf + 600),
     magicMF: mf
   };
 }
 
 /**
- * 单次顺序成色判定：暗金 -> 精品 -> 魔法 -> 白装
+ * 单次顺序成色判定：暗金 -> 翠绿套装 -> 亮金黄装 -> 魔法蓝装 -> 凡品白装
  */
 function rollEquipmentRarity(difficulty, rawMF, rngFn) {
   const rand = typeof rngFn === 'function' ? rngFn : Math.random;
   const diffKey = DIFFICULTY_DROP_TABLE[difficulty] ? difficulty : 'normal';
-
-  if (diffKey === 'normal') {
-    if (!ReleaseConfig.AUDIT_SAFE_MODE && ReleaseConfig.DEBUG_SKY_BEAM) {
-      return 'unique';
-    }
-    return 'white';
+  if (!ReleaseConfig.AUDIT_SAFE_MODE && ReleaseConfig.DEBUG_SKY_BEAM) {
+    return 'unique';
   }
 
   const base = DIFFICULTY_DROP_TABLE[diffKey];
@@ -162,6 +171,11 @@ function rollEquipmentRarity(difficulty, rawMF, rngFn) {
   const chanceUnique = Math.min(0.45, base.unique * (1 + eff.uniqueMF / 100));
   if (rand() < chanceUnique) {
     return 'unique';
+  }
+
+  const chanceSet = Math.min(0.40, (base.set || 0) * (1 + (eff.setMF || 0) / 100));
+  if (chanceSet > 0 && rand() < chanceSet) {
+    return 'set';
   }
 
   const chanceRare = Math.min(0.65, base.rare * (1 + eff.rareMF / 100));
@@ -186,14 +200,42 @@ function randRange(min, max, isFloat, rngFn) {
   return Math.floor(min + r * (max - min + 0.999));
 }
 
-function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn) {
+function defaultAlvlForDifficulty(difficulty) {
+  if (difficulty === 'hell') return 60;
+  if (difficulty === 'nightmare') return 38;
+  return 16;
+}
+
+function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn, extraOpts) {
   const explicitRng = typeof rngFn === 'function' ? rngFn : null;
   const rand = explicitRng || Math.random;
+  const opts = extraOpts || {};
+  const alvl = Math.max(1, Math.min(60, Math.floor(Number(opts.alvl || defaultAlvlForDifficulty(difficulty)))));
+  const catalogV2 = getLootCatalogV2();
   const seed = DataRegistry.getEquipmentSeed();
+
+  if (rarity === 'set' && catalogV2) {
+    return catalogV2.rollV2SetPiece({
+      alvl,
+      inKuiOxValley: Boolean(opts.inKuiOxValley),
+      slot: opts.slot || '',
+      rngFn: rand
+    });
+  }
 
   if (rarity === 'legendary' || rarity === 'unique') {
     const legendaries = seed.legendaries || [];
     const uniques = seed.uniques || [];
+    const combinedLegacy = legendaries.concat(uniques);
+    const hasLegacyMatch = preferredUniqueId && combinedLegacy.some((u) => u.uniqueId === preferredUniqueId);
+    if (catalogV2 && !hasLegacyMatch && rarity !== 'legendary') {
+      return catalogV2.rollV2UniqueItem({
+        alvl,
+        preferredUniqueId: preferredUniqueId || '',
+        slot: opts.slot || '',
+        rngFn: rand
+      });
+    }
     let chosen = null;
 
     if (rarity === 'legendary' && legendaries.length > 0) {
@@ -247,6 +289,52 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       stats: Object.assign({}, chosen.stats),
       lore: chosen.lore || ''
     };
+  }
+
+  if (catalogV2 && !opts.legacyPool) {
+    if (rarity === 'rare') {
+      return catalogV2.generateSixStepRareEquipment({
+        alvl,
+        slot: opts.slot || '',
+        forcedTier: opts.forcedTier || '',
+        subSeed: opts.subSeed,
+        rngFn: rand
+      });
+    }
+    if (rarity === 'magic') {
+      return catalogV2.generateMagicEquipmentV2({
+        alvl,
+        slot: opts.slot || '',
+        forcedTier: opts.forcedTier || '',
+        subSeed: opts.subSeed,
+        rngFn: rand
+      });
+    }
+    if (rarity === 'white' || rarity === 'common') {
+      const b = catalogV2.pickBaseForAlvl(alvl, opts.slot || '', opts.forcedTier || '', rand);
+      const wId = makeItemId('eq_w', explicitRng);
+      return {
+        instanceId: wId,
+        uid: wId,
+        templateId: b.baseId,
+        baseTier: b.tier,
+        baseTierLabel: b.tierLabel,
+        name: b.name,
+        slot: b.slot,
+        subType: b.subType,
+        rarity: rarity === 'common' ? 'common' : 'white',
+        rarityTier: 'common',
+        qualityLabel: '凡品',
+        itemLevel: alvl,
+        reqLevel: Math.max(1, b.minLv || 1),
+        maxSockets: b.maxSockets || 0,
+        sockets: 0,
+        socketedGems: [],
+        requirements: b.requirements ? Object.assign({}, b.requirements) : undefined,
+        affixes: [],
+        stats: Object.assign({}, b.baseStats || {})
+      };
+    }
   }
 
   const bases = seed.whiteBases || [];
