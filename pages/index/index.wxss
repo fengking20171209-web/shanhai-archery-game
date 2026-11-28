@@ -1001,6 +1001,17 @@
 .settle-line {
   padding: 6rpx 0;
   font-size: 24rpx;
+  line-height: 1.48;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.settle-line text {
+  display: block;
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
 .empty-tip {

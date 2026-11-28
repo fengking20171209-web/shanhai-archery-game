@@ -221,7 +221,9 @@ function updateAimState(aim, dtReal, canvasWidth, canvasHeight, playerStats, saf
 function sampleTrajectoryPoints(aim, canvasWidth, canvasHeight, outPoints, count) {
   const n = clamp(Number(count) || 7, 5, 8);
   const startX = canvasWidth * 0.5;
-  const startY = canvasHeight - 66;
+  const startY = (aim && typeof aim.bowOriginY === 'number' && aim.bowOriginY > 0)
+    ? aim.bowOriginY
+    : (canvasHeight - 92);
   const targetX = aim.impactCalibrated ? aim.impactX : (aim.crosshairX + (aim.windDrift || 0));
   const targetY = aim.impactCalibrated ? aim.impactY : (aim.crosshairY + (aim.gravityDrop || 0));
   const windDrift = aim.windDrift || 0;
@@ -260,7 +262,9 @@ function spawnArrowShot(arrowPool, aim, canvasWidth, canvasHeight, windForce, pl
   const effectiveCharge = aim.drawElapsed < 0.14 ? Math.max(0.65, aim.chargeRatio) : Math.max(0.45, aim.chargeRatio);
 
   const bowOriginX = canvasWidth * 0.5;
-  const bowOriginY = canvasHeight - 66;
+  const bowOriginY = (aim && typeof aim.bowOriginY === 'number' && aim.bowOriginY > 0)
+    ? aim.bowOriginY
+    : (canvasHeight - 92);
 
   let targetX = 0;
   let targetY = 0;
@@ -369,8 +373,8 @@ function stepArrows(arrowPool, dtWorld, landedOutList, activeBoss, stateForSweep
       a.angle = Math.atan2(dy, dx);
     }
 
-    // 在飞箭进入目标景深平面（t >= 0.70）后启用连续线段扫掠判定，彻底杜绝跨帧穿模
-    if (stateForSweep && t >= 0.70 && t < 1 && !a.resolved) {
+    // 在飞箭飞行途中提前检测敌方弹幕拦截（1.35倍宽松碰撞盒），在接近目标平面（t >= 0.70）后启用怪物/首领连续线段扫掠判定
+    if (stateForSweep && t >= 0.22 && t < 1 && !a.resolved) {
       const sweepHit = resolveArrowImpact(
         {
           prevX: a.prevX,
@@ -380,7 +384,12 @@ function stepArrows(arrowPool, dtWorld, landedOutList, activeBoss, stateForSweep
           chargeRatio: a.chargeRatio,
           isArmorPierce: Boolean(a.isArmorPierce),
           isMeteorPierce: Boolean(a.isMeteorPierce),
-          elementalType: a.elementalType || ''
+          elementalType: a.elementalType || '',
+          skillId: a.skillId || '',
+          volleyId: a.volleyId || 0,
+          perfectReload: Boolean(a.perfectReload),
+          skillDmgMult: a.skillDmgMult || 1.0,
+          projectilesOnly: t < 0.70
         },
         stateForSweep,
         stateForSweep.playerStats
@@ -397,6 +406,11 @@ function stepArrows(arrowPool, dtWorld, landedOutList, activeBoss, stateForSweep
           isMeteorPierce: Boolean(a.isMeteorPierce),
           elementalType: a.elementalType || '',
           isSplitArrow: Boolean(a.isSplitArrow),
+          skillId: a.skillId || '',
+          volleyId: a.volleyId || 0,
+          perfectReload: Boolean(a.perfectReload),
+          skillDmgMult: a.skillDmgMult || 1.0,
+          pierceChance: a.pierceChance || 0,
           preResolved: sweepHit
         });
         arrowPool.releaseAt(i);
@@ -415,7 +429,12 @@ function stepArrows(arrowPool, dtWorld, landedOutList, activeBoss, stateForSweep
         isArmorPierce: Boolean(a.isArmorPierce),
         isMeteorPierce: Boolean(a.isMeteorPierce),
         elementalType: a.elementalType || '',
-        isSplitArrow: Boolean(a.isSplitArrow)
+        isSplitArrow: Boolean(a.isSplitArrow),
+        skillId: a.skillId || '',
+        volleyId: a.volleyId || 0,
+        perfectReload: Boolean(a.perfectReload),
+        skillDmgMult: a.skillDmgMult || 1.0,
+        pierceChance: a.pierceChance || 0
       });
       arrowPool.releaseAt(i);
     }
@@ -423,7 +442,41 @@ function stepArrows(arrowPool, dtWorld, landedOutList, activeBoss, stateForSweep
 }
 
 /**
- * 暗黑式护甲减伤、荒神境躯干玄甲物免破防与解剖要害 2.2倍 暴击计算
+ * 正向元素弱点克制（彻底废除100%元素免疫）：
+ * - 火系对雪山怪/寒霜怪伤害 +30%
+ * - 冰系对深林怪/蓄力破招怪破招效率 +30%
+ * - 物理穿甲对幽谷毒虫伤害 +25%
+ */
+function computeElementalCounter(opts) {
+  const o = opts || {};
+  const elem = o.elementalType || '';
+  const actId = o.actId || '';
+  let dmgMult = 1.0;
+  let breakMult = 1.0;
+  let tag = '';
+
+  if (elem === 'fire' && (actId === 'snow_peak' || o.elementAffinity === 'ice')) {
+    dmgMult *= 1.30;
+    tag = '烈火克寒+30%';
+  }
+  if (elem === 'ice' && (actId === 'forest_mist' || o.isTelegraphing)) {
+    breakMult *= 1.30;
+    tag = tag || '玄冰破招+30%';
+  }
+  const hasPierce = Boolean(o.isArmorPierce || o.isMeteorPierce || (Number(o.totalArmorPen) || 0) >= 10);
+  if (hasPierce && (o.isPoisonBug || actId === 'shennong_gorge')) {
+    dmgMult *= 1.25;
+    tag = tag || '穿甲克毒+25%';
+  }
+  return {
+    dmgMult: Math.round(dmgMult * 1000) / 1000,
+    breakMult: Math.round(breakMult * 1000) / 1000,
+    tag
+  };
+}
+
+/**
+ * 清爽护甲与正向元素克制伤害计算（废除100%元素免疫，支持妙手连珠+25%与技能倍率）
  */
 function computeHitDamage(playerStats, targetArmor, chargeRatio, isCrit, combatOpts) {
   const rules = DataRegistry.getScenes().rules;
@@ -438,7 +491,8 @@ function computeHitDamage(playerStats, targetArmor, chargeRatio, isCrit, combatO
   const meteorArmorPen = opts.isMeteorPierce ? 18 : 0;
   const biliBreakPen = isBossTarget ? (Number(playerStats && playerStats.staggerBreak) || 0) : 0;
   const extraArmorPen = (Number(opts.extraArmorPen) || 0) + (houyiFullCharge ? 15 : 0) + meteorArmorPen + biliBreakPen;
-  const effectiveArmor = Math.max(0, (Number(targetArmor) || 0) - ((Number(playerStats.armorPen) || 0) + extraArmorPen));
+  const totalArmorPen = (Number(playerStats.armorPen) || 0) + extraArmorPen;
+  const effectiveArmor = Math.max(0, (Number(targetArmor) || 0) - totalArmorPen);
   let rawAfterArmor = Math.max(1, scaledAtk - effectiveArmor);
 
   if (isBossTarget && Number(playerStats.bossDmgBonus) > 0) {
@@ -450,21 +504,42 @@ function computeHitDamage(playerStats, targetArmor, chargeRatio, isCrit, combatO
     rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * (1 + Number(opts.heroBuffDmgBonus))));
   }
 
+  // 妙手连珠金芒增伤 +25%
+  if (opts.perfectReload) {
+    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * 1.25));
+  }
+
+  // 技能倍率
+  if (Number(opts.skillDmgMult) > 0 && opts.skillDmgMult !== 1) {
+    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * Number(opts.skillDmgMult)));
+  }
+
   const hasElemental = Boolean(opts.hasElementalCoating || opts.elementalType);
-  // 凶兽/荒神境精英「石肤」：普通物理减伤 35%，陨铁破甲箭或元素涂矢可破除
+  // 精英石肤或前排重装护甲减伤（绝不免疫，穿甲或元素均可削弱）
   if (opts.hasStoneSkin && !opts.isMeteorPierce && !hasElemental) {
-    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * 0.65));
+    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * 0.75));
+  }
+  if (Number(opts.targetPhysResistPct) > 0 && !hasElemental && !opts.isArmorPierce) {
+    const red = Math.min(0.40, Number(opts.targetPhysResistPct) / 100);
+    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * (1 - red)));
   }
 
-  // 荒神境精英「躯干玄甲」：非要害普通物理箭减伤 80%，唯有要害命中或炼金元素涂矢可全额破防
-  if (opts.torsoPhysImmune && !isCrit && !hasElemental) {
-    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * 0.20));
-  } else if (opts.towerIronShell && !isCrit && !hasElemental) {
-    // 通天塔劫度契约「玄甲护体」：非要害物理减伤 50%
-    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * 0.50));
+  // 正向元素与穿甲克制增伤
+  const counter = computeElementalCounter({
+    elementalType: opts.elementalType || '',
+    actId: opts.actId || '',
+    elementAffinity: opts.elementAffinity || '',
+    isPoisonBug: Boolean(opts.isPoisonBug),
+    isTelegraphing: Boolean(opts.isTelegraphing),
+    isArmorPierce: Boolean(opts.isArmorPierce),
+    isMeteorPierce: Boolean(opts.isMeteorPierce),
+    totalArmorPen
+  });
+  if (counter.dmgMult !== 1.0) {
+    rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * counter.dmgMult));
   }
 
-  // 炼金元素涂矢附魔额外伤害加成（受神识属性每点 +1.2% 放大）
+  // 炼金元素涂矢或玄术技能额外伤害加成（受神识属性每点 +1.2% 放大）
   if (hasElemental) {
     const elemMult = 1.15 + (Number(playerStats && playerStats.elemDmgBonus) || 0);
     rawAfterArmor = Math.max(1, Math.round(rawAfterArmor * elemMult));
@@ -500,10 +575,28 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
   const py = impactPoint.prevY !== undefined ? impactPoint.prevY : iy;
   const weakScale = 1 + (Number(playerStats && playerStats.weakspotScale) || 0);
 
+  // 0. 优先检测敌方立体飞行弹幕拦截（1.35倍宽松护眼碰撞盒：擦边命中即凌空射爆！）
+  const projs = (state && Array.isArray(state.enemyProjectiles)) ? state.enemyProjectiles : [];
+  for (let pi = 0; pi < projs.length; pi += 1) {
+    const pr = projs[pi];
+    if (!pr || !pr.active) continue;
+    const pScale = pr.scale || 1.0;
+    const pRad = Math.max(18, (pr.radius || 14) * pScale * 1.35 + 8);
+    const segP = pointToSegmentDistSq(pr.x, pr.y, px, py, ix, iy);
+    if (segP.distSq <= pRad * pRad) {
+      return {
+        hitType: 'projectile_intercept',
+        x: pr.x,
+        y: pr.y,
+        target: pr
+      };
+    }
+  }
+
   // 1. 优先检测赤焰巨野人投掷的空中飞石拦截
   if (state.boss && state.boss.active && state.boss.boulder && state.boss.boulder.active) {
     const b = state.boss.boulder;
-    const bRadius = b.radius * b.scale + 14;
+    const bRadius = Math.max(22, b.radius * b.scale * 1.35 + 14);
     const segB = pointToSegmentDistSq(b.x, b.y, px, py, ix, iy);
     if (segB.distSq <= bRadius * bRadius) {
       return {
@@ -514,12 +607,20 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
     }
   }
 
+  if (impactPoint && impactPoint.projectilesOnly) {
+    return { hitType: 'miss', x: ix, y: iy };
+  }
+
   // 2. 检测镇关王要害红圈与躯干（巨野人侧滚翻短暂闪避帧除外）
   const bestiaryMap = (playerStats && playerStats.bestiaryUnlockedMap) || {};
   const heroBuffDmgBonus = (state && state.heroBuffTimer > 0) ? (Number(state.heroBuffDmgBonus) || 0.30) : 0;
-  const extraArmorPen = (impactPoint && impactPoint.isArmorPierce) ? 12 : 0;
+  const extraArmorPen = (impactPoint && impactPoint.isArmorPierce) ? 14 : 0;
+  const isArmorPierce = Boolean(impactPoint && impactPoint.isArmorPierce);
   const isMeteorPierce = Boolean(impactPoint && impactPoint.isMeteorPierce);
   const elementalType = (impactPoint && impactPoint.elementalType) || '';
+  const perfectReload = Boolean(impactPoint && impactPoint.perfectReload);
+  const skillDmgMult = (impactPoint && Number(impactPoint.skillDmgMult)) || 1.0;
+  const actId = (state && state.actCfg && state.actCfg.id) || '';
   const towerIronShell = Boolean(state && state.tower && state.tower.contracts && state.tower.contracts.iron_shell);
   if (state.boss && state.boss.active && state.boss.invulnTimer <= 0) {
     const boss = state.boss;
@@ -530,7 +631,19 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
     const wx = boss.x + boss.weakOffsetX * pScale;
     const wy = boss.y + boss.weakOffsetY * pScale;
     const wRad = boss.weakspotRadius * pScale * weakScale * (boss.weakspotBonusMult || 1.0) * bInsightWeak;
-    const bossDmgOpts = { isBoss: true, heroBuffDmgBonus, extraArmorPen, isMeteorPierce, elementalType, towerIronShell };
+    const bossDmgOpts = {
+      isBoss: true,
+      heroBuffDmgBonus,
+      extraArmorPen,
+      isArmorPierce,
+      isMeteorPierce,
+      elementalType,
+      perfectReload,
+      skillDmgMult,
+      actId,
+      isTelegraphing: boss.phase === 'telegraph',
+      towerIronShell
+    };
 
     const segWeak = pointToSegmentDistSq(wx, wy, px, py, ix, iy);
     if (segWeak.distSq <= wRad * wRad) {
@@ -595,7 +708,7 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
     }
   }
 
-  // 3. 检测场上山海猎物与精怪（按从近到远排序优先命中前景目标，判定框按贴图适度外扩 12%~15%）
+  // 3. 检测场上山海猎物与精怪（按从近到远 depthZ 优先命中前景目标，判定框外扩确保爽快手感）
   const monsters = state.monsters || [];
   let bestHit = null;
   for (let i = 0; i < monsters.length; i += 1) {
@@ -605,9 +718,16 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
       isBoss: false,
       heroBuffDmgBonus,
       extraArmorPen,
+      isArmorPierce,
       isMeteorPierce,
       elementalType,
-      torsoPhysImmune: Boolean(m.torsoPhysImmune),
+      perfectReload,
+      skillDmgMult,
+      actId,
+      elementAffinity: m.elementAffinity || '',
+      isPoisonBug: Boolean(m.isPoisonBug),
+      isTelegraphing: m.attackPhase === 'telegraph',
+      targetPhysResistPct: m.armorHp > 0 ? (m.physResistPct || 0) : 0,
       hasStoneSkin: Boolean(m.hasStoneSkin),
       towerIronShell
     };
@@ -621,13 +741,19 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
     const footY = hasCalibWeak ? (m.y + calibM.drawH * (calibM.anchorY - 0.5)) : m.y;
     const wx = hasCalibWeak ? (m.x + calibM.weakspotRect.offsetX * dirSign) : (m.x + m.weakOffsetX * mScale * dirSign);
     const wy = hasCalibWeak ? (footY + calibM.weakspotRect.offsetY) : (m.y + m.weakOffsetY * mScale);
-    const wRad = Math.max((m.weakspotRadius * mScale * weakScale * mInsightWeak * 1.12) + 3, (calibM && calibM.weakspotRect ? calibM.weakspotRect.radius * weakScale * mInsightWeak : 0));
-    const bRad = Math.max((m.bodyRadius * mScale * 1.15) + 4, (calibM && calibM.bodyHitbox ? calibM.bodyHitbox.radiusX * 1.06 : 0));
+    const breakBoost = m.attackPhase === 'telegraph' ? 1.38 : 1.0;
+    const wRad = Math.max(
+      ((m.weakspotRadius * mScale * weakScale * mInsightWeak * 1.15) + 4) * breakBoost,
+      (calibM && calibM.weakspotRect ? calibM.weakspotRect.radius * weakScale * mInsightWeak * breakBoost : 0)
+    );
+    const bRad = Math.max((m.bodyRadius * mScale * 1.16) + 4, (calibM && calibM.bodyHitbox ? calibM.bodyHitbox.radiusX * 1.06 : 0));
+    const mDepthZ = typeof m.depthZ === 'number' ? m.depthZ : (m.depth || 0.5);
 
     const segWeak = pointToSegmentDistSq(wx, wy, px, py, ix, iy);
     if (segWeak.distSq <= wRad * wRad) {
       const dmg = Math.max(1, Math.round(computeHitDamage(playerStats, m.armor, impactPoint.chargeRatio, true, monDmgOpts) * mInsightDmg));
-      if (!bestHit || m.depth < bestHit.target.depth) {
+      const bestZ = bestHit ? (typeof bestHit.target.depthZ === 'number' ? bestHit.target.depthZ : 0.5) : -1;
+      if (!bestHit || mDepthZ > bestZ) {
         bestHit = {
           hitType: 'monster',
           isCrit: true,
@@ -644,7 +770,8 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
     const segBody = pointToSegmentDistSq(m.x, m.y, px, py, ix, iy);
     if (segBody.distSq <= bRad * bRad) {
       const dmg = Math.max(1, Math.round(computeHitDamage(playerStats, m.armor, impactPoint.chargeRatio, false, monDmgOpts) * mInsightDmg));
-      if (!bestHit || (!bestHit.isCrit && m.depth < bestHit.target.depth)) {
+      const bestZ = bestHit ? (typeof bestHit.target.depthZ === 'number' ? bestHit.target.depthZ : 0.5) : -1;
+      if (!bestHit || (!bestHit.isCrit && mDepthZ > bestZ)) {
         bestHit = {
           hitType: 'monster',
           isCrit: false,
@@ -672,6 +799,7 @@ function resolveArrowImpact(impactPoint, state, playerStats) {
 module.exports = {
   pointToSegmentDistSq,
   computeDeflection,
+  computeElementalCounter,
   createAimState,
   updateAimState,
   sampleTrajectoryPoints,

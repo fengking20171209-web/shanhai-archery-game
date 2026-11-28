@@ -46,13 +46,20 @@ def check_all_core_modules():
         "core/StoryEngine.js": 120,
         "core/CampMinigames.js": 160,
         "core/CharacterProgression.js": 200,
+        "core/MartialArts.js": 200,
         "core/QuestEngine.js": 180,
         "core/CampProfessions.js": 350,
         "core/OnlineSeedSync.js": 100,
+        "core/GameClubManager.js": 60,
+        "core/GodBowTrialPrologue.js": 60,
+        "core/MeleeAttackVfxSystem.js": 120,
+        "core/AutoEquipSystem.js": 70,
         "core/HuntingRenderer.js": 220,
         "core/HuntController.js": 200,
         "subpackages/pkg_art_hd/game.js": 10,
         "subpackages/pkg_audio/game.js": 10,
+        "pkg_tavern/game.js": 8,
+        "pkg_tavern/TavernSystem.js": 200,
         "pages/index/index.js": 450,
         "pages/index/index.wxml": 200,
         "pages/index/index.wxss": 220,
@@ -66,6 +73,7 @@ def check_all_core_modules():
     stub_tokens = ["TO" + "DO", "FIX" + "ME", "待实现", "空函数桩"]
     details = {"lineCounts": {}, "errors": []}
 
+    js_to_check = []
     for rel, min_lines in required_files.items():
         full = os.path.join(ROOT, rel)
         if not os.path.isfile(full):
@@ -84,14 +92,7 @@ def check_all_core_modules():
                 details["errors"].append(f"Stub marker '{tok}' found in {rel}")
 
         if rel.endswith(".js"):
-            proc = subprocess.run(
-                ["node", "--check", full],
-                capture_output=True,
-                text=True,
-                cwd=ROOT,
-            )
-            if proc.returncode != 0:
-                details["errors"].append(f"Syntax error in {rel}: {proc.stderr.strip()}")
+            js_to_check.append((rel, full))
         elif rel == "tools/build_art_assets.py":
             proc = subprocess.run(
                 ["python", full, "--self-test"],
@@ -99,6 +100,7 @@ def check_all_core_modules():
                 text=True,
                 encoding="utf-8",
                 cwd=ROOT,
+                timeout=20,
             )
             if proc.returncode != 0:
                 details["errors"].append(f"build_art_assets self-test failed: {proc.stderr.strip() or proc.stdout.strip()}")
@@ -107,6 +109,28 @@ def check_all_core_modules():
                 compile(content, full, "exec")
             except SyntaxError as py_err:
                 details["errors"].append(f"Python syntax error in {rel}: {py_err}")
+
+    if js_to_check:
+        syntax_runner = (
+            "const fs = require('fs'); const vm = require('vm'); "
+            "const files = JSON.parse(process.argv[1]); "
+            "const errs = []; "
+            "for (const [rel, full] of files) { "
+            "  try { new vm.Script(fs.readFileSync(full, 'utf8'), { filename: rel }); } "
+            "  catch (e) { errs.push(rel + ': ' + (e && e.message ? e.message : String(e))); } "
+            "} "
+            "if (errs.length) { console.error(errs.join('\\n')); process.exit(1); }"
+        )
+        proc = subprocess.run(
+            ["node", "-e", syntax_runner, json.dumps(js_to_check)],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            cwd=ROOT,
+            timeout=20,
+        )
+        if proc.returncode != 0:
+            details["errors"].append(f"JS syntax check failed: {proc.stderr.strip() or proc.stdout.strip()}")
 
     return len(details["errors"]) == 0, details
 
@@ -426,6 +450,8 @@ def check_zero_ugc_and_copy():
     audit_sensitive = [
         "恶" + "魔", "地" + "狱", "屠" + "户", "流" + "血", "扣" + "血", "血" + "量",
         "鲜" + "血淋漓", "断" + "肢", "杀" + "戮", "邪" + "教", "活人" + "献祭", "鬼魂" + "索命",
+        "赌", "赌" + "坊", "赌" + "场", "骰" + "宝", "庄" + "家", "闲" + "家",
+        "押" + "注", "下" + "注", "筹" + "码", "赔" + "率", "豹子" + "通杀", "翻" + "本",
     ]
 
     # 1) WXML 可见文本节点检查（先整体剥除多行标签，再检查节点文本与条件渲染分支字面量）
@@ -467,7 +493,7 @@ def check_zero_ugc_and_copy():
 
     # 3) core/、pages/、data/*.js、subpackages/**/*.js 与根目录 game.js 字符串字面量（零英文、零敏感词）及小游戏全文件零浏览器关键字守卫（含代码注释）
     js_scan_files = [os.path.join(ROOT, "game.js")]
-    for scan_dir in ("core", "pages", "subpackages"):
+    for scan_dir in ("core", "pages", "subpackages", "pkg_tavern", "pkg_loot"):
         full_sd = os.path.join(ROOT, scan_dir)
         if not os.path.isdir(full_sd):
             continue
@@ -476,7 +502,7 @@ def check_zero_ugc_and_copy():
                 if fn.endswith(".js"):
                     js_scan_files.append(os.path.join(dp, fn))
     runtime_js_files = [os.path.join(ROOT, "game.js"), os.path.join(ROOT, "data", "DataBundle.js")]
-    for scan_dir in ("core", "subpackages"):
+    for scan_dir in ("core", "subpackages", "pkg_tavern", "pkg_loot"):
         full_sd = os.path.join(ROOT, scan_dir)
         if os.path.isdir(full_sd):
             for dp, _, fns in os.walk(full_sd):
@@ -616,7 +642,7 @@ def check_main_package_budget():
     game_cfg = read_utf8_no_bom_json("game.json")
     subpkg_list = game_cfg.get("subpackages", [])
     subpkg_roots = {sp.get("name"): sp.get("root", "").strip("/") for sp in subpkg_list}
-    for req_sp in ("pkg_art_hd", "pkg_audio"):
+    for req_sp in ("pkg_art_hd", "pkg_audio", "pkg_tavern"):
         if req_sp not in subpkg_roots:
             errors.append(f"Missing subpackage '{req_sp}' in game.json")
 
@@ -2654,10 +2680,49 @@ const round2Path = require('path');
         text=True,
         encoding="utf-8",
         cwd=ROOT,
+        timeout=25,
     )
     if proc.returncode != 0:
         return False, {"error": proc.stderr.strip() or proc.stdout.strip()}
-    return True, {"simulation": json.loads(proc.stdout.strip())}
+    sim_data = json.loads(proc.stdout.strip())
+
+    # 额外门禁：校验游戏圈图标 <= 50KB 体积门禁 + 融合升级模块回归测试
+    club_proc = subprocess.run(
+        ["python", os.path.join(ROOT, "tools", "check_game_club_asset.py")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=ROOT,
+        timeout=15,
+    )
+    if club_proc.returncode != 0:
+        return False, {"error": f"check_game_club_asset failed: {club_proc.stderr.strip() or club_proc.stdout.strip()}"}
+    sim_data["gameClubAssetCheck"] = json.loads(club_proc.stdout.strip())
+
+    fusion_proc = subprocess.run(
+        ["node", os.path.join(ROOT, "tools", "test_shanhai_fusion_upgrade.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=ROOT,
+        timeout=25,
+    )
+    if fusion_proc.returncode != 0:
+        return False, {"error": f"test_shanhai_fusion_upgrade failed: {fusion_proc.stderr.strip() or fusion_proc.stdout.strip()}"}
+    sim_data["fusionUpgradeTests"] = json.loads(fusion_proc.stdout.strip())
+
+    v11_proc = subprocess.run(
+        ["node", os.path.join(ROOT, "tools", "test_v1_1_polish_and_tavern.js")],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        cwd=ROOT,
+        timeout=25,
+    )
+    if v11_proc.returncode != 0:
+        return False, {"error": f"test_v1_1_polish_and_tavern failed: {v11_proc.stderr.strip() or v11_proc.stdout.strip()}"}
+    sim_data["v11PolishAndTavernTests"] = json.loads(v11_proc.stdout.strip())
+    return True, {"simulation": sim_data}
 
 
 def check_redlines_clean():

@@ -1,0 +1,301 @@
+{
+  "generatedAt": "2026-11-28T17:45:49.179265+00:00",
+  "strictMode": true,
+  "allPassed": true,
+  "checkpointStageCount": 14,
+  "breatherStageCount": 16,
+  "calibratedStageBatchCount": 16,
+  "starterQuiverArrows": 48,
+  "prologue": {
+    "durationSec": 25,
+    "multiShotCount": 5,
+    "minHpFloorRatio": 0.25,
+    "clampedZeroHpFrom120": 30,
+    "rewardItemId": "relic_sunbow_shard_1",
+    "rewardName": "射日神弓残片·壹"
+  },
+  "stage2Frost": {
+    "normalOrbs": 2,
+    "enragedOrbs": 3,
+    "telegraphSec": 0.65,
+    "destructible": true
+  },
+  "elementalCounters": {
+    "fireVsIce": 1.3,
+    "iceVsTelegraph": 1.3,
+    "pierceVsGorge": 1.25
+  },
+  "stages": [
+    {
+      "stage": 1,
+      "difficulty": "normal",
+      "pWave": 0.64,
+      "role": "breather",
+      "hpScale": 1,
+      "spawnCadenceScale": 1,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 2,
+      "difficulty": "normal",
+      "pWave": 0.68,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 3,
+      "difficulty": "normal",
+      "pWave": 0.89,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 4,
+      "difficulty": "normal",
+      "pWave": 0.65,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 5,
+      "difficulty": "normal",
+      "pWave": 0.9,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 6,
+      "difficulty": "normal",
+      "pWave": 0.66,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 7,
+      "difficulty": "normal",
+      "pWave": 0.91,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 8,
+      "difficulty": "normal",
+      "pWave": 0.67,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 9,
+      "difficulty": "normal",
+      "pWave": 0.93,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 10,
+      "difficulty": "normal",
+      "pWave": 0.66,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 11,
+      "difficulty": "normal",
+      "pWave": 0.91,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 12,
+      "difficulty": "normal",
+      "pWave": 0.68,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 13,
+      "difficulty": "normal",
+      "pWave": 0.92,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 14,
+      "difficulty": "normal",
+      "pWave": 0.69,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 15,
+      "difficulty": "normal",
+      "pWave": 0.95,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 16,
+      "difficulty": "nightmare",
+      "pWave": 0.67,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 17,
+      "difficulty": "nightmare",
+      "pWave": 0.69,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 18,
+      "difficulty": "nightmare",
+      "pWave": 0.9,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 19,
+      "difficulty": "nightmare",
+      "pWave": 0.68,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 20,
+      "difficulty": "nightmare",
+      "pWave": 0.91,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 21,
+      "difficulty": "nightmare",
+      "pWave": 0.69,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 22,
+      "difficulty": "nightmare",
+      "pWave": 0.92,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 23,
+      "difficulty": "nightmare",
+      "pWave": 0.7,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 24,
+      "difficulty": "nightmare",
+      "pWave": 0.93,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 25,
+      "difficulty": "nightmare",
+      "pWave": 0.7,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 26,
+      "difficulty": "nightmare",
+      "pWave": 0.94,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 27,
+      "difficulty": "nightmare",
+      "pWave": 0.71,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 28,
+      "difficulty": "nightmare",
+      "pWave": 0.95,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    },
+    {
+      "stage": 29,
+      "difficulty": "nightmare",
+      "pWave": 0.71,
+      "role": "breather",
+      "hpScale": 0.92,
+      "spawnCadenceScale": 1.06,
+      "breatherHint": "建议赴铁匠铺换装或村口酒肆听风辨骨"
+    },
+    {
+      "stage": 30,
+      "difficulty": "nightmare",
+      "pWave": 0.96,
+      "role": "checkpoint",
+      "hpScale": 1.06,
+      "spawnCadenceScale": 0.95,
+      "breatherHint": "镇关试炼卡点"
+    }
+  ],
+  "errors": []
+}

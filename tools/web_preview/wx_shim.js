@@ -19,7 +19,7 @@
       pixelRatio: 2,
       statusBarHeight: 47,
       safeArea: { top: 47, bottom: 810, left: 0, right: 390, width: 390, height: 763 },
-      menuRect: { top: 51, bottom: 83, left: 296, right: 383, width: 87, height: 32 },
+      menuRect: { top: 51, bottom: 83, left: 291, right: 378, width: 87, height: 32 },
       hasNotch: true
     }
   };
@@ -41,7 +41,9 @@
 
   const subpackageStates = {
     pkg_art_hd: { name: 'pkg_art_hd', root: 'subpackages/pkg_art_hd', predownloaded: false, loaded: false, progress: 0 },
-    pkg_audio: { name: 'pkg_audio', root: 'subpackages/pkg_audio', predownloaded: false, loaded: false, progress: 0 }
+    pkg_audio: { name: 'pkg_audio', root: 'subpackages/pkg_audio', predownloaded: false, loaded: false, progress: 0 },
+    pkg_tavern: { name: 'pkg_tavern', root: 'pkg_tavern', predownloaded: false, loaded: false, progress: 0 },
+    pkg_loot: { name: 'pkg_loot', root: 'pkg_loot', predownloaded: false, loaded: false, progress: 0 }
   };
 
   const storageListeners = [];
@@ -261,6 +263,7 @@
     let audioEl = null;
     let currentSrc = '';
     let currentVolume = 1.0;
+    let currentPlaybackRate = 1.0;
     let currentLoop = Boolean(opts && opts.loop);
     let wantPlay = false;
     let isPlaying = false;
@@ -311,6 +314,7 @@
       const el = ensureEl();
       el.loop = currentLoop;
       el.volume = currentVolume;
+      try { el.playbackRate = currentPlaybackRate; } catch (re) {}
       if (!currentLoop) {
         audioEngineState.lastSfxSrc = currentSrc;
       }
@@ -391,6 +395,15 @@
       set volume(val) {
         currentVolume = Math.max(0, Math.min(1, Number(val) || 0));
         if (audioEl) audioEl.volume = currentVolume;
+      },
+      get playbackRate() {
+        return currentPlaybackRate;
+      },
+      set playbackRate(val) {
+        currentPlaybackRate = Math.max(0.5, Math.min(2.0, Number(val) || 1.0));
+        if (audioEl) {
+          try { audioEl.playbackRate = currentPlaybackRate; } catch (re) {}
+        }
       },
       get loop() {
         return currentLoop;
@@ -781,7 +794,7 @@
             try {
               globalObj.__SHANHAI_CJS__.loadModule(entryUrl);
             } catch (e) {
-              // Ignore optional stub eval error
+              console.error('[wx_shim loadSubpackage eval failed]', entryUrl, e);
             }
           }
           for (let i = 0; i < progressCbs.length; i += 1) {

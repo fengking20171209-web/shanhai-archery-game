@@ -8,34 +8,46 @@
   "save_contract_verified": true,
   "redlines_clean": true,
   "summary_metrics": {
-    "packagedKB": 2032.41,
-    "packagedMB": 1.985,
-    "totalAllPackagesMB": 4.708,
+    "packagedKB": 2397.63,
+    "packagedMB": 2.341,
+    "totalAllPackagesMB": 6.555,
     "subpackages": {
       "pkg_art_hd": {
-        "count": 29,
-        "bytes": 1807120,
-        "kb": 1764.77,
-        "mb": 1.723
+        "count": 36,
+        "bytes": 2287381,
+        "kb": 2233.77,
+        "mb": 2.181
       },
       "pkg_audio": {
         "count": 10,
         "bytes": 1048034,
         "kb": 1023.47,
         "mb": 0.999
+      },
+      "pkg_tavern": {
+        "count": 20,
+        "bytes": 458335,
+        "kb": 447.59,
+        "mb": 0.437
+      },
+      "pkg_loot": {
+        "count": 16,
+        "bytes": 624292,
+        "kb": 609.66,
+        "mb": 0.595
       }
     },
-    "packagedFileCount": 61,
+    "packagedFileCount": 70,
     "breakdown": {
       "codeAndData": {
-        "count": 26,
-        "bytes": 985480,
-        "kb": 962.38
+        "count": 34,
+        "bytes": 1300649,
+        "kb": 1270.17
       },
       "artPng": {
-        "count": 26,
-        "bytes": 595174,
-        "kb": 581.22
+        "count": 27,
+        "bytes": 653988,
+        "kb": 638.66
       },
       "sfxWav": {
         "count": 7,
@@ -66,7 +78,7 @@
         "qty": 3,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-26T19:51:10+08:00"
+        "updatedAt": "2026-11-29T02:33:55+08:00"
       },
       "taotieStageVerified": 3,
       "riverBaitVerified": {
@@ -75,7 +87,7 @@
         "qty": 2,
         "rarity": "rare",
         "sourceGame": "shanhai_archery",
-        "updatedAt": "2026-11-26T19:51:10+08:00"
+        "updatedAt": "2026-11-29T02:33:55+08:00"
       },
       "assetSlotCount": 48,
       "packagedArtReadyCount": 48,
@@ -91,60 +103,187 @@
       "huntHudLayoutMatrixVerified": true,
       "settlementClosedLoopVerified": true,
       "miniGameVoiceAndControllerVerified": true,
-      "v101AimNewbieAndBgmVerified": true
+      "v101AimNewbieAndBgmVerified": true,
+      "gameClubAssetCheck": {
+        "path": "H:\\Projects\\wechat-miniapps\\shanhai-archery-miniapp\\assets\\ui\\btn_game_club.png",
+        "extension": ".png",
+        "bytes": 3860,
+        "kibibytes": 3.77,
+        "maxBytes": 51200,
+        "withinLimit": true
+      },
+      "fusionUpgradeTests": {
+        "total": 20,
+        "passed": 20,
+        "cases": [
+          {
+            "name": "GameClubManager: Web预览无wx环境静默降级不报错",
+            "status": "PASS"
+          },
+          {
+            "name": "GameClubManager: 微信胶囊安全区换算与进出战斗单例复用",
+            "status": "PASS"
+          },
+          {
+            "name": "GameClubAsset: 国风游戏圈按钮图标严格小于50KB",
+            "status": "PASS"
+          },
+          {
+            "name": "GodBowTrialPrologue: 25秒神弓爽射、锁血保底与三道暗金光柱交接",
+            "status": "PASS"
+          },
+          {
+            "name": "MeleeAttackVfxSystem: 地面巨熊与树冠猿妖扑击扣血、防平射锁死与Canvas爪痕",
+            "status": "PASS"
+          },
+          {
+            "name": "MeleeAttackVfxSystem: 蓄力期射中破招红圈成功打断进入硬直",
+            "status": "PASS"
+          },
+          {
+            "name": "HuntController: 25秒神弓序章五连散射、25%锁血、三道暗金光柱与无缝切入第1关",
+            "status": "PASS"
+          },
+          {
+            "name": "HuntController: 第1关地面巨熊与左上树冠猿妖近战扑击扣血、防平射锁死与Canvas爪痕",
+            "status": "PASS"
+          },
+          {
+            "name": "game.js: 首发直入神弓序章与营地游戏圈单例显隐闭环",
+            "status": "PASS"
+          },
+          {
+            "name": "QuestNarrativeDirector: 胶囊安全区避让、打字机传音2.4秒自动收起与章节节点",
+            "status": "PASS"
+          },
+          {
+            "name": "PetrifyShatterSystem: 三段式石化爆裂、12道熔金裂纹、ctx.clip碎石单次反弹与对象池归还",
+            "status": "PASS"
+          },
+          {
+            "name": "LootLockerCeremony: 商周青铜巨箱底图、25张真实图集绑定、唯一主按钮、胶囊避让与首通状态",
+            "status": "PASS"
+          },
+          {
+            "name": "LootLockerCeremony: 真实首通必得与二刷首通已领状态、超8格不漏计且单次领奖零重复入账",
+            "status": "PASS"
+          },
+          {
+            "name": "LootLockerCeremony: 真实要害拓得兽谱残卷保留目标身份并绑定羊皮残卷缩略图",
+            "status": "PASS"
+          },
+          {
+            "name": "game.js: 结算开启 chest_open 仅单次播放不循环刷屏且唯一居中按钮完整闭环",
+            "status": "PASS"
+          },
+          {
+            "name": "HearthstonePortraitSystem: 6张整图状态切换、零贴片无测试弹窗、情景联动与1.5s破招传音",
+            "status": "PASS"
+          },
+          {
+            "name": "AudioManager: 30次连续测试稳定<=7/10通道、BGM零中断、独立冷却与三层复合打击音效",
+            "status": "PASS"
+          },
+          {
+            "name": "AudioManager: 全局<=10硬闸门、高优音防低优抢占、感知音量平方映射与分总线明细",
+            "status": "PASS"
+          },
+          {
+            "name": "LootLockerCeremony: 667px矮屏零挤压与12件战利品分页全部可见+一键全领",
+            "status": "PASS"
+          },
+          {
+            "name": "HearthstonePortraitSystem: pkg_loot分包导出、稳态0渐变分配与WebP失败程序化兜底",
+            "status": "PASS"
+          }
+        ]
+      },
+      "v11PolishAndTavernTests": {
+        "total": 5,
+        "passed": 5,
+        "cases": [
+          {
+            "name": "Case1: 一键最佳披挂动态流派匹配、封印防误穿与旧装零丢失",
+            "status": "PASS"
+          },
+          {
+            "name": "Case2: 第2关首领2/3枚冰球、0.65秒预警、1.8倍安全走廊、-22%初速与1点击碎回凝神",
+            "status": "PASS"
+          },
+          {
+            "name": "Case3: 巨熊嘶吼与重爪L1瞬态闪避、四层高反差爪痕碎石与近战重击顿帧",
+            "status": "PASS"
+          },
+          {
+            "name": "Case4: 村口酒肆五重概率、零扣金鼓励奖、第5重唯一锁、铁匠铺图纸百炼与游戏圈隔离",
+            "status": "PASS"
+          },
+          {
+            "name": "Case5: AudioManager按ID独立冷却与通道抢占、酒肆0.60s摇盅三拍落案与物理弹跳",
+            "status": "PASS"
+          }
+        ]
+      }
     }
   },
   "diagnostics": {
     "core_modules": {
       "lineCounts": {
-        "game.js": 4906,
-        "game.json": 18,
+        "game.js": 4025,
+        "game.json": 26,
         "app.js": 23,
         "app.json": 16,
         "app.wxss": 25,
-        "core/ReleaseConfig.js": 32,
+        "core/ReleaseConfig.js": 70,
         "core/DataRegistry.js": 74,
-        "core/PlatformAdapter.js": 315,
+        "core/PlatformAdapter.js": 357,
         "core/ObjectPool.js": 185,
-        "core/Ballistics.js": 626,
-        "core/BossAI.js": 709,
-        "core/LootEngine.js": 687,
-        "core/SaveContract.js": 2385,
-        "core/AudioManager.js": 984,
+        "core/Ballistics.js": 748,
+        "core/BossAI.js": 809,
+        "core/LootEngine.js": 742,
+        "core/SaveContract.js": 3973,
+        "core/AudioManager.js": 1421,
         "core/AdGuard.js": 185,
-        "core/AdManager.js": 719,
-        "core/AssetLoader.js": 522,
-        "core/AssetManifest.js": 196,
+        "core/AdManager.js": 828,
+        "core/AssetLoader.js": 677,
+        "core/AssetManifest.js": 209,
         "core/TowerController.js": 586,
         "core/StoryEngine.js": 343,
         "core/CampMinigames.js": 618,
-        "core/CharacterProgression.js": 596,
+        "core/CharacterProgression.js": 870,
+        "core/MartialArts.js": 464,
         "core/QuestEngine.js": 429,
         "core/CampProfessions.js": 1363,
         "core/OnlineSeedSync.js": 169,
-        "core/HuntingRenderer.js": 1170,
-        "core/HuntController.js": 2259,
+        "core/GameClubManager.js": 115,
+        "core/GodBowTrialPrologue.js": 122,
+        "core/MeleeAttackVfxSystem.js": 467,
+        "core/AutoEquipSystem.js": 130,
+        "core/HuntingRenderer.js": 2033,
+        "core/HuntController.js": 5081,
         "subpackages/pkg_art_hd/game.js": 204,
         "subpackages/pkg_audio/game.js": 89,
+        "pkg_tavern/game.js": 34,
+        "pkg_tavern/TavernSystem.js": 1069,
         "pages/index/index.js": 2258,
         "pages/index/index.wxml": 910,
-        "pages/index/index.wxss": 997,
+        "pages/index/index.wxss": 1007,
         "pages/index/index.json": 5,
         "tools/build_art_assets.py": 575,
-        "tools/sync_webp_subpackages.py": 891,
+        "tools/sync_webp_subpackages.py": 767,
         "tools/generate_shanhai_gflow.py": 521,
         "tools/generate_voices_tts.py": 216,
-        "tools/serve_web_preview.py": 248
+        "tools/serve_web_preview.py": 517
       },
       "errors": []
     },
     "data_and_sfx": {
       "stats": {
         "actsCount": 3,
-        "monstersCount": 13,
+        "monstersCount": 26,
         "bossesCount": 4,
-        "uniquesCount": 9,
-        "affixesCount": 10,
+        "uniquesCount": 12,
+        "affixesCount": 19,
         "charactersCount": 10,
         "herbariumEntries": 8,
         "dataBundleParity": {
@@ -174,23 +313,35 @@
       "violations": []
     },
     "package_budget": {
-      "packagedBytes": 2081188,
-      "packagedKB": 2032.41,
-      "packagedMB": 1.985,
-      "totalAllPackagesBytes": 4936342,
-      "totalAllPackagesMB": 4.708,
+      "packagedBytes": 2455171,
+      "packagedKB": 2397.63,
+      "packagedMB": 2.341,
+      "totalAllPackagesBytes": 6873213,
+      "totalAllPackagesMB": 6.555,
       "subpackages": {
         "pkg_art_hd": {
-          "count": 29,
-          "bytes": 1807120,
-          "kb": 1764.77,
-          "mb": 1.723
+          "count": 36,
+          "bytes": 2287381,
+          "kb": 2233.77,
+          "mb": 2.181
         },
         "pkg_audio": {
           "count": 10,
           "bytes": 1048034,
           "kb": 1023.47,
           "mb": 0.999
+        },
+        "pkg_tavern": {
+          "count": 20,
+          "bytes": 458335,
+          "kb": 447.59,
+          "mb": 0.437
+        },
+        "pkg_loot": {
+          "count": 16,
+          "bytes": 624292,
+          "kb": 609.66,
+          "mb": 0.595
         }
       },
       "safetyLimitMB": 2.5,
@@ -198,14 +349,14 @@
       "totalLimitMB": 30.0,
       "breakdown": {
         "codeAndData": {
-          "count": 26,
-          "bytes": 985480,
-          "kb": 962.38
+          "count": 34,
+          "bytes": 1300649,
+          "kb": 1270.17
         },
         "artPng": {
-          "count": 26,
-          "bytes": 595174,
-          "kb": 581.22
+          "count": 27,
+          "bytes": 653988,
+          "kb": 638.66
         },
         "sfxWav": {
           "count": 7,
@@ -223,9 +374,9 @@
           "kb": 0.0
         }
       },
-      "excludedDataJsonBytes": 164373,
-      "excludedDataJsonKB": 160.52,
-      "packagedFileCount": 61,
+      "excludedDataJsonBytes": 180896,
+      "excludedDataJsonKB": 176.66,
+      "packagedFileCount": 70,
       "errors": []
     },
     "save_contract": {
@@ -241,7 +392,7 @@
           "qty": 3,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-26T19:51:10+08:00"
+          "updatedAt": "2026-11-29T02:33:55+08:00"
         },
         "taotieStageVerified": 3,
         "riverBaitVerified": {
@@ -250,7 +401,7 @@
           "qty": 2,
           "rarity": "rare",
           "sourceGame": "shanhai_archery",
-          "updatedAt": "2026-11-26T19:51:10+08:00"
+          "updatedAt": "2026-11-29T02:33:55+08:00"
         },
         "assetSlotCount": 48,
         "packagedArtReadyCount": 48,
@@ -266,7 +417,127 @@
         "huntHudLayoutMatrixVerified": true,
         "settlementClosedLoopVerified": true,
         "miniGameVoiceAndControllerVerified": true,
-        "v101AimNewbieAndBgmVerified": true
+        "v101AimNewbieAndBgmVerified": true,
+        "gameClubAssetCheck": {
+          "path": "H:\\Projects\\wechat-miniapps\\shanhai-archery-miniapp\\assets\\ui\\btn_game_club.png",
+          "extension": ".png",
+          "bytes": 3860,
+          "kibibytes": 3.77,
+          "maxBytes": 51200,
+          "withinLimit": true
+        },
+        "fusionUpgradeTests": {
+          "total": 20,
+          "passed": 20,
+          "cases": [
+            {
+              "name": "GameClubManager: Web预览无wx环境静默降级不报错",
+              "status": "PASS"
+            },
+            {
+              "name": "GameClubManager: 微信胶囊安全区换算与进出战斗单例复用",
+              "status": "PASS"
+            },
+            {
+              "name": "GameClubAsset: 国风游戏圈按钮图标严格小于50KB",
+              "status": "PASS"
+            },
+            {
+              "name": "GodBowTrialPrologue: 25秒神弓爽射、锁血保底与三道暗金光柱交接",
+              "status": "PASS"
+            },
+            {
+              "name": "MeleeAttackVfxSystem: 地面巨熊与树冠猿妖扑击扣血、防平射锁死与Canvas爪痕",
+              "status": "PASS"
+            },
+            {
+              "name": "MeleeAttackVfxSystem: 蓄力期射中破招红圈成功打断进入硬直",
+              "status": "PASS"
+            },
+            {
+              "name": "HuntController: 25秒神弓序章五连散射、25%锁血、三道暗金光柱与无缝切入第1关",
+              "status": "PASS"
+            },
+            {
+              "name": "HuntController: 第1关地面巨熊与左上树冠猿妖近战扑击扣血、防平射锁死与Canvas爪痕",
+              "status": "PASS"
+            },
+            {
+              "name": "game.js: 首发直入神弓序章与营地游戏圈单例显隐闭环",
+              "status": "PASS"
+            },
+            {
+              "name": "QuestNarrativeDirector: 胶囊安全区避让、打字机传音2.4秒自动收起与章节节点",
+              "status": "PASS"
+            },
+            {
+              "name": "PetrifyShatterSystem: 三段式石化爆裂、12道熔金裂纹、ctx.clip碎石单次反弹与对象池归还",
+              "status": "PASS"
+            },
+            {
+              "name": "LootLockerCeremony: 商周青铜巨箱底图、25张真实图集绑定、唯一主按钮、胶囊避让与首通状态",
+              "status": "PASS"
+            },
+            {
+              "name": "LootLockerCeremony: 真实首通必得与二刷首通已领状态、超8格不漏计且单次领奖零重复入账",
+              "status": "PASS"
+            },
+            {
+              "name": "LootLockerCeremony: 真实要害拓得兽谱残卷保留目标身份并绑定羊皮残卷缩略图",
+              "status": "PASS"
+            },
+            {
+              "name": "game.js: 结算开启 chest_open 仅单次播放不循环刷屏且唯一居中按钮完整闭环",
+              "status": "PASS"
+            },
+            {
+              "name": "HearthstonePortraitSystem: 6张整图状态切换、零贴片无测试弹窗、情景联动与1.5s破招传音",
+              "status": "PASS"
+            },
+            {
+              "name": "AudioManager: 30次连续测试稳定<=7/10通道、BGM零中断、独立冷却与三层复合打击音效",
+              "status": "PASS"
+            },
+            {
+              "name": "AudioManager: 全局<=10硬闸门、高优音防低优抢占、感知音量平方映射与分总线明细",
+              "status": "PASS"
+            },
+            {
+              "name": "LootLockerCeremony: 667px矮屏零挤压与12件战利品分页全部可见+一键全领",
+              "status": "PASS"
+            },
+            {
+              "name": "HearthstonePortraitSystem: pkg_loot分包导出、稳态0渐变分配与WebP失败程序化兜底",
+              "status": "PASS"
+            }
+          ]
+        },
+        "v11PolishAndTavernTests": {
+          "total": 5,
+          "passed": 5,
+          "cases": [
+            {
+              "name": "Case1: 一键最佳披挂动态流派匹配、封印防误穿与旧装零丢失",
+              "status": "PASS"
+            },
+            {
+              "name": "Case2: 第2关首领2/3枚冰球、0.65秒预警、1.8倍安全走廊、-22%初速与1点击碎回凝神",
+              "status": "PASS"
+            },
+            {
+              "name": "Case3: 巨熊嘶吼与重爪L1瞬态闪避、四层高反差爪痕碎石与近战重击顿帧",
+              "status": "PASS"
+            },
+            {
+              "name": "Case4: 村口酒肆五重概率、零扣金鼓励奖、第5重唯一锁、铁匠铺图纸百炼与游戏圈隔离",
+              "status": "PASS"
+            },
+            {
+              "name": "Case5: AudioManager按ID独立冷却与通道抢占、酒肆0.60s摇盅三拍落案与物理弹跳",
+              "status": "PASS"
+            }
+          ]
+        }
       }
     },
     "redlines": {
@@ -275,5 +546,5 @@
       "errors": []
     }
   },
-  "timestamp": "2026-11-26T19:51:11.626098+08:00"
+  "timestamp": "2026-11-29T02:34:09.116981+08:00"
 }

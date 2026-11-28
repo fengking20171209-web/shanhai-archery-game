@@ -29,13 +29,49 @@ function formatAffixText(af, val) {
   if (af.key === 'bossTimeSave') {
     return `${af.label}${val}秒`;
   }
+  if (af.key === 'freeFireCrowChance') {
+    return `平射${Math.round(val * 100)}%免费触发爆裂火鸦`;
+  }
+  if (af.key === 'freeThunderChance') {
+    return `平射${Math.round(val * 100)}%免费触发九天雷罚`;
+  }
+  if (af.key === 'allMartialLevel') {
+    return `${af.label}+${val}`;
+  }
+  if (
+    af.key === 'physReduction'
+    || af.key === 'allResist'
+    || af.key === 'fireResist'
+    || af.key === 'iceResist'
+    || af.key === 'lightningResist'
+    || af.key === 'poisonResist'
+    || af.key === 'shaResist'
+    || af.key === 'dodgePct'
+    || af.key === 'mf'
+  ) {
+    return `${af.label}+${val}%`;
+  }
   if (af.isFloat) {
     return `${af.label}+${Math.round(val * 100)}%`;
   }
-  if (af.key === 'mf') {
-    return `${af.label}+${val}%`;
-  }
   return `${af.label}+${val}`;
+}
+
+/**
+ * 1~30级武器伤害目标曲线：1级凡品弓 18 -> 15级珍品弓 85 -> 30级暗金弓 260
+ */
+function computeTargetWeaponAtk(itemLevel, rarity) {
+  const lv = Math.max(1, Math.min(30, Math.floor(Number(itemLevel) || 1)));
+  if (rarity === 'legendary' || rarity === 'unique') {
+    return Math.round(92 + (lv / 30) * 168);
+  }
+  if (rarity === 'rare') {
+    return Math.round(32 + ((lv - 1) / 14) * 53);
+  }
+  if (rarity === 'magic') {
+    return Math.round(22 + ((lv - 1) / 14) * 32);
+  }
+  return Math.round(18 + (lv - 1) * 2.2);
 }
 
 /**
@@ -167,7 +203,7 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       }
     } else {
       const combined = legendaries.concat(uniques);
-      if (preferredUniqueId && rand() < 0.48) {
+      if (preferredUniqueId && (!explicitRng || rand() < 0.48)) {
         chosen = combined.find((u) => u.uniqueId === preferredUniqueId) || null;
       }
       if (!chosen && uniques.length > 0) {
@@ -188,8 +224,10 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       }]
       : [];
 
+    const instId = makeItemId(outRarity === 'legendary' ? 'eq_l' : 'eq_u', explicitRng);
     return {
-      instanceId: makeItemId(outRarity === 'legendary' ? 'eq_l' : 'eq_u', explicitRng),
+      instanceId: instId,
+      uid: instId,
       templateId: chosen.uniqueId,
       name: chosen.name,
       slot: chosen.slot,
@@ -198,6 +236,7 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       rarity: outRarity,
       rarityTier: 'legendary',
       qualityLabel: '古宝传奇',
+      reqLevel: Math.min(28, Math.max(1, Math.floor(Number(chosen.reqLevel) || 16))),
       legendaryEffectId: chosen.legendaryEffectId || '',
       legendaryEffectName: chosen.legendaryEffectName || '',
       legendaryEffectDesc: chosen.legendaryEffectDesc || '',
@@ -213,8 +252,10 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
   const stats = Object.assign({}, base.baseStats);
 
   if (rarity === 'white' || rarity === 'common') {
+    const wId = makeItemId('eq_w', explicitRng);
     return {
-      instanceId: makeItemId('eq_w', explicitRng),
+      instanceId: wId,
+      uid: wId,
       templateId: base.baseId,
       name: base.name,
       slot: base.slot,
@@ -222,23 +263,34 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
       rarity: rarity === 'common' ? 'common' : 'white',
       rarityTier: 'common',
       qualityLabel: '凡品',
+      reqLevel: 1,
       affixes: [],
       stats
     };
   }
 
-  // 蓝装/亮黄精英装按品阶抬升基础攻击属性
+  // 蓝装/亮黄精英装按品阶与 1~30 级曲线抬升基础攻击属性（15级珍品弓约 85）
   if (stats.atk) {
-    stats.atk = Math.round(stats.atk * (rarity === 'rare' ? 1.32 : 1.15));
+    if (base.slot === 'mainHand') {
+      const refLv = difficulty === 'nightmare' || difficulty === 'hell' ? 18 : 15;
+      stats.atk = rarity === 'rare'
+        ? computeTargetWeaponAtk(refLv, 'rare')
+        : Math.round(stats.atk * 1.45);
+    } else {
+      stats.atk = Math.round(stats.atk * (rarity === 'rare' ? 1.55 : 1.25));
+    }
+  }
+  if (stats.maxHp) {
+    stats.maxHp = Math.round(stats.maxHp * (rarity === 'rare' ? 1.50 : 1.22));
   }
 
-  const baseAffixPool = (seed.affixPool || []).slice();
-  const rareAffixPool = (seed.rareAffixPool || []).slice();
+  const slotMatches = (af) => !Array.isArray(af.allowedSlots) || af.allowedSlots.includes(base.slot);
+  const baseAffixPool = (seed.affixPool || []).filter(slotMatches);
+  const rareAffixPool = (seed.rareAffixPool || []).filter(slotMatches);
   const affixCount = rarity === 'rare' ? (rand() < 0.5 ? 3 : 4) : (rand() < 0.5 ? 1 : 2);
   const picked = [];
 
   if (rarity === 'rare' && rareAffixPool.length > 0) {
-    // 亮黄色精英装（珍品）必含 1~2 条首领增伤 / 弱点暴伤 / 箭矢回收复合词条
     const rareTake = Math.min(rareAffixPool.length, rand() < 0.45 ? 2 : 1);
     for (let r = 0; r < rareTake; r += 1) {
       const rIdx = Math.floor(rand() * rareAffixPool.length);
@@ -282,17 +334,19 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
   if (rarity === 'rare') {
     if (base.subType === 'two_hand_bow' || base.subType === 'heavy_crossbow') {
       requirements = { bili: 45 };
-    } else if (base.slot === 'armor') {
-      requirements = { gengu: 50 };
-    } else if (base.subType === 'quiver' || base.subType === 'hand_crossbow') {
-      requirements = { shenfa: 40 };
+    } else if (base.slot === 'armor' || base.slot === 'legs' || base.slot === 'belt') {
+      requirements = { gengu: base.slot === 'armor' ? 50 : 35 };
+    } else if (base.subType === 'quiver' || base.subType === 'hand_crossbow' || base.slot === 'boots') {
+      requirements = { shenfa: 38 };
     } else {
       requirements = { shenshi: 35 };
     }
   }
 
+  const outId = makeItemId(rarity === 'rare' ? 'eq_r' : 'eq_m', explicitRng);
   return {
-    instanceId: makeItemId(rarity === 'rare' ? 'eq_r' : 'eq_m', explicitRng),
+    instanceId: outId,
+    uid: outId,
     templateId: base.baseId,
     name: itemName,
     slot: base.slot,
@@ -300,6 +354,7 @@ function generateEquipmentByRarity(rarity, difficulty, preferredUniqueId, rngFn)
     rarity,
     rarityTier: rarity,
     qualityLabel: rarity === 'rare' ? '珍品' : '灵品',
+    reqLevel: difficulty === 'nightmare' ? (rarity === 'rare' ? 14 : 10) : 1,
     requirements,
     affixes,
     stats
@@ -743,6 +798,7 @@ module.exports = {
   isLegendaryRarity,
   isCommonRarity,
   formatAffixText,
+  computeTargetWeaponAtk,
   computeEffectiveMF,
   rollEquipmentRarity,
   generateEquipmentByRarity,

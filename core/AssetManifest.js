@@ -64,7 +64,20 @@ const SLOT_ALIASES = {
   forest_mist: 'bg_forest_mist',
   snow_peak: 'bg_snow_peak',
   shennong_gorge: 'bg_shennong_gorge',
-  tower_throne: 'bg_tower'
+  tower_throne: 'bg_tower',
+  forest_demon_archer: 'nuomask_shansao',
+  stone_shanxiao: 'lantern_muke',
+  blood_wolf: 'snow_hare',
+  crag_black_bear: 'iron_bear_king',
+  frost_wing_bat: 'crimson_bifang',
+  frost_wraith: 'high_goose',
+  snow_white_wolf: 'snow_hare',
+  tundra_giant_ape: 'obsidian_stone_elite',
+  bog_poison_toad: 'fierce_boar',
+  miasma_wraith: 'lantern_muke',
+  thorn_spider: 'emerald_mingshe',
+  molten_beetle: 'fierce_boar',
+  gorge_berserk_savage: 'flame_yeti_king'
 };
 
 const ASSET_SLOTS = {

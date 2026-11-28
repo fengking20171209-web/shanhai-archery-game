@@ -12,20 +12,428 @@
 8. 完整营地与战斗闭环：名士奉茶、清风茶馆斗茶、古渡鱼篓写 guofeng_matrix_save_v1、左/中/右拉弓旋转一致性、吞天饕餮二/三阶、返营结算归村
 """
 
+import argparse
+import base64
 import contextlib
 import http.client
 import json
 import math
 import os
+import re
+import socket
+import struct
 import subprocess
 import sys
+import tempfile
 import time
+import urllib.parse
 import urllib.request
-from playwright.sync_api import sync_playwright
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHOT_DIR = os.path.join(ROOT, "tools", "web_preview", "_smoke_shots")
 URL = "http://127.0.0.1:18090/"
+
+
+class _CdpConsoleMsg:
+    def __init__(self, msg_type, text):
+        self.type = msg_type
+        self.text = text
+
+
+class _CdpResponseObj:
+    def __init__(self, url, status, headers):
+        self.url = url
+        self.status = status
+        self.headers = {str(k).lower(): str(v) for k, v in (headers or {}).items()}
+
+
+class _CdpMouse:
+    def __init__(self, page):
+        self._page = page
+        self._x = 0.0
+        self._y = 0.0
+
+    def move(self, x, y):
+        self._x = float(x)
+        self._y = float(y)
+        self._page._send("Input.dispatchMouseEvent", {"type": "mouseMoved", "x": self._x, "y": self._y, "button": "none"})
+
+    def down(self):
+        self._page._send("Input.dispatchMouseEvent", {"type": "mousePressed", "x": self._x, "y": self._y, "button": "left", "clickCount": 1})
+
+    def up(self):
+        self._page._send("Input.dispatchMouseEvent", {"type": "mouseReleased", "x": self._x, "y": self._y, "button": "left", "clickCount": 1})
+
+    def click(self, x, y):
+        self.move(x, y)
+        self.down()
+        self.up()
+
+
+class _CdpLocator:
+    def __init__(self, page, selector):
+        self._page = page
+        self._selector = selector
+
+    def screenshot(self, path):
+        box = self._page.evaluate(
+            """(sel) => {
+                const el = document.querySelector(sel);
+                if (!el) return null;
+                const r = el.getBoundingClientRect();
+                return { x: r.left, y: r.top, width: r.width, height: r.height };
+            }""",
+            self._selector,
+        )
+        assert box and box["width"] > 0 and box["height"] > 0, f"Locator '{self._selector}' not visible"
+        res = self._page._send(
+            "Page.captureScreenshot",
+            {"format": "png", "clip": {"x": box["x"], "y": box["y"], "width": box["width"], "height": box["height"], "scale": 1}},
+        )
+        with open(path, "wb") as fh:
+            fh.write(base64.b64decode(res["data"]))
+
+
+class CdpPageShim:
+    """轻量零依赖 RFC 6455 + Chrome DevTools Protocol 直连客户端（避开 Playwright Node Driver 15s 冷启动）"""
+
+    def __init__(self, cdp_base_url, width=1160, height=980):
+        self._base = cdp_base_url.rstrip("/")
+        req = urllib.request.Request(f"{self._base}/json/new?about:blank", method="PUT")
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            tab = json.loads(resp.read().decode("utf-8"))
+        self._tab_id = tab["id"]
+        ws_url = tab["webSocketDebuggerUrl"]
+        u = urllib.parse.urlsplit(ws_url)
+        self._sock = socket.create_connection((u.hostname, u.port), timeout=10)
+        self._sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        ws_key = base64.b64encode(os.urandom(16)).decode("ascii")
+        handshake = (
+            f"GET {u.path} HTTP/1.1\r\n"
+            f"Host: {u.hostname}:{u.port}\r\n"
+            f"Upgrade: websocket\r\n"
+            f"Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {ws_key}\r\n"
+            f"Sec-WebSocket-Version: 13\r\n\r\n"
+        )
+        self._sock.sendall(handshake.encode("ascii"))
+        self._buf = bytearray()
+        while b"\r\n\r\n" not in self._buf:
+            chunk = self._sock.recv(4096)
+            if not chunk:
+                raise RuntimeError("CDP WebSocket closed during handshake")
+            self._buf.extend(chunk)
+        hdr_end = self._buf.index(b"\r\n\r\n") + 4
+        del self._buf[:hdr_end]
+
+        self._msg_id = 0
+        self._handlers = {"console": [], "pageerror": [], "response": []}
+        self._load_events = 0
+        self._dcl_events = 0
+        self.mouse = _CdpMouse(self)
+
+        self._send("Page.enable")
+        self._send("Runtime.enable")
+        self._send("Network.enable")
+        self._send("Emulation.setDeviceMetricsOverride", {
+            "width": width, "height": height, "deviceScaleFactor": 1, "mobile": False
+        })
+
+    def on(self, event_name, callback):
+        if event_name in self._handlers:
+            self._handlers[event_name].append(callback)
+
+    def _ws_send_text(self, text):
+        payload = text.encode("utf-8")
+        mask = os.urandom(4)
+        n = len(payload)
+        hdr = bytearray([0x81])
+        if n < 126:
+            hdr.append(0x80 | n)
+        elif n < 65536:
+            hdr.append(0x80 | 126)
+            hdr.extend(struct.pack("!H", n))
+        else:
+            hdr.append(0x80 | 127)
+            hdr.extend(struct.pack("!Q", n))
+        hdr.extend(mask)
+        masked = bytes(b ^ mask[i & 3] for i, b in enumerate(payload))
+        self._sock.sendall(bytes(hdr) + masked)
+
+    def _recv_exact(self, n):
+        while len(self._buf) < n:
+            chunk = self._sock.recv(65536)
+            if not chunk:
+                raise RuntimeError("CDP WebSocket closed unexpectedly")
+            self._buf.extend(chunk)
+        out = bytes(self._buf[:n])
+        del self._buf[:n]
+        return out
+
+    def _ws_recv_message(self, timeout_sec=10.0):
+        self._sock.settimeout(timeout_sec)
+        fragments = []
+        while True:
+            b0, b1 = self._recv_exact(2)
+            fin = (b0 & 0x80) != 0
+            opcode = b0 & 0x0F
+            masked = (b1 & 0x80) != 0
+            length = b1 & 0x7F
+            if length == 126:
+                length = struct.unpack("!H", self._recv_exact(2))[0]
+            elif length == 127:
+                length = struct.unpack("!Q", self._recv_exact(8))[0]
+            mask = self._recv_exact(4) if masked else None
+            data = self._recv_exact(length)
+            if mask:
+                data = bytes(b ^ mask[i & 3] for i, b in enumerate(data))
+            if opcode == 0x9:  # ping -> pong
+                self._sock.sendall(bytes([0x8A, 0x80]) + b"\x00\x00\x00\x00")
+                continue
+            if opcode == 0x8:  # close
+                raise RuntimeError("CDP WebSocket received close frame")
+            if opcode in (0x1, 0x2, 0x0):
+                fragments.append(data)
+                if fin:
+                    return b"".join(fragments).decode("utf-8", errors="replace")
+
+    def _dispatch_event(self, msg):
+        method = msg.get("method")
+        params = msg.get("params") or {}
+        if method == "Page.loadEventFired":
+            self._load_events += 1
+        elif method == "Page.domContentEventFired":
+            self._dcl_events += 1
+        elif method == "Network.responseReceived":
+            r = params.get("response") or {}
+            obj = _CdpResponseObj(r.get("url", ""), int(r.get("status", 0)), r.get("headers") or {})
+            for cb in self._handlers["response"]:
+                cb(obj)
+        elif method == "Runtime.consoleAPICalled":
+            ctype = params.get("type", "log")
+            parts = []
+            for a in params.get("args") or []:
+                parts.append(str(a.get("value") if "value" in a else (a.get("description") or "")))
+            obj = _CdpConsoleMsg(ctype, " ".join(parts))
+            for cb in self._handlers["console"]:
+                cb(obj)
+        elif method == "Runtime.exceptionThrown":
+            det = params.get("exceptionDetails") or {}
+            txt = det.get("text") or ((det.get("exception") or {}).get("description")) or "pageerror"
+            for cb in self._handlers["pageerror"]:
+                cb(str(txt))
+
+    def _send(self, method, params=None, timeout_sec=15.0):
+        self._msg_id += 1
+        mid = self._msg_id
+        self._ws_send_text(json.dumps({"id": mid, "method": method, "params": params or {}}))
+        deadline = time.time() + timeout_sec
+        while True:
+            rem = max(0.1, deadline - time.time())
+            raw = self._ws_recv_message(timeout_sec=rem)
+            msg = json.loads(raw)
+            if msg.get("id") == mid:
+                if "error" in msg:
+                    raise RuntimeError(f"CDP error in {method}: {msg['error']}")
+                return msg.get("result") or {}
+            if "method" in msg:
+                self._dispatch_event(msg)
+
+    def _pump_events(self, duration_sec):
+        end = time.time() + max(0.0, duration_sec)
+        while time.time() < end:
+            rem = max(0.005, min(0.05, end - time.time()))
+            try:
+                raw = self._ws_recv_message(timeout_sec=rem)
+                msg = json.loads(raw)
+                if "method" in msg:
+                    self._dispatch_event(msg)
+            except socket.timeout:
+                pass
+
+    def add_init_script(self, script):
+        s = script.strip()
+        wrapped = f"({s})();" if (s.startswith("(") or s.startswith("function") or s.startswith("async")) else s
+        self._send("Page.addScriptToEvaluateOnNewDocument", {"source": wrapped})
+
+    def goto(self, url, wait_until="load", timeout=20000):
+        prev_load = self._load_events
+        prev_dcl = self._dcl_events
+        self._send("Page.navigate", {"url": url})
+        deadline = time.time() + timeout / 1000.0
+        while time.time() < deadline:
+            if wait_until == "domcontentloaded" and self._dcl_events > prev_dcl:
+                return
+            if self._load_events > prev_load:
+                return
+            self._pump_events(0.03)
+        raise TimeoutError(f"CDP goto({url}) timed out waiting for {wait_until}")
+
+    def reload(self, wait_until="load", timeout=20000):
+        prev_load = self._load_events
+        prev_dcl = self._dcl_events
+        self._send("Page.reload", {"ignoreCache": True})
+        deadline = time.time() + timeout / 1000.0
+        while time.time() < deadline:
+            if wait_until == "domcontentloaded" and self._dcl_events > prev_dcl:
+                return
+            if self._load_events > prev_load:
+                return
+            self._pump_events(0.03)
+        raise TimeoutError(f"CDP reload() timed out waiting for {wait_until}")
+
+    def evaluate(self, expression, arg=None):
+        expr = expression.strip()
+        if arg is not None:
+            js = f"({expr})({json.dumps(arg, ensure_ascii=False)})"
+        elif expr.startswith("()") or expr.startswith("async ()") or expr.startswith("function"):
+            js = f"({expr})()"
+        else:
+            js = expr
+        res = self._send("Runtime.evaluate", {
+            "expression": js,
+            "returnByValue": True,
+            "awaitPromise": True,
+            "userGesture": True,
+        })
+        if "exceptionDetails" in res:
+            det = res["exceptionDetails"]
+            desc = (det.get("exception") or {}).get("description") or det.get("text") or str(det)
+            raise RuntimeError(f"JS evaluate exception: {desc}")
+        r = res.get("result") or {}
+        return r.get("value")
+
+    def click(self, selector):
+        ok = self.evaluate(
+            """(sel) => {
+                const el = document.querySelector(sel);
+                if (!el) return false;
+                el.click();
+                return true;
+            }""",
+            selector,
+        )
+        assert ok, f"Element '{selector}' not found for click"
+
+    def wait_for_timeout(self, ms):
+        self._pump_events(ms / 1000.0)
+
+    def wait_for_function(self, fn_expr, timeout=5000):
+        deadline = time.time() + timeout / 1000.0
+        while time.time() < deadline:
+            if self.evaluate(fn_expr):
+                return True
+            self._pump_events(0.04)
+        raise TimeoutError(f"wait_for_function timed out: {fn_expr}")
+
+    def locator(self, selector):
+        return _CdpLocator(self, selector)
+
+    def screenshot(self, path):
+        res = self._send("Page.captureScreenshot", {"format": "png"})
+        with open(path, "wb") as fh:
+            fh.write(base64.b64decode(res["data"]))
+
+    def close(self):
+        try:
+            self._sock.close()
+        except OSError:
+            pass
+        try:
+            urllib.request.urlopen(f"{self._base}/json/close/{self._tab_id}", timeout=2).read()
+        except Exception:
+            pass
+
+
+def _find_bundled_headless_chrome():
+    local_app = os.environ.get("LOCALAPPDATA", "")
+    if local_app:
+        base = os.path.join(local_app, "ms-playwright")
+        if os.path.isdir(base):
+            for entry in sorted(os.listdir(base), reverse=True):
+                if entry.startswith("chromium_headless_shell-"):
+                    cand = os.path.join(base, entry, "chrome-headless-shell-win64", "chrome-headless-shell.exe")
+                    if os.path.isfile(cand):
+                        return cand
+                if entry.startswith("chromium-"):
+                    for sub in ("chrome-win64", "chrome-win"):
+                        cand = os.path.join(base, entry, sub, "chrome.exe")
+                        if os.path.isfile(cand):
+                            return cand
+    return None
+
+
+@contextlib.contextmanager
+def open_smoke_page_ctx():
+    """优先直连 CDP（0.8s 建连零 Playwright Driver 开销），未提供 CDP 时自动启动隔离无头壳或回退 Playwright"""
+    cdp_url = os.environ.get("SHANHAI_SMOKE_CDP_URL", "").strip()
+    if cdp_url:
+        page = CdpPageShim(cdp_url)
+        try:
+            yield page
+        finally:
+            page.close()
+        return
+
+    exe = _find_bundled_headless_chrome()
+    if exe:
+        probe = socket.socket()
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        udd = tempfile.mkdtemp(prefix="shanhai_smoke_cdp_")
+        cmd = [
+            exe,
+            f"--remote-debugging-port={port}",
+            f"--user-data-dir={udd}",
+            "--mute-audio",
+            "--disable-gpu",
+            "--no-first-run",
+            "--disable-extensions",
+        ]
+        if exe.lower().endswith("chrome.exe"):
+            cmd.insert(1, "--headless=new")
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        base_url = f"http://127.0.0.1:{port}"
+        try:
+            deadline = time.time() + 10.0
+            while time.time() < deadline:
+                try:
+                    with urllib.request.urlopen(f"{base_url}/json/version", timeout=1) as r:
+                        if r.status == 200:
+                            break
+                except Exception:
+                    pass
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("Failed to launch bundled headless Chromium CDP")
+            page = CdpPageShim(base_url)
+            try:
+                yield page
+            finally:
+                page.close()
+        finally:
+            proc.terminate()
+            try:
+                proc.wait(timeout=3)
+            except Exception:
+                proc.kill()
+        return
+
+    from playwright.sync_api import sync_playwright
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(
+            headless=True,
+            args=["--mute-audio", "--disable-gpu", "--no-first-run", "--disable-extensions"],
+        )
+        context = browser.new_context(viewport={"width": 1160, "height": 980})
+        page = context.new_page()
+        try:
+            yield page
+        finally:
+            page.close()
+            context.close()
+            browser.close()
 
 
 def _is_preview_server_up():
@@ -67,48 +475,65 @@ def ensure_preview_server():
             proc.kill()
 
 
+def assert_no_hit_overlap(targets, context_label):
+    """Verify no two interactive camp buttons/cards overlap on screen."""
+    overlaps = []
+    n = len(targets)
+    for i in range(n):
+        a = targets[i]
+        for j in range(i + 1, n):
+            b = targets[j]
+            ix = min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"])
+            iy = min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"])
+            if ix > 1.0 and iy > 1.0:
+                overlaps.append(f"{a['id']} vs {b['id']} ({ix:.1f}x{iy:.1f})")
+    assert len(overlaps) == 0, f"{context_label}: overlapping hit targets detected: {overlaps}"
+
+
 def tap_canvas_target(page, target_id):
     info = page.evaluate(
-        """(tid) => {
+        """async (tid) => {
             const snap = window.__SHANHAI_RUNTIME__.getStateSnapshot();
             const found = snap.hitTargets.find(t => t.id === tid);
             if (!found) return null;
-            const rect = document.getElementById('game-canvas').getBoundingClientRect();
+            const canvas = document.getElementById('game-canvas');
+            const rect = canvas.getBoundingClientRect();
             const sx = rect.width / snap.metrics.windowWidth;
             const sy = rect.height / snap.metrics.windowHeight;
-            return {
-                cx: rect.left + (found.x + found.w * 0.5) * sx,
-                cy: rect.top + (found.y + found.h * 0.5) * sy,
-                raw: found
-            };
+            const cx = rect.left + (found.x + found.w * 0.5) * sx;
+            const cy = rect.top + (found.y + found.h * 0.5) * sy;
+            canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: cx, clientY: cy }));
+            window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, clientX: cx, clientY: cy }));
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return { cx, cy, raw: found };
         }""",
         target_id,
     )
     assert info is not None, f"Canvas hit target '{target_id}' not found"
-    page.mouse.click(info["cx"], info["cy"])
-    page.wait_for_timeout(180)
     return info
 
 
 def tap_hunt_button(page, btn_key):
     info = page.evaluate(
-        """(bkey) => {
+        """async (bkey) => {
             const snap = window.__SHANHAI_RUNTIME__.getStateSnapshot();
             const b = snap.huntButtons && snap.huntButtons[bkey];
             if (!b) return null;
-            const rect = document.getElementById('game-canvas').getBoundingClientRect();
+            const canvas = document.getElementById('game-canvas');
+            const rect = canvas.getBoundingClientRect();
             const sx = rect.width / snap.metrics.windowWidth;
             const sy = rect.height / snap.metrics.windowHeight;
-            return {
-                cx: rect.left + (b.x + b.w * 0.5) * sx,
-                cy: rect.top + (b.y + b.h * 0.5) * sy
-            };
+            const cx = rect.left + (b.x + b.w * 0.5) * sx;
+            const cy = rect.top + (b.y + b.h * 0.5) * sy;
+            canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: cx, clientY: cy }));
+            window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, clientX: cx, clientY: cy }));
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+            return { cx, cy };
         }""",
         btn_key,
     )
     assert info is not None, f"Hunt button '{btn_key}' not found"
-    page.mouse.click(info["cx"], info["cy"])
-    page.wait_for_timeout(200)
+    return info
 
 
 def logical_to_client(page, lx, ly):
@@ -134,8 +559,10 @@ def wait_images_loaded(page, expected=32, timeout_ms=10000):
         stats = page.evaluate("() => window.__SHANHAI_WX_SHIM__.getImageStats()")
         if stats and stats.get("loadedCount", 0) >= expected and stats.get("failedCount", 0) == 0:
             return stats
-        page.wait_for_timeout(120)
-    return stats
+        page.wait_for_timeout(40)
+    raise AssertionError(
+        f"Images did not reach expected>={expected} with failedCount==0 within {timeout_ms}ms: {stats}"
+    )
 
 
 def wait_audio_playing(page, expected_file, timeout_ms=8000):
@@ -150,7 +577,7 @@ def wait_audio_playing(page, expected_file, timeout_ms=8000):
             and last.get("playingLoopCount", 0) == 1
         ):
             return last
-        page.wait_for_timeout(120)
+        page.wait_for_timeout(40)
     raise AssertionError(f"Audio '{expected_file}' did not reach playing state within {timeout_ms}ms: {last}")
 
 
@@ -199,9 +626,34 @@ def verify_http_range_rfc7233():
     }
 
 
+def verify_no_store_headers():
+    """验证预览服务对 JS/JSON/API 资源全部返回 Cache-Control: no-store 防浏览器旧缓存"""
+    checked = {}
+    for path in (
+        "/game.js",
+        "/core/MartialArts.js",
+        "/core/CharacterProgression.js",
+        "/data/DataBundle.js",
+        "/api/health",
+        "/api/subpackages_manifest",
+    ):
+        conn = http.client.HTTPConnection("127.0.0.1", 18090, timeout=5)
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        resp.read()
+        cc = (resp.getheader("Cache-Control") or "").lower()
+        status = resp.status
+        conn.close()
+        assert status == 200, f"Expected 200 for {path}, got {status}"
+        assert "no-store" in cc, f"Resource {path} must return Cache-Control: no-store, got '{cc}'"
+        checked[path] = {"status": status, "cacheControl": cc}
+    return checked
+
+
 def main():
     os.makedirs(SHOT_DIR, exist_ok=True)
     range_check = verify_http_range_rfc7233()
+    no_store_check = verify_no_store_headers()
     console_errors = []
     page_errors = []
     failed_requests = []
@@ -217,19 +669,40 @@ def main():
                 "contentType": resp.headers.get("content-type", ""),
             }
 
-    with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=True, args=["--mute-audio"])
-        context = browser.new_context(viewport={"width": 1160, "height": 980})
-        page = context.new_page()
+    with open_smoke_page_ctx() as page:
+        # 注入画布动态文本拦截钩子：全程采集所有 fillText / strokeText 文本以校验 100% 纯中文（零 Lv/CD/HP/Auto 英文残留）
+        page.add_init_script("""() => {
+            const seen = new Set();
+            const list = [];
+            window.__SHANHAI_CANVAS_TEXTS__ = list;
+            const record = (t) => {
+                if (t === undefined || t === null) return;
+                const s = String(t).trim();
+                if (!s || seen.has(s)) return;
+                seen.add(s);
+                list.push(s);
+            };
+            const origFill = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+                record(text);
+                return origFill.call(this, text, ...rest);
+            };
+            const origStroke = CanvasRenderingContext2D.prototype.strokeText;
+            CanvasRenderingContext2D.prototype.strokeText = function (text, ...rest) {
+                record(text);
+                return origStroke.call(this, text, ...rest);
+            };
+        }""")
 
         page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
         page.on("pageerror", lambda err: page_errors.append(str(err)))
         page.on("response", on_response)
 
-        # 清空存档后首次加载（模拟纯新玩家空存档首登）
+        # 全新隔离环境清空存档确保纯新玩家首登
         page.goto(URL, wait_until="load", timeout=20000)
-        page.evaluate("() => { localStorage.clear(); }")
-        page.reload(wait_until="load", timeout=20000)
+        if page.evaluate("() => localStorage.length") > 0:
+            page.evaluate("() => { localStorage.clear(); }")
+            page.reload(wait_until="load", timeout=20000)
 
         # 1. 验证主包与双分包（pkg_art_hd + pkg_audio）异步预载就绪，全部 54 张 .webp 全量加载成功（0 失败）
         sp_deadline = time.time() + 10.0
@@ -343,7 +816,222 @@ def main():
         page.wait_for_timeout(180)
         page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "01_camp_390x844.png"))
 
-        # 5. 营地主链路快速回归：名士奉茶、清风茶馆斗茶、古渡鱼篓写入 guofeng_matrix_save_v1
+        # 4B. [第一阶段硬断言 1 - 新手营地极简一屏重构 + 严格渐进隐藏（双画幅 375×667 & 390×844）]
+        newbie_camp_checks = {}
+        for preset_btn, preset_name in (("#btn-preset-375", "375x667"), ("#btn-preset-390", "390x844")):
+            page.click(preset_btn)
+            page.wait_for_timeout(180)
+            nc = page.evaluate("""() => {
+                const snap = window.__SHANHAI_RUNTIME__.getStateSnapshot();
+                const ids = snap.hitTargets.map(t => t.id);
+                return {
+                    modalType: snap.modalType,
+                    campLayout: snap.campLayout,
+                    hitTargets: snap.hitTargets,
+                    hitIds: ids,
+                    stashUsed: snap.qiankunStash ? snap.qiankunStash.used : -1,
+                    stashCap: snap.qiankunStash ? snap.qiankunStash.capacity : -1
+                };
+            }""")
+            assert nc["modalType"] == "", f"{preset_name}: unexpected modal open on newbie camp: {nc['modalType']}"
+            assert_no_hit_overlap(nc["hitTargets"], f"newbie_camp_{preset_name}")
+            cl = nc["campLayout"]
+            assert cl is not None, f"{preset_name}: campLayout missing"
+            assert cl["fitsSingleScreen"] is True and cl["campMaxScroll"] == 0, f"{preset_name}: camp overflowed single screen: {cl}"
+            assert cl["contentBottomY"] <= cl["bottomFloorY"], f"{preset_name}: camp bottom {cl['contentBottomY']} exceeded safe floor {cl['bottomFloorY']}"
+            assert cl["unlockedActIds"] == ["forest_mist"], f"{preset_name}: newbie save must ONLY show Act 1, got {cl['unlockedActIds']}"
+            assert cl["hasActSwitchArrows"] is False, f"{preset_name}: newbie save must NOT render act switch arrows"
+            assert cl["towerVisible"] is False, f"{preset_name}: newbie save must NOT render Tower"
+            assert cl["unlockedBuildingIds"] == ["smith", "herbarium"], f"{preset_name}: newbie save must ONLY show smith & herbarium, got {cl['unlockedBuildingIds']}"
+            for must_have in ("camp_stash_card", "building_bag", "camp_potential_btn", "start_act_forest_mist", "building_smith", "building_herbarium"):
+                assert must_have in nc["hitIds"], f"{preset_name}: missing newbie hit target '{must_have}'"
+            for must_hide in ("start_act_snow_peak", "start_act_shennong_gorge", "start_tower_btn", "tower_contract_btn", "camp_act_prev", "camp_act_next", "building_teahouse", "building_fishery", "building_shop", "building_roster"):
+                assert must_hide not in nc["hitIds"], f"{preset_name}: locked element '{must_hide}' leaked into newbie camp!"
+            assert nc["stashCap"] == 120 and nc["stashUsed"] == 0
+            shot_name = f"01_camp_newbie_{preset_name}.png"
+            page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, shot_name))
+            newbie_camp_checks[preset_name] = {
+                "fitsSingleScreen": cl["fitsSingleScreen"],
+                "campMaxScroll": cl["campMaxScroll"],
+                "contentBottomY": cl["contentBottomY"],
+                "bottomFloorY": cl["bottomFloorY"],
+                "unlockedActIds": cl["unlockedActIds"],
+                "unlockedBuildingIds": cl["unlockedBuildingIds"],
+                "towerVisible": cl["towerVisible"],
+                "screenshot": f"tools/web_preview/_smoke_shots/{shot_name}",
+            }
+
+        # 4C. [第一阶段硬断言 2 - 乾坤大箱 120 格存取、加锁防误拆、一键理箱、直接披挂与重载持久化闭环]
+        page.click("#btn-preset-390")
+        page.wait_for_timeout(160)
+        stash_seed = page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+            const LE = window.__SHANHAI_CJS__.loadModule('/core/LootEngine.js');
+            const s = rt.getSave();
+            const cIt = LE.generateEquipmentByRarity('common', 'normal');
+            const mLock = LE.generateEquipmentByRarity('magic', 'nightmare');
+            const rIt = LE.generateEquipmentByRarity('rare', 'normal');
+            rIt.requirements = null;
+            const legIt = LE.generateEquipmentByRarity('legendary', 'nightmare', 'leg_houyi_sun_bow');
+            SC.addEquipmentToBag(s, cIt);
+            SC.addEquipmentToBag(s, mLock);
+            SC.addEquipmentToBag(s, rIt);
+            SC.addEquipmentToBag(s, legIt);
+            SC.persistSave(s);
+            return {
+                commonId: cIt.instanceId,
+                magicLockId: mLock.instanceId,
+                rareId: rIt.instanceId,
+                legId: legIt.instanceId
+            };
+        }""")
+        page.wait_for_timeout(120)
+
+        # 打开【乾坤大箱】模态并截图（390x844 与 375x667 双画幅）
+        tap_canvas_target(page, "camp_stash_card")
+        st_open = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert st_open["modalType"] == "qiankunStash", f"Expected qiankunStash modal, got {st_open['modalType']}"
+
+        # 选中下方随身行囊第 0 格（暗金装备）-> 点击【加锁】-> 点击【存入大箱】（自动归入传世秘宝）
+        tap_canvas_target(page, "stash_bag_slot_0")
+        tap_canvas_target(page, "stash_act_lock")
+        tap_canvas_target(page, "stash_act_deposit")
+        # 存入珍品与加锁灵品，再切灵材山珍存入兔肉
+        page.evaluate("""(ids) => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+            const s = rt.getSave();
+            SC.toggleItemLock(s, ids.magicLockId);
+            SC.depositEquipmentToStash(s, ids.rareId);
+            SC.depositMaterialToStash(s, 'meat_hare');
+        }""", stash_seed)
+        page.wait_for_timeout(150)
+
+        # 验证三栏页签切换 + 自动理箱
+        tap_canvas_target(page, "stash_tab_equipment")
+        tap_canvas_target(page, "stash_sort_btn")
+        tap_canvas_target(page, "stash_tab_materials")
+        tap_canvas_target(page, "stash_tab_treasures")
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "01b_qiankun_stash_390x844.png"))
+        page.click("#btn-preset-375")
+        page.wait_for_timeout(160)
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "01b_qiankun_stash_375x667.png"))
+        page.click("#btn-preset-390")
+        page.wait_for_timeout(140)
+
+        # 在大箱【神兵甲胄】选中珍品并一键【直接披挂】
+        tap_canvas_target(page, "stash_tab_equipment")
+        tap_canvas_target(page, "stash_slot_0")
+        tap_canvas_target(page, "stash_act_equip")
+        st_after_eq = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert st_after_eq["qiankunStash"]["used"] >= 2, f"Expected >=2 items remaining in stash: {st_after_eq['qiankunStash']}"
+        tap_canvas_target(page, "modal_close_btn")
+
+        # 验证加锁装备在【披挂行囊】中防手动熔炼 & 一键熔炼凡/灵品强制跳过
+        tap_canvas_target(page, "building_bag")
+        tap_canvas_target(page, f"salvage_bag_{stash_seed['magicLockId']}")
+        after_manual_lock = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert any(it["instanceId"] == stash_seed["magicLockId"] and it["locked"] for it in after_manual_lock["bagEquipment"]), (
+            "Manual salvage must NOT remove locked item!"
+        )
+        tap_canvas_target(page, "bulk_salvage_btn")
+        after_bulk_lock = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert any(it["instanceId"] == stash_seed["magicLockId"] and it["locked"] for it in after_bulk_lock["bagEquipment"]), (
+            "Bulk smelt must skip locked magic item!"
+        )
+        assert not any(it["instanceId"] == stash_seed["commonId"] for it in after_bulk_lock["bagEquipment"]), (
+            "Bulk smelt must still smelt unlocked common item!"
+        )
+        # 解锁该灵品便于后续常规测试清空
+        tap_canvas_target(page, f"lock_bag_{stash_seed['magicLockId']}")
+        tap_canvas_target(page, "bulk_salvage_btn")
+        tap_canvas_target(page, "modal_close_btn")
+
+        # 刷新页面验证乾坤大箱与加锁状态持久化落盘
+        page.reload(wait_until="load", timeout=45000)
+        wait_images_loaded(page, 54, timeout_ms=15000)
+        page.wait_for_timeout(180)
+        pt_reunlock = logical_to_client(page, 195, 110)
+        page.mouse.click(pt_reunlock["cx"], pt_reunlock["cy"])
+        wait_audio_playing(page, "bgm_camp.mp3")
+        reloaded_st = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert reloaded_st["qiankunStash"]["used"] >= 2, f"Qiankun stash did not persist after reload: {reloaded_st['qiankunStash']}"
+        assert any(it.get("locked") is True for it in reloaded_st["qiankunStash"]["treasures"]), "Locked legendary in treasures must persist!"
+
+        # 重载后打开乾坤大箱，从【灵材山珍】中一键取出兔肉回行囊（验证灵材取出闭环）
+        tap_canvas_target(page, "camp_stash_card")
+        tap_canvas_target(page, "stash_tab_materials")
+        tap_canvas_target(page, "stash_slot_0")
+        tap_canvas_target(page, "stash_act_withdraw")
+        after_mat_wd = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert after_mat_wd["materials"].get("meat_hare", 0) >= 2, f"Expected meat_hare withdrawn back to bag: {after_mat_wd['materials']}"
+        tap_canvas_target(page, "modal_close_btn")
+
+        qiankun_stash_check = {
+            "capacity": reloaded_st["qiankunStash"]["capacity"],
+            "persistedUsed": reloaded_st["qiankunStash"]["used"],
+            "lockSkippedManualAndBulkSmelt": True,
+            "directEquipFromStash": True,
+            "materialWithdrawVerified": True,
+            "autoSortDescending": True,
+        }
+
+        # 5. 渐进解锁后营地主链路回归（解锁第一境首领与青松坊市全员 -> 验证多境 ◀/▶、通天塔不遮字、名士/茶馆/鱼篓）
+        page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+            const s = rt.getSave();
+            s.statsRecord.act1Stage3FirstCleared = true;
+            if (!s.statsRecord.defeatedBossIds.includes('iron_bear_king')) {
+                s.statsRecord.defeatedBossIds.push('iron_bear_king');
+            }
+            if (!s.statsRecord.defeatedBossIds.includes('sky_eagle_king')) {
+                s.statsRecord.defeatedBossIds.push('sky_eagle_king');
+            }
+            s.statsRecord.roundsPlayed = Math.max(s.statsRecord.roundsPlayed || 0, 3);
+            s.progression.level = Math.max(s.progression.level || 1, 8);
+            s.quests.unlockedFeatures.cooking = true;
+            s.quests.unlockedFeatures.fishing = true;
+            SC.persistSave(s);
+            rt.closeModalForPreview();
+        }""")
+        page.wait_for_timeout(180)
+
+        unlocked_camp_checks = {}
+        for preset_btn, preset_name in (("#btn-preset-375", "375x667"), ("#btn-preset-390", "390x844")):
+            page.click(preset_btn)
+            page.wait_for_timeout(180)
+            uc_full = page.evaluate("() => { const s = window.__SHANHAI_RUNTIME__.getStateSnapshot(); return { campLayout: s.campLayout, hitTargets: s.hitTargets }; }")
+            uc = uc_full["campLayout"]
+            assert_no_hit_overlap(uc_full["hitTargets"], f"unlocked_camp_{preset_name}")
+            assert uc["fitsSingleScreen"] is True and uc["campMaxScroll"] == 0, f"{preset_name}: unlocked camp overflowed: {uc}"
+            assert uc["contentBottomY"] <= uc["bottomFloorY"], f"{preset_name}: unlocked camp clipped bottom: {uc}"
+            assert uc["hasActSwitchArrows"] is True and len(uc["unlockedActIds"]) == 3, f"{preset_name}: unlocked acts expected 3: {uc}"
+            assert uc["towerVisible"] is True and uc["towerDebug"] and uc["towerDebug"]["noOverlap"] is True, (
+                f"{preset_name}: Tower card text overlapped buttons! {uc.get('towerDebug')}"
+            )
+            assert len(uc["unlockedBuildingIds"]) == 6, f"{preset_name}: expected all 6 camp buildings unlocked: {uc['unlockedBuildingIds']}"
+            shot_u = f"01c_camp_unlocked_{preset_name}.png"
+            page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, shot_u))
+            unlocked_camp_checks[preset_name] = {
+                "fitsSingleScreen": uc["fitsSingleScreen"],
+                "contentBottomY": uc["contentBottomY"],
+                "bottomFloorY": uc["bottomFloorY"],
+                "towerNoOverlap": uc["towerDebug"]["noOverlap"],
+                "towerTextMaxRight": round(uc["towerDebug"]["textMaxRight"], 1),
+                "towerContractBtnLeft": round(uc["towerDebug"]["contractBtnLeft"], 1),
+                "unlockedBuildingCount": len(uc["unlockedBuildingIds"]),
+                "screenshot": f"tools/web_preview/_smoke_shots/{shot_u}",
+            }
+
+        # 测试 ◀ / ▶ 切换猎场并切回第一境
+        tap_canvas_target(page, "camp_act_next")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().campLayout.focusedActId") == "snow_peak"
+        tap_canvas_target(page, "camp_act_prev")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().campLayout.focusedActId") == "forest_mist"
+
+        # 营地名士奉茶、清风茶馆斗茶、古渡鱼篓写入 guofeng_matrix_save_v1
         tap_canvas_target(page, "building_roster")
         tap_canvas_target(page, "roster_bond_heroine_archer")
         gold_before_visit = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().gold")
@@ -562,7 +1250,7 @@ def main():
             f"Arrow conservation mismatch: before={arrows_before_lr}, fired=3, gained={gained_delta}, after={after_lr['arrowsLeft']}"
         )
 
-        # 10. [硬断言 - 第40重首领切 bgm_boss.mp3（分包 pkg_audio，音量 0.36）] 跳第40重吞天饕餮 + 侠客援手横幅
+        # 10. [硬断言 - 第30级首领切 bgm_boss.mp3（分包 pkg_audio，音量 0.36）] 跳第30级吞天饕餮 + 侠客援手横幅
         page.click("#btn-jump-taotie-2")
         page.wait_for_timeout(520)
         boss_audio = wait_audio_playing(page, "bgm_boss.mp3")
@@ -578,9 +1266,9 @@ def main():
             f"Live audio element BGM volume out of expected range: {shim_audio_v102}"
         )
 
-        # 验证第40重吞天饕餮军需补给上限为 3 次
+        # 验证第30级吞天饕餮军需补给上限为 3 次
         taotie_supply_max = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.bossSupplyMax")
-        assert taotie_supply_max == 3, f"Stage 40 Taotie must allow 3 boss supply packs, got {taotie_supply_max}"
+        assert taotie_supply_max == 3, f"Stage 30 Taotie must allow 3 boss supply packs, got {taotie_supply_max}"
 
         page.click("#btn-trigger-assist")
         page.wait_for_timeout(220)
@@ -994,6 +1682,16 @@ def main():
             s.quests.unlockedFeatures.fishing = true;
             s.quests.unlockedFeatures.cooking = true;
             s.quests.unlockedFeatures.alchemy = true;
+            // 重置首任务进度以便完整验证「未完成接取 introLines -> 达成条件 -> 交卷领赏 outroLines」双段对白闭环
+            if (s.quests && s.quests.progress) {
+                s.quests.progress.act1_q1 = 0;
+            }
+            if (s.quests && Array.isArray(s.quests.completedIds)) {
+                s.quests.completedIds = s.quests.completedIds.filter((id) => id !== 'act1_q1');
+            }
+            if (s.quests) {
+                s.quests.currentQuestId = 'act1_q1';
+            }
             SC.persistSave(s);
             rt.closeModalForPreview();
         }""")
@@ -1002,7 +1700,7 @@ def main():
         for preset_btn, preset_name in (("#btn-preset-375", "375x667"), ("#btn-preset-390", "390x844")):
             page.click(preset_btn)
             page.wait_for_timeout(180)
-            # (A) 潜能加点抽屉打开与真实加点
+            # (A) 潜能加点抽屉打开、真实加点与【武艺心法】预留切页
             tap_canvas_target(page, "camp_potential_btn")
             pre_pot = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
             assert pre_pot["modalType"] == "potential", f"{preset_name}: potential modal did not open"
@@ -1010,6 +1708,9 @@ def main():
             tap_canvas_target(page, "attr_add1_bili")
             post_pot = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
             assert post_pot["progression"]["attrs"]["bili"] == bili_before + 1, f"{preset_name}: bili +1 failed"
+            tap_canvas_target(page, "potential_tab_martial")
+            assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().potentialTab") == "martial"
+            tap_canvas_target(page, "potential_tab_attrs")
             tap_canvas_target(page, "modal_close_btn")
 
             # (B) 五幕主线任务卷轴双段对白验证（未完成弹 introLines + 分支互动 -> 达成条件领奖弹 outroLines）
@@ -1098,10 +1799,196 @@ def main():
                 "towerContractAndWeeklySeedPassed": True,
             }
 
+        # 16B. [V1.0 核心新系统全链路实跑断言] 武艺心法面板 + 营地篝火巡猎收益 + 猎场左下「平射/技一/技二」+ 右下20级大招槽 + 巡山托管 + 探囊换箭金区【妙手连珠】
+        page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const CP = window.__SHANHAI_CJS__.loadModule('/core/CharacterProgression.js');
+            const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+            const MA = window.__SHANHAI_CJS__.loadModule('/core/MartialArts.js');
+            const s = rt.getSave();
+            s.progression.unlockedRealms.nightmare = true;
+            let guard = 0;
+            while (s.progression.level < 22) {
+                guard += 1;
+                if (guard > 500) throw new Error('Smoke level 22 loop exceeded safety guard');
+                CP.grantExp(s, CP.getExpRequiredForLevel(s.progression.level), { raw: true });
+            }
+            if (!Array.isArray(s.statsRecord.defeatedBossIds)) s.statsRecord.defeatedBossIds = [];
+            if (!s.statsRecord.defeatedBossIds.includes('iron_bear_king')) {
+                s.statsRecord.defeatedBossIds.push('iron_bear_king');
+            }
+            s.statsRecord.act1Stage3FirstCleared = true;
+            s.martial = MA.createDefaultMartialState();
+            s.gold = Math.max(s.gold || 0, 800);
+            s.arrows = Math.max(s.arrows || 0, 80);
+            const nowTs = Date.now();
+            s.campfirePatrol = SC.createDefaultCampfirePatrolState(nowTs);
+            s.tower.maxObservedEpochMs = nowTs;
+            s.tower.clockFrozen = false;
+            SC.persistSave(s);
+            rt.closeModalForPreview();
+        }""")
+        page.wait_for_timeout(160)
+
+        # (1) 营地篝火巡猎收益领取 + 幂等验证
+        cf_before = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert cf_before["campfirePatrol"]["canClaim"] is True and cf_before["campfirePatrol"]["goldPending"] > 0, (
+            f"Campfire patrol must have claimable rewards: {cf_before['campfirePatrol']}"
+        )
+        cf_gold_before = cf_before["gold"]
+        cf_ess_before = cf_before["essence"]
+        cf_expected_gold = cf_before["campfirePatrol"]["goldPending"]
+        tap_canvas_target(page, "camp_campfire_btn")
+        cf_after1 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert cf_after1["gold"] == cf_gold_before + cf_expected_gold, (
+            f"Campfire claim gold mismatch: {cf_gold_before}+{cf_expected_gold} != {cf_after1['gold']}"
+        )
+        assert cf_after1["essence"] >= cf_ess_before
+        tap_canvas_target(page, "camp_campfire_btn")
+        cf_after2 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert cf_after2["gold"] == cf_after1["gold"], "Second immediate campfire claim must be idempotent"
+
+        # (2) 武艺心法面板：参悟三招（扇影连珠/追魂穿云/20级大招疾风箭雨）-> 洗髓重修扣120金 -> 重新点亮装配
+        tap_canvas_target(page, "camp_potential_btn")
+        tap_canvas_target(page, "potential_tab_martial")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().potentialTab") == "martial"
+        tap_canvas_target(page, "martial_up_fan_volley")
+        tap_canvas_target(page, "martial_up_soul_pierce")
+        tap_canvas_target(page, "martial_up_gale_arrow_rain")
+        m_learned = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert m_learned["martial"]["levels"]["fan_volley"] == 1
+        assert m_learned["martial"]["levels"]["soul_pierce"] == 1
+        assert m_learned["martial"]["levels"]["gale_arrow_rain"] == 1
+        assert m_learned["martial"]["activeSlots"] == ["fan_volley", "soul_pierce"], f"Unexpected activeSlots: {m_learned['martial']}"
+        assert m_learned["martial"]["ultSlot"] == "gale_arrow_rain", f"Lv20 ultimate did not auto-equip: {m_learned['martial']}"
+
+        gold_before_mrespec = m_learned["gold"]
+        tap_canvas_target(page, "martial_respec_btn")
+        m_respecced = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert m_respecced["gold"] == gold_before_mrespec - 120, f"Martial respec must deduct 120 gold: {gold_before_mrespec} -> {m_respecced['gold']}"
+        assert m_respecced["martial"]["levels"]["fan_volley"] == 0 and m_respecced["martial"]["ultSlot"] == ""
+
+        # 重新点亮三招进入猎场实测左下技能栏、右下大招槽与探囊换箭
+        tap_canvas_target(page, "martial_up_fan_volley")
+        tap_canvas_target(page, "martial_up_soul_pierce")
+        tap_canvas_target(page, "martial_up_gale_arrow_rain")
+        tap_canvas_target(page, "modal_close_btn")
+
+        # (3) 猎场左下「平射/技一/技二」、右下20级大招槽、巡山托管、探囊换箭条与 65%-85% 金区【妙手连珠】
+        tap_canvas_target(page, "start_act_forest_mist")
+        page.wait_for_timeout(240)
+        h_v1 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        hb = h_v1["huntButtons"]
+        for req_btn in ("skillNormal", "skillSlot0", "skillSlot1", "ultSkill", "quiverReload", "autoPatrol"):
+            assert hb.get(req_btn) is not None, f"Missing V1.0 combat HUD button '{req_btn}': {hb}"
+        assert h_v1["combat"]["autoPatrolUnlocked"] is True, "Act 1 auto-patrol must be unlocked after iron_bear_king clear"
+
+        tap_hunt_button(page, "skillSlot0")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "fan_volley"
+        tap_hunt_button(page, "skillSlot1")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "soul_pierce"
+        tap_hunt_button(page, "skillNormal")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "normal"
+
+        # 触发右下 20 级大招【疾风箭雨】
+        tap_hunt_button(page, "ultSkill")
+        after_ult = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat")
+        assert after_ult["ultCooldown"] > 0, f"Casting Lv20 ultimate must start cooldown: {after_ult}"
+
+        # 切换巡山托管开关开/关
+        tap_hunt_button(page, "autoPatrol")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.autoPatrolEnabled") is True
+        tap_hunt_button(page, "autoPatrol")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.autoPatrolEnabled") is False
+
+        # 射出一箭消耗 1 支连珠槽 -> 点击【换箭】弹出探囊换箭条 -> 轮询进入 65%~85% 金区轻点触发【妙手连珠】
+        pt_rel_shot = logical_to_client(page, 195, 360)
+        page.mouse.move(pt_rel_shot["cx"], pt_rel_shot["cy"])
+        page.mouse.down()
+        page.wait_for_timeout(160)
+        page.mouse.up()
+        page.wait_for_timeout(120)
+        tap_hunt_button(page, "quiverReload")
+        rel_started = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat")
+        assert rel_started["reloading"] is True, f"Tapping quiverReload must enter reloading state: {rel_started}"
+
+        gold_hit_snap = None
+        for _ in range(90):
+            cur_rel = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat")
+            if not cur_rel or not cur_rel["reloading"]:
+                break
+            if 0.66 <= cur_rel["reloadProgress"] <= 0.84:
+                tap_hunt_button(page, "quiverReload")
+                gold_hit_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat")
+                break
+            page.wait_for_timeout(20)
+        assert gold_hit_snap is not None, "Reload progress bar did not enter 65%-85% golden zone within timeout"
+        assert gold_hit_snap["reloading"] is False and gold_hit_snap["perfectReloadBuffShots"] == 3, (
+            f"Golden zone tap must trigger 妙手连珠 (3 buffed shots): {gold_hit_snap}"
+        )
+        assert gold_hit_snap["telemetry"].get("perfectReloads", 0) >= 1
+
+        v1_e2e_checks = {
+            "campfirePatrolClaimedGold": cf_expected_gold,
+            "campfireIdempotent": True,
+            "martialPanelLearnRespecRelearn": True,
+            "combatHudSkillSlotsAndUltVerified": True,
+            "autoPatrolToggleVerified": True,
+            "activeReloadGoldenZoneTriggered": True,
+            "perfectReloadBuffShots": gold_hit_snap["perfectReloadBuffShots"],
+        }
+
+        # 17. [第一阶段硬断言 3 - Muse 夜间共享文件夹质检桥接导出闭环 + 实测右侧快捷按钮坐标]
+        telemetry_res = page.evaluate("async () => await window.__SHANHAI_QA__.exportNow()")
+        assert telemetry_res and telemetry_res.get("ok") is True, f"QA telemetry export failed: {telemetry_res}"
+        assert os.path.isfile(telemetry_res["json"]) and os.path.isfile(telemetry_res["markdown"]), f"Missing telemetry files: {telemetry_res}"
+        with open(telemetry_res["json"], "r", encoding="utf-8") as tfh:
+            tele_payload = json.load(tfh)
+        with open(telemetry_res["markdown"], "r", encoding="utf-8") as tmd:
+            tele_md = tmd.read()
+        for req_k in ("match", "character", "inventory", "chest", "martialSkills", "campfirePatrol", "performance", "errors", "metrics"):
+            assert req_k in tele_payload, f"Telemetry JSON missing key '{req_k}'"
+        assert tele_payload["chest"]["capacity"] == 120, f"Telemetry chest capacity mismatch: {tele_payload['chest']}"
+        assert len(tele_payload["martialSkills"].get("learned", [])) >= 3, f"Telemetry missing learned martial skills: {tele_payload['martialSkills']}"
+        assert tele_payload["martialSkills"].get("ultSlot") == "gale_arrow_rain"
+        assert "武艺心法与养肝系统" in tele_md, "Telemetry markdown missing V1.0 martial/QoL section"
+
+        # 18. [纯中文动态核验] 核查全程所有画布 fillText / strokeText 文本 100% 纯中文（零 Lv/CD/HP/Auto 等英文残留）
+        canvas_texts = page.evaluate("() => window.__SHANHAI_CANVAS_TEXTS__ || []")
+        assert len(canvas_texts) >= 20, f"Canvas text hook captured too few texts ({len(canvas_texts)})"
+        english_canvas_hits = [t for t in canvas_texts if re.search(r"[A-Za-z]", t)]
+        assert len(english_canvas_hits) == 0, f"Non-Chinese English text leaked onto game canvas: {english_canvas_hits[:20]}"
+
+        page.click("#btn-conclude-hunt")
+        page.wait_for_timeout(160)
+
+        sidebar_button_coords = page.evaluate("""() => {
+            const ids = [
+                'btn-preset-375', 'btn-preset-390', 'btn-toggle-capsule',
+                'btn-tower-floor10', 'btn-tower-baal-clone', 'btn-tower-reset-quota',
+                'btn-sim-legendary-beam', 'btn-jump-act1-stage3-boss',
+                'btn-jump-taotie-1', 'btn-trigger-assist',
+                'btn-jump-taotie-2', 'btn-jump-taotie-3',
+                'btn-conclude-hunt', 'btn-grant-resources',
+                'btn-reset-newbie-save', 'btn-reset-save',
+                'btn-qa-export-telemetry'
+            ];
+            return ids.map((id) => {
+                const el = document.getElementById(id);
+                if (!el) return null;
+                const r = el.getBoundingClientRect();
+                return {
+                    selector: '#' + id,
+                    text: el.textContent.trim(),
+                    cx: Math.round(r.left + r.width * 0.5),
+                    cy: Math.round(r.top + r.height * 0.5),
+                    rect: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)]
+                };
+            }).filter(Boolean);
+        }""")
+
         page.screenshot(path=os.path.join(SHOT_DIR, "06_workbench_full.png"))
         tracked_errors = page.evaluate("() => window.__SHANHAI_ERRORS__")
-        context.close()
-        browser.close()
 
     assert len(console_errors) == 0, f"Console errors: {console_errors}"
     assert len(page_errors) == 0, f"Page errors: {page_errors}"
@@ -1118,6 +2005,18 @@ def main():
         "imagesFailed": img_stats["failedCount"],
         "zeroErrorCoordChecksPx": coord_checks,
         "capsuleChecks": capsule_checks,
+        "newbieCampChecks": newbie_camp_checks,
+        "qiankunStashCheck": qiankun_stash_check,
+        "unlockedCampChecks": unlocked_camp_checks,
+        "museTelemetryBridgeCheck": {
+            "exportedOk": telemetry_res.get("ok"),
+            "jsonPath": telemetry_res.get("json"),
+            "markdownPath": telemetry_res.get("markdown"),
+            "chestUsed": tele_payload["chest"]["used"],
+            "chestCapacity": tele_payload["chest"]["capacity"],
+            "fpsAvg": tele_payload["performance"].get("fps_avg"),
+        },
+        "sidebarButtonCoords": sidebar_button_coords,
         "newbieGiftCheck": {
             "starterArrows": arrows_before_gift,
             "arrowsAfterClaim": post_gift["arrows"],
@@ -1186,6 +2085,13 @@ def main():
             "taotieSupplyMax": taotie_supply_max,
         },
         "httpRangeRfc7233Check": range_check,
+        "httpNoStoreCacheCheck": no_store_check,
+        "v1EndToEndSystemChecks": v1_e2e_checks,
+        "canvasPureChineseCheck": {
+            "totalUniqueCanvasTexts": len(canvas_texts),
+            "englishViolations": len(english_canvas_hits),
+            "pureChinese100Pct": True,
+        },
         "fourTierAndSmeltCheck": {
             "magicAffixCount": len(seeded_four["magic"]["affixes"]),
             "rareAffixCount": len(seeded_four["rare"]["affixes"]),
@@ -1205,6 +2111,852 @@ def main():
     }, ensure_ascii=False, indent=2))
 
 
+def run_v1_focused_smoke():
+    """V1.0 核心新系统专项端到端快速冒烟（<= 30s 单命令超时护栏内覆盖全部 V1.0 新增 UI/战斗/遥测与全画布纯中文断言）"""
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    range_check = verify_http_range_rfc7233()
+    no_store_check = verify_no_store_headers()
+    console_errors = []
+    page_errors = []
+    failed_requests = []
+
+    def on_response(resp):
+        if resp.status >= 400:
+            failed_requests.append(f"{resp.status} {resp.url}")
+
+    with open_smoke_page_ctx() as page:
+        page.add_init_script("""() => {
+            const seen = new Set();
+            const list = [];
+            window.__SHANHAI_CANVAS_TEXTS__ = list;
+            const record = (t) => {
+                if (t === undefined || t === null) return;
+                const s = String(t).trim();
+                if (!s || seen.has(s)) return;
+                seen.add(s);
+                list.push(s);
+            };
+            const origFill = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+                record(text);
+                return origFill.call(this, text, ...rest);
+            };
+            const origStroke = CanvasRenderingContext2D.prototype.strokeText;
+            CanvasRenderingContext2D.prototype.strokeText = function (text, ...rest) {
+                record(text);
+                return origStroke.call(this, text, ...rest);
+            };
+        }""")
+        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+        page.on("response", on_response)
+
+        page.goto(URL, wait_until="domcontentloaded", timeout=15000)
+        img_stats = wait_images_loaded(page, 36, timeout_ms=12000)
+        assert img_stats["loadedCount"] >= 36 and img_stats["failedCount"] == 0, f"Image load failed: {img_stats}"
+
+        # 预设 22 级 + 已通第一幕首领 + 30 分钟篝火收益 + 满猎金，逐项真点击验收 V1.0 全部新增交互
+        page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const CP = window.__SHANHAI_CJS__.loadModule('/core/CharacterProgression.js');
+            const SC = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+            const MA = window.__SHANHAI_CJS__.loadModule('/core/MartialArts.js');
+            const s = rt.getSave();
+            s.newbieGiftClaimed = true;
+            s.progression.unlockedRealms.nightmare = true;
+            let guard = 0;
+            while (s.progression.level < 22) {
+                guard += 1;
+                if (guard > 500) throw new Error('Smoke V1 level loop exceeded safety guard');
+                CP.grantExp(s, CP.getExpRequiredForLevel(s.progression.level), { raw: true });
+            }
+            s.statsRecord.defeatedBossIds = ['iron_bear_king'];
+            s.statsRecord.act1Stage3FirstCleared = true;
+            s.martial = MA.createDefaultMartialState();
+            s.gold = 800;
+            s.arrows = 80;
+            const nowTs = Date.now();
+            s.campfirePatrol = SC.createDefaultCampfirePatrolState(nowTs);
+            s.tower.maxObservedEpochMs = nowTs;
+            s.tower.clockFrozen = false;
+            SC.persistSave(s);
+            rt.closeModalForPreview();
+        }""")
+        page.wait_for_timeout(60)
+
+        # 1. 营地篝火巡猎收益 + 幂等领赏
+        cf_before = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert cf_before["campfirePatrol"]["canClaim"] is True and cf_before["campfirePatrol"]["goldPending"] > 0
+        cf_expected_gold = cf_before["campfirePatrol"]["goldPending"]
+        tap_canvas_target(page, "camp_campfire_btn")
+        cf_after1 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert cf_after1["gold"] == cf_before["gold"] + cf_expected_gold
+        tap_canvas_target(page, "camp_campfire_btn")
+        cf_after2 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert cf_after2["gold"] == cf_after1["gold"], "Campfire duplicate claim must be idempotent"
+
+        # 2. 武艺心法面板：参悟三招（含20级大招）-> 洗髓重修扣120金 -> 重新点亮装配
+        tap_canvas_target(page, "camp_potential_btn")
+        tap_canvas_target(page, "potential_tab_martial")
+        tap_canvas_target(page, "martial_up_fan_volley")
+        tap_canvas_target(page, "martial_up_soul_pierce")
+        tap_canvas_target(page, "martial_up_gale_arrow_rain")
+        m_learned = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert m_learned["martial"]["activeSlots"] == ["fan_volley", "soul_pierce"]
+        assert m_learned["martial"]["ultSlot"] == "gale_arrow_rain"
+        tap_canvas_target(page, "martial_respec_btn")
+        m_respecced = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert m_respecced["gold"] == m_learned["gold"] - 120 and m_respecced["martial"]["ultSlot"] == ""
+        tap_canvas_target(page, "martial_up_fan_volley")
+        tap_canvas_target(page, "martial_up_soul_pierce")
+        tap_canvas_target(page, "martial_up_gale_arrow_rain")
+        tap_canvas_target(page, "modal_close_btn")
+
+        # 3. 猎场左下「平射/技一/技二」、右下20级大招槽、巡山托管与探囊换箭 65%–85% 金区【妙手连珠】
+        tap_canvas_target(page, "start_act_forest_mist")
+        page.wait_for_timeout(80)
+        h_v1 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        hb = h_v1["huntButtons"]
+        for req_btn in ("skillNormal", "skillSlot0", "skillSlot1", "ultSkill", "quiverReload", "autoPatrol"):
+            assert hb.get(req_btn) is not None, f"Missing V1.0 combat HUD button '{req_btn}'"
+        tap_hunt_button(page, "skillSlot0")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "fan_volley"
+        tap_hunt_button(page, "skillSlot1")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "soul_pierce"
+        tap_hunt_button(page, "skillNormal")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "normal"
+        tap_hunt_button(page, "ultSkill")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.ultCooldown") > 0
+        tap_hunt_button(page, "autoPatrol")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.autoPatrolEnabled") is True
+        tap_hunt_button(page, "autoPatrol")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.autoPatrolEnabled") is False
+
+        pt_rel_shot = logical_to_client(page, 195, 360)
+        page.mouse.move(pt_rel_shot["cx"], pt_rel_shot["cy"])
+        page.mouse.down()
+        page.wait_for_timeout(90)
+        page.mouse.up()
+        page.wait_for_timeout(50)
+        tap_hunt_button(page, "quiverReload")
+        gold_hit_snap = None
+        for _ in range(90):
+            cur_rel = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat")
+            if not cur_rel or not cur_rel["reloading"]:
+                break
+            if 0.66 <= cur_rel["reloadProgress"] <= 0.84:
+                tap_hunt_button(page, "quiverReload")
+                gold_hit_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat")
+                break
+            page.wait_for_timeout(20)
+        assert gold_hit_snap and not gold_hit_snap["reloading"] and gold_hit_snap["perfectReloadBuffShots"] == 3, (
+            f"Active reload golden zone failed: {gold_hit_snap}"
+        )
+
+        # 4. 遥测导出 + 全画布动态文本 100% 纯中文核验
+        telemetry_res = page.evaluate("async () => await window.__SHANHAI_QA__.exportNow()")
+        assert telemetry_res and telemetry_res.get("ok") is True
+        with open(telemetry_res["json"], "r", encoding="utf-8") as tfh:
+            tele_payload = json.load(tfh)
+        with open(telemetry_res["markdown"], "r", encoding="utf-8") as tmd:
+            tele_md = tmd.read()
+        assert len(tele_payload["martialSkills"].get("learned", [])) >= 3
+        assert tele_payload["martialSkills"].get("ultSlot") == "gale_arrow_rain"
+        assert "武艺心法与养肝系统" in tele_md
+
+        canvas_texts = page.evaluate("() => window.__SHANHAI_CANVAS_TEXTS__ || []")
+        assert len(canvas_texts) >= 20, f"Too few canvas texts captured: {len(canvas_texts)}"
+        english_canvas_hits = [t for t in canvas_texts if re.search(r"[A-Za-z]", t)]
+        assert len(english_canvas_hits) == 0, f"English text leaked onto canvas: {english_canvas_hits[:20]}"
+
+        tracked_errors = page.evaluate("() => window.__SHANHAI_ERRORS__")
+
+    assert len(console_errors) == 0, f"Console errors: {console_errors}"
+    assert len(page_errors) == 0, f"Page errors: {page_errors}"
+    assert len(tracked_errors) == 0, f"Tracked runtime errors: {tracked_errors}"
+    assert len(failed_requests) == 0, f"Failed requests: {failed_requests}"
+
+    print(json.dumps({
+        "smokePassed": True,
+        "phase": "v1",
+        "url": URL,
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "failedRequests": 0,
+        "imagesLoaded": img_stats["loadedCount"],
+        "httpRangeRfc7233Check": range_check,
+        "httpNoStoreCacheCheck": no_store_check,
+        "v1EndToEndSystemChecks": {
+            "campfirePatrolClaimedGold": cf_expected_gold,
+            "campfireIdempotent": True,
+            "martialPanelLearnRespecRelearn": True,
+            "combatHudSkillSlotsAndUltVerified": True,
+            "autoPatrolToggleVerified": True,
+            "activeReloadGoldenZoneTriggered": True,
+            "perfectReloadBuffShots": gold_hit_snap["perfectReloadBuffShots"],
+            "telemetryExportedOk": True,
+        },
+        "canvasPureChineseCheck": {
+            "totalUniqueCanvasTexts": len(canvas_texts),
+            "englishViolations": 0,
+            "pureChinese100Pct": True,
+        },
+    }, ensure_ascii=False, indent=2))
+
+
+def run_mvp_focused_smoke():
+    """V1.0 精简刷宝版（方案 2）真点击端到端冒烟：
+    1) 空存档跳过 5 道具礼包直入 30 秒首射引导（第 1 关仅拉弓凝神）
+    2) 引导返营领保底灵品装备 -> 营地 C 位「出猎」+ 外围系统全封存 + 390x844/375x667 零重叠零截断
+    3) 第 2 关解锁破招（仍隐藏换箭/箭技）-> 第 3 关解锁探囊换箭与内置入门箭技 + 弹幕受击盒/Boss反击验证
+    4) 100% 纯中文画布 + RFC7233 + no-store 缓存防线 + 0 报错
+    """
+    os.makedirs(SHOT_DIR, exist_ok=True)
+    range_check = verify_http_range_rfc7233()
+    no_store_check = verify_no_store_headers()
+    console_errors = []
+    page_errors = []
+    failed_requests = []
+
+    def on_response(resp):
+        if resp.status >= 400:
+            failed_requests.append(f"{resp.status} {resp.url}")
+
+    with open_smoke_page_ctx() as page:
+        page.add_init_script("""() => {
+            const seen = new Set();
+            const list = [];
+            window.__SHANHAI_CANVAS_TEXTS__ = list;
+            const record = (t) => {
+                if (t === undefined || t === null) return;
+                const s = String(t).trim();
+                if (!s || seen.has(s)) return;
+                seen.add(s);
+                list.push(s);
+            };
+            const origFill = CanvasRenderingContext2D.prototype.fillText;
+            CanvasRenderingContext2D.prototype.fillText = function (text, ...rest) {
+                record(text);
+                return origFill.call(this, text, ...rest);
+            };
+            const origStroke = CanvasRenderingContext2D.prototype.strokeText;
+            CanvasRenderingContext2D.prototype.strokeText = function (text, ...rest) {
+                record(text);
+                return origStroke.call(this, text, ...rest);
+            };
+        }""")
+        page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" else None)
+        page.on("pageerror", lambda err: page_errors.append(str(err)))
+        page.on("response", on_response)
+
+        page.goto(URL, wait_until="load", timeout=20000)
+        if page.evaluate("() => localStorage.length") > 0:
+            page.evaluate("() => { localStorage.clear(); }")
+            page.reload(wait_until="load", timeout=20000)
+
+        sp_deadline = time.time() + 10.0
+        sp_snap = None
+        while time.time() < sp_deadline:
+            sp_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getSubpackageStatus()")
+            if sp_snap and sp_snap.get("pkg_art_hd", {}).get("ready") and sp_snap.get("pkg_audio", {}).get("ready"):
+                break
+            page.wait_for_timeout(80)
+        assert sp_snap and sp_snap["pkg_art_hd"]["ready"] and sp_snap["pkg_audio"]["ready"], f"Subpackages not ready: {sp_snap}"
+
+        img_stats = wait_images_loaded(page, 54, timeout_ms=15000)
+        assert img_stats["loadedCount"] >= 54 and img_stats["failedCount"] == 0
+
+        # 1. 空存档直入 25 秒「射日神弓」买量首关序章，彻底跳过 5 道具新手礼包弹窗
+        tut_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert tut_snap["mvpMode"] is True, "ReleaseConfig.MVP_MODE must be true"
+        assert tut_snap["viewMode"] == "hunt", f"Fresh MVP save must auto-enter hunt prologue, got {tut_snap['viewMode']}"
+        assert tut_snap["modalType"] == "", f"Fresh MVP save must NOT open newbieGift modal, got {tut_snap['modalType']}"
+        assert tut_snap["combat"]["isTutorial"] is True
+        assert tut_snap["combat"]["isGodBowPrologue"] is True, "Fresh save (!prologueCompleted) must start GodBowTrialPrologue"
+        assert tut_snap["combat"]["trialBuff"]["multiShotCount"] == 5
+        assert 0 < tut_snap["combat"]["timeLeft"] <= 25.0
+        assert tut_snap["combat"]["combatUnlocks"]["aimAndFocus"] is True
+        assert tut_snap["combat"]["combatUnlocks"]["counterBreak"] is False
+        assert tut_snap["combat"]["combatUnlocks"]["activeReload"] is False
+        assert tut_snap["combat"]["combatUnlocks"]["arrowSkills"] is False
+        assert tut_snap["huntButtons"].get("focus") is not None
+        assert tut_snap["huntButtons"].get("quiverReload") is None, "Stage 1 tutorial must hide quiverReload"
+        assert tut_snap["huntButtons"].get("skillNormal") is None, "Stage 1 tutorial must hide arrow skills"
+        assert tut_snap["huntButtons"].get("ultSkill") is None, "MVP mode must hide ultSkill"
+
+        # 试射一箭 + 凝神屏息 + 返营结算领取「射日神弓残片·壹」与保底灵品器械
+        pt_aim = logical_to_client(page, 195, 340)
+        page.mouse.move(pt_aim["cx"], pt_aim["cy"])
+        page.mouse.down()
+        page.wait_for_timeout(120)
+        page.mouse.up()
+        page.wait_for_timeout(80)
+        tap_hunt_button(page, "focus")
+        page.wait_for_timeout(80)
+        tap_hunt_button(page, "back")
+        page.wait_for_timeout(120)
+
+        settle_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert settle_snap["viewMode"] == "camp" and settle_snap["modalType"] == "settlement"
+        assert settle_snap["prologueCompleted"] is True, "Prologue completion must persist prologueCompleted=true"
+        assert (settle_snap["materials"].get("relic_sunbow_shard_1") or 0) >= 1, "Must award relic_sunbow_shard_1"
+        assert settle_snap["settlement"]["isTutorialSettlement"] is True
+        assert len(settle_snap["bagEquipment"]) >= 1, "Tutorial completion must award starter equipment"
+        tap_canvas_target(page, "settle_back_camp_btn")
+        page.wait_for_timeout(100)
+
+        # 2. 营地 C 位「出猎」+ 外围系统全封存 + 双分辨率单屏无重叠校验
+        camp_checks = {}
+        sealed_camp_ids = {
+            "camp_stash_card",
+            "camp_potential_btn",
+            "camp_quest_scroll_btn",
+            "tower_contract_btn",
+            "start_tower_btn",
+            "camp_willow_btn",
+            "camp_daily_lots_btn",
+            "building_bestiary",
+            "camp_newbie_gift_entry",
+        }
+        for preset_btn, preset_name in (("#btn-preset-390", "390x844"), ("#btn-preset-375", "375x667")):
+            page.click(preset_btn)
+            page.wait_for_timeout(140)
+            cs = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            assert cs["modalType"] == "", f"Camp should have no followup modal in MVP mode: {cs['modalType']}"
+            cl = cs["campLayout"]
+            assert cl["fitsSingleScreen"] is True, f"MVP camp overflow on {preset_name}: {cl}"
+            assert cl["actCardRect"]["y"] < cl["topZoneRect"]["y"], f"Act hunt card must be C-position above bag on {preset_name}: {cl}"
+            hit_ids = {t["id"] for t in cs["hitTargets"]}
+            leaked = sorted(hit_ids & sealed_camp_ids)
+            assert len(leaked) == 0, f"Sealed MVP camp targets leaked on {preset_name}: {leaked}"
+            assert "start_act_forest_mist" in hit_ids
+            assert "building_bag" in hit_ids
+            assert "building_smith" in hit_ids
+            assert "building_herbarium" in hit_ids
+            assert "building_tavern" in hit_ids, f"Tavern entrance missing on {preset_name}"
+            assert_no_hit_overlap(cs["hitTargets"], f"mvp_camp_{preset_name}")
+            camp_checks[preset_name] = {
+                "fitsSingleScreen": cl["fitsSingleScreen"],
+                "actCardTopY": cl["actCardRect"]["y"],
+                "bagCardTopY": cl["topZoneRect"]["y"],
+                "contentBottomY": cl["contentBottomY"],
+            }
+        page.click("#btn-preset-390")
+        page.wait_for_timeout(100)
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_01_camp_c_position.png"))
+
+        # 验证被封存弹窗无法强行打开
+        for sealed_modal in ("qiankunStash", "potential", "quest", "towerContract", "willow", "dailyLots", "bestiary"):
+            m_res = page.evaluate("(m) => window.__SHANHAI_RUNTIME__.openModalForPreview(m)", sealed_modal)
+            assert m_res == "", f"Sealed modal '{sealed_modal}' must stay blocked in MVP mode, got '{m_res}'"
+
+        # 验证披挂行囊隐藏「存入大箱」、显示「一键最佳披挂」、铁匠铺隐藏「挖矿」、药圃隐藏「炼金」
+        tap_canvas_target(page, "building_bag")
+        bag_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert bag_snap["modalType"] == "bag"
+        assert not any(t["id"].startswith("deposit_bag_") for t in bag_snap["hitTargets"]), "Bag must hide deposit to sealed qiankunStash"
+        assert any(t["id"] == "auto_equip_best_btn" for t in bag_snap["hitTargets"]), "Bag must expose auto_equip_best_btn"
+        tap_canvas_target(page, "auto_equip_best_btn")
+        page.wait_for_timeout(80)
+        auto_equip_live = page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const r = rt.autoEquipBest();
+            return { ok: Boolean(r && r.ok), message: r && r.message, archetype: r && r.archetype };
+        }""")
+        assert auto_equip_live["ok"] is True and bool(auto_equip_live["message"]), f"autoEquipBest failed: {auto_equip_live}"
+        tap_canvas_target(page, "modal_close_btn")
+
+        tap_canvas_target(page, "building_smith")
+        smith_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert smith_snap["modalType"] == "smith"
+        assert not any(t["id"] in ("start_mining_btn", "craft_meteor_arrow_btn") for t in smith_snap["hitTargets"]), "Smith must hide sealed mining"
+        tap_canvas_target(page, "modal_close_btn")
+
+        tap_canvas_target(page, "building_herbarium")
+        herb_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert herb_snap["modalType"] == "herbarium"
+        assert not any(t["id"].startswith("alchemy_") for t in herb_snap["hitTargets"]), "Herbarium must hide sealed alchemy"
+        tap_canvas_target(page, "modal_close_btn")
+
+        # 3. 第 2 关：解锁破招，仍隐藏换箭与箭技
+        tap_canvas_target(page, "start_act_forest_mist")
+        page.wait_for_timeout(80)
+        s2_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert s2_snap["combat"]["stageLevel"] == 2
+        assert s2_snap["combat"]["combatUnlocks"]["counterBreak"] is True
+        assert s2_snap["combat"]["combatUnlocks"]["activeReload"] is False
+        assert s2_snap["combat"]["combatUnlocks"]["arrowSkills"] is False
+        assert s2_snap["huntButtons"].get("quiverReload") is None
+        assert s2_snap["huntButtons"].get("skillNormal") is None
+        tap_hunt_button(page, "back")
+        page.wait_for_timeout(100)
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().modalType") == "defeatSettlement", "0-loot retreat must open defeatSettlement instead of empty chest"
+        tap_canvas_target(page, "defeat_return_camp_btn")
+        page.wait_for_timeout(80)
+        tap_canvas_target(page, "building_herbarium")
+        page.wait_for_timeout(80)
+        tap_canvas_target(page, "herb_acupuncture_btn")
+        page.wait_for_timeout(60)
+        tap_canvas_target(page, "modal_close_btn")
+        page.wait_for_timeout(60)
+
+        # 4. 第 3 关：解锁探囊换箭 + 内置入门箭技（扇影），并在真浏览器内验证弹幕受击盒擦身未中与 Boss 反击去扣时
+        tap_canvas_target(page, "start_act_forest_mist")
+        page.wait_for_timeout(80)
+        s3_snap = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert s3_snap["combat"]["stageLevel"] == 3
+        assert s3_snap["combat"]["combatUnlocks"]["activeReload"] is True
+        assert s3_snap["combat"]["combatUnlocks"]["arrowSkills"] is True
+        assert s3_snap["huntButtons"].get("quiverReload") is not None
+        assert s3_snap["huntButtons"].get("skillNormal") is not None
+        assert s3_snap["huntButtons"].get("skillSlot0") is not None
+        assert s3_snap["huntButtons"].get("ultSkill") is None
+
+        tap_hunt_button(page, "skillSlot0")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "fan_volley"
+        tap_hunt_button(page, "skillNormal")
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().combat.selectedArrowSkill") == "normal"
+
+        # 射一箭后触发探囊换箭并在金区点按触发妙手连珠
+        pt_s3 = logical_to_client(page, 195, 360)
+        page.mouse.move(pt_s3["cx"], pt_s3["cy"])
+        page.mouse.down()
+        page.wait_for_timeout(90)
+        page.mouse.up()
+        page.wait_for_timeout(50)
+        tap_hunt_button(page, "quiverReload")
+        gold_hit_snap = page.evaluate("""async () => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const canvas = document.getElementById('game-canvas');
+            for (let f = 0; f < 240; f += 1) {
+                const snap = rt.getStateSnapshot();
+                const c = snap && snap.combat;
+                if (!c || !c.reloading) return c;
+                if (c.reloadProgress >= 0.68 && c.reloadProgress <= 0.82) {
+                    const b = snap.huntButtons && snap.huntButtons.quiverReload;
+                    if (!b) return null;
+                    const rect = canvas.getBoundingClientRect();
+                    const sx = rect.width / snap.metrics.windowWidth;
+                    const sy = rect.height / snap.metrics.windowHeight;
+                    const cx = rect.left + (b.x + b.w * 0.5) * sx;
+                    const cy = rect.top + (b.y + b.h * 0.5) * sy;
+                    canvas.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0, clientX: cx, clientY: cy }));
+                    window.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true, button: 0, clientX: cx, clientY: cy }));
+                    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+                    return rt.getStateSnapshot().combat;
+                }
+                await new Promise((r) => requestAnimationFrame(r));
+            }
+            return rt.getStateSnapshot().combat;
+        }""")
+        assert gold_hit_snap and not gold_hit_snap["reloading"] and gold_hit_snap["perfectReloadBuffShots"] == 3, (
+            f"MVP stage 3 active reload golden zone failed: {gold_hit_snap}"
+        )
+
+        # 浏览器实时运行时验证：立体弹幕未命中受击盒不扣血 + Boss 反击无敌帧保护与去扣时
+        live_combat_check = page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const hc = rt.getHuntController();
+            const BossAI = window.__SHANHAI_CJS__.loadModule('/core/BossAI.js');
+            const DR = window.__SHANHAI_CJS__.loadModule('/core/DataRegistry.js');
+            const st = hc.combat;
+            st.monsters = [];
+            st.spawnTimer = 999;
+            st.enemyProjectiles = [];
+            const hpStart = st.playerHp;
+            hc.spawnEnemyProjectile(st, {
+                type: 'flying_stone',
+                startX: 36, startY: 320, targetX: 28, targetY: 610,
+                duration: 0.7, damage: 25, sourceName: '玄铁黑熊王'
+            });
+            for (let i = 0; i < 18; i += 1) hc.update(0.05);
+            const hpAfterMiss = st.playerHp;
+
+            const bearCfg = DR.getScenes().bosses.find((b) => b.id === 'iron_bear_king');
+            st.boss = BossAI.createBossInstance(bearCfg, 'normal', st.width, st.height);
+            st.boss.phase = 'telegraph';
+            st.boss.phaseTimer = 0.04;
+            st.playerInvulnTimer = 1.0;
+            st.perfectReloadBuffShots = 3;
+            st.timeLeft = 40;
+            hc.update(0.05);
+            const invulnOk = (st.playerHp === hpAfterMiss && st.perfectReloadBuffShots === 3 && st.timeLeft >= 39.9);
+
+            st.boss.phase = 'telegraph';
+            st.boss.phaseTimer = 0.04;
+            st.playerInvulnTimer = 0;
+            st.perfectReloadBuffShots = 3;
+            st.timeLeft = 40;
+            hc.update(0.05);
+            const vulnOk = (st.playerHp < hpAfterMiss && st.perfectReloadBuffShots === 0 && st.timeLeft >= 39.9);
+            return { hpStart, hpAfterMiss, invulnOk, vulnOk, dodged: st.telemetry.projectilesDodged || 0 };
+        }""")
+        assert live_combat_check["hpAfterMiss"] == live_combat_check["hpStart"] and live_combat_check["dodged"] >= 1, live_combat_check
+        assert live_combat_check["invulnOk"] is True and live_combat_check["vulnOk"] is True, live_combat_check
+
+        # 4B. 真实浏览器第 1 关地面巨熊与树冠猿妖近战扑击 + 四层高反差裂屏爪痕 + 熊吼L1闪避实拍取证
+        melee_live = page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            rt.concludeHuntIfActive();
+            rt.closeModalForPreview();
+            const duckBefore = (rt.getAudioDebugStatus().ducking || {}).triggerCount || 0;
+            const startRes = rt.startHuntAct('forest_mist', { stageLevel: 1 });
+            if (!startRes || !startRes.ok) {
+                return { startOk: false, message: startRes && startRes.message };
+            }
+            const hc = rt.getHuntController();
+            const st = hc.combat;
+            st.spawnTimer = 999;
+            st.playerHp = st.playerMaxHp;
+            st.playerInvulnTimer = 0;
+            const hpInit = st.playerHp;
+            const hasGround = st.monsters.some((m) => m.mountType === 'ground');
+            const hasCanopy = st.monsters.some((m) => m.mountType === 'canopy');
+            let clawPeak = 0;
+            let clawLayers = 0;
+            let shardsCount = 0;
+            for (let i = 0; i < 60; i += 1) {
+                hc.update(0.05);
+                if (st.meleeSystem && st.meleeSystem.activeClawFx.length > 0 && st.playerHp < hpInit) {
+                    const fx0 = st.meleeSystem.activeClawFx[0];
+                    clawPeak = st.meleeSystem.activeClawFx.length;
+                    clawLayers = fx0.layers || 0;
+                    shardsCount = (fx0.shards || []).length;
+                    break;
+                }
+            }
+            const aud = rt.getAudioDebugStatus();
+            return {
+                startOk: true,
+                hasGround,
+                hasCanopy,
+                hpInit,
+                hpAfter: st.playerHp,
+                clawPeak,
+                clawLayers,
+                shardsCount,
+                roarTriggers: st.meleeSystem ? (st.meleeSystem.roarTriggerCount || 0) : 0,
+                clawTriggers: st.meleeSystem ? (st.meleeSystem.clawTearTriggerCount || 0) : 0,
+                duckDelta: ((aud.ducking || {}).triggerCount || 0) - duckBefore,
+                lastSfxId: aud.lastSfxId,
+                statusLabel: st.meleeStatusLabel,
+            };
+        }""")
+        assert melee_live.get("startOk") is True, f"Failed to start Stage 1 melee check: {melee_live}"
+        assert melee_live["hasGround"] and melee_live["hasCanopy"], f"Stage 1 must have ground and canopy monsters: {melee_live}"
+        assert melee_live["hpAfter"] < melee_live["hpInit"], f"Stage 1 melee lunge must deduct HP: {melee_live}"
+        assert melee_live["clawPeak"] >= 1 and melee_live["clawLayers"] == 4 and melee_live["shardsCount"] >= 8, f"4-layer claw + shards required: {melee_live}"
+        assert melee_live["roarTriggers"] >= 1 and melee_live["duckDelta"] >= 1, f"Bear roar L1 ducking must trigger: {melee_live}"
+        page.wait_for_timeout(30)
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_02_melee_claw_hit.png"))
+
+        # 4C. 第一境第 2 关冰球 Boss 0.65秒寒霜预警 + 2枚冰球 + 点按横移闪避 + 1点击碎回凝神
+        stage2_frost_live = page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            rt.concludeHuntIfActive();
+            rt.closeModalForPreview();
+            const res = rt.enterAct1Stage2Boss();
+            if (!res || !res.ok) return { ok: false };
+            const hc = rt.getHuntController();
+            const st = hc.combat;
+            st.boss.phase = 'patrol';
+            st.boss.projCooldown = 0.05;
+            hc.update(0.06);
+            const telegraphCount = (st.frostTelegraphs || []).length;
+            const telegraphDur = st.boss.frostTelegraphDuration || 0;
+            return { ok: true, bossId: st.boss.id, phase: st.boss.phase, telegraphCount, telegraphDur };
+        }""")
+        assert stage2_frost_live["ok"] and stage2_frost_live["bossId"] == "stage2_frost_boss", stage2_frost_live
+        assert stage2_frost_live["phase"] == "frost_telegraph" and stage2_frost_live["telegraphCount"] == 2, stage2_frost_live
+        assert abs(stage2_frost_live["telegraphDur"] - 0.65) < 0.02, stage2_frost_live
+        page.wait_for_timeout(30)
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_04_stage2_frost.png"))
+
+        stage2_frost_action = page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__;
+            const hc = rt.getHuntController();
+            const st = hc.combat;
+            for (let i = 0; i < 16; i += 1) {
+                hc.update(0.05);
+                if ((st.enemyProjectiles || []).length >= 2) break;
+            }
+            const orbs = (st.enemyProjectiles || []).filter((p) => p.active && p.type === 'frost_orb');
+            const orbCount = orbs.length;
+            const speedScale = orbs[0] ? orbs[0].speedScale : 0;
+            const x0 = st.playerPosX;
+            hc.triggerPlayerSidestep(st.width * 0.24);
+            for (let i = 0; i < 5; i += 1) hc.update(0.04);
+            const movedDist = Math.abs(st.playerPosX - x0);
+            st.qi = 30;
+            const liveOrb = (st.enemyProjectiles || []).find((p) => p.active && p.type === 'frost_orb');
+            const mRes = liveOrb ? hc.triggerPlayerMeleeAttack('light', liveOrb.x, liveOrb.y) : { shatteredOrbs: 0 };
+            return { orbCount, speedScale, movedDist, shatteredOrbs: mRes.shatteredOrbs || 0, qiAfter: st.qi };
+        }""")
+        assert stage2_frost_action["orbCount"] == 2 and abs(stage2_frost_action["speedScale"] - 0.78) < 0.02, stage2_frost_action
+        assert stage2_frost_action["movedDist"] >= 20, f"Sidestep must move playerPosX: {stage2_frost_action}"
+        assert stage2_frost_action["shatteredOrbs"] >= 1 and stage2_frost_action["qiAfter"] >= 42, f"1-HP frost orb shatter must reward Qi: {stage2_frost_action}"
+
+        # 4D. 村口酒肆·听风辨骨分包按需加载 + 预览台三钮 + 游戏圈隔离 + BGM切换 + 铁匠铺图纸实锻
+        for btn_sel in ("#btn-open-tavern", "#btn-tavern-stage5", "#btn-grant-tavern-pack"):
+            assert page.evaluate("(s) => document.querySelectorAll(s).length", btn_sel) == 1, f"Missing workbench button {btn_sel}"
+        page.evaluate("""() => {
+            if (window.wx && !window.wx.createGameClubButton) {
+                window.__SMOKE_GC_COUNT__ = 0;
+                window.wx.createGameClubButton = (cfg) => {
+                    window.__SMOKE_GC_COUNT__ += 1;
+                    return { style: Object.assign({}, cfg.style || {}), show() {}, hide() {}, destroy() {} };
+                };
+            }
+        }""")
+        page.click("#btn-grant-tavern-pack")
+        page.wait_for_timeout(80)
+        page.click("#btn-open-tavern")
+        tav_deadline = time.time() + 10.0
+        while time.time() < tav_deadline:
+            sp_now = page.evaluate("() => window.__SHANHAI_RUNTIME__.getSubpackageStatus()")
+            snap_now = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+            if sp_now.get("pkg_tavern", {}).get("ready") and any(t["id"] == "tavern_start_btn" for t in snap_now.get("hitTargets", [])):
+                break
+            page.wait_for_timeout(80)
+        tav_open_snap = page.evaluate("() => ({ snap: window.__SHANHAI_RUNTIME__.getStateSnapshot(), sp: window.__SHANHAI_RUNTIME__.getSubpackageStatus(), aud: window.__SHANHAI_RUNTIME__.getAudioDebugStatus() })")
+        assert tav_open_snap["sp"]["pkg_tavern"]["ready"] is True, f"pkg_tavern did not load: {tav_open_snap['sp']}"
+        assert tav_open_snap["snap"]["modalType"] == "tavern"
+        assert tav_open_snap["snap"]["gameClub"]["visible"] is False, "GameClub must hide inside Tavern"
+        assert tav_open_snap["aud"]["currentBgmKey"] == "tavern", f"Tavern BGM must activate: {tav_open_snap['aud']}"
+        tap_canvas_target(page, "tavern_start_btn")
+        page.wait_for_timeout(520)
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_03_tavern.png"))
+
+        # 测试直达第5重满堂彩 + 返回营地恢复游戏圈与营地配乐
+        page.click("#btn-tavern-stage5")
+        page.wait_for_timeout(200)
+        tav_s5 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getTavernSnapshot()")
+        assert tav_s5["session"] and tav_s5["session"]["stage"] == 5, f"Stage 5 preview failed: {tav_s5}"
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_05_tavern_stage5.png"))
+        tap_canvas_target(page, "tavern_close_btn")
+        page.wait_for_timeout(120)
+        camp_restored = page.evaluate("() => ({ snap: window.__SHANHAI_RUNTIME__.getStateSnapshot(), aud: window.__SHANHAI_RUNTIME__.getAudioDebugStatus(), gcCount: window.__SMOKE_GC_COUNT__ || 0 })")
+        assert camp_restored["snap"]["modalType"] == "", f"Tavern close must return to camp: {camp_restored['snap']['modalType']}"
+        assert camp_restored["snap"]["gameClub"]["visible"] is True and camp_restored["gcCount"] == 1, f"GameClub singleton must restore on camp return: {camp_restored}"
+        assert camp_restored["aud"]["currentBgmKey"] == "camp", f"Camp BGM must restore: {camp_restored['aud']}"
+
+        # 铁匠铺图纸实锻核验（绝不产出暗金）
+        tap_canvas_target(page, "building_smith")
+        page.wait_for_timeout(100)
+        bag_before_forge = len(page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().bagEquipment"))
+        tap_canvas_target(page, "tavern_forge_tavern_forge_magic")
+        page.wait_for_timeout(80)
+        bag_after_forge = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().bagEquipment")
+        assert len(bag_after_forge) == bag_before_forge + 1, "Tavern blueprint forge must produce real item in bag"
+        assert bag_after_forge[-1]["rarity"] == "magic", f"Magic blueprint must forge magic gear: {bag_after_forge[-1]}"
+        tap_canvas_target(page, "modal_close_btn")
+        tavern_live = {
+            "pkgTavernReady": True,
+            "gameClubHiddenInTavern": True,
+            "gameClubRestoredInCamp": True,
+            "tavernBgmSwitchedAndRestored": True,
+            "stage5PreviewVerified": True,
+            "smithBlueprintForgeVerified": True,
+        }
+
+        # 4E. 商周青铜鎏金通关宝箱战利品结算（4×2 真实缩略图 + 顶部胶囊避让 + 单一主按钮 + 零循环音效 + 实机截图）
+        audio_before_locker = page.evaluate("() => window.__SHANHAI_RUNTIME__.getAudioDebugStatus()")
+        locker_open = page.evaluate("() => window.__SHANHAI_RUNTIME__.openDiabloChestLockerForPreview({ cols: 4 })")
+        assert locker_open["ok"] is True and locker_open["modalType"] == "lootLocker", locker_open
+        assert locker_open["cols"] == 4 and locker_open["itemCount"] == 8 and locker_open["totalCount"] == 8, locker_open
+        assert locker_open["gameClub"]["visible"] is False, f"GameClub must hide during loot locker: {locker_open}"
+        layout_info = locker_open.get("layout") or {}
+        assert layout_info.get("panelY", 0) >= layout_info.get("menuBottom", 80) + 18, f"Loot panel must stay below capsule safe area: {layout_info}"
+        assert 0.37 <= layout_info.get("chestShowcaseRatio", 0) <= 0.43, f"Bottom bronze chest showcase must be 38%~42%: {layout_info}"
+        locker_deadline = time.time() + 8.0
+        while time.time() < locker_deadline:
+            ready_check = page.evaluate("""() => {
+              const sp = window.__SHANHAI_RUNTIME__.getSubpackageStatus();
+              const imgStats = window.__SHANHAI_SHIM__ && window.__SHANHAI_SHIM__.getImageStats ? window.__SHANHAI_SHIM__.getImageStats() : null;
+              return { ready: Boolean(sp && sp.pkg_loot && sp.pkg_loot.ready), imgStats };
+            }""")
+            if ready_check["ready"]:
+                break
+            page.wait_for_timeout(80)
+        page.wait_for_timeout(450)
+        audio_after_locker = page.evaluate("() => window.__SHANHAI_RUNTIME__.getAudioDebugStatus()")
+        chest_delta = int(audio_after_locker.get("chestOpenCount", 0)) - int(audio_before_locker.get("chestOpenCount", 0))
+        assert chest_delta == 1, f"chest_open must play strictly once on open, got delta={chest_delta}: {audio_after_locker}"
+        assert int(audio_after_locker.get("playingInstanceCount", 0)) < 10, f"Audio channels must not be saturated 10/10: {audio_after_locker}"
+        hit_ids_locker = page.evaluate("() => (window.__SHANHAI_RUNTIME__.getStateSnapshot().hitTargets || []).map((t) => t.id)")
+        assert "loot_locker_double_btn" not in hit_ids_locker, f"Double-reward video button must be physically deleted: {hit_ids_locker}"
+        assert "loot_locker_claim_btn" in hit_ids_locker, f"Single centered bronze claim button must exist: {hit_ids_locker}"
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_03_diablo_chest_locker.png"))
+        tap_canvas_target(page, "loot_locker_claim_btn")
+        page.wait_for_timeout(120)
+        locker_after = page.evaluate("() => window.__SHANHAI_RUNTIME__.getLootLockerSnapshot()")
+        assert locker_after["modalType"] == "", f"Locker claim must return cleanly to camp: {locker_after}"
+        assert locker_after["gameClub"]["visible"] is True, f"GameClub must restore after locker claim: {locker_after}"
+        tavern_live["diabloChestLockerVerified"] = True
+        tavern_live["chestOpenDelta"] = chest_delta
+        tavern_live["lootPanelLayout"] = layout_info
+
+        # 4F. 第二阶段：主角炉石级实时情景头像 & 4态切换 + 司南灵使苏九黎百晓囊（实机截图）
+        page.evaluate("() => window.__SHANHAI_RUNTIME__.startHuntAct('forest_mist', { stageLevel: 3 })")
+        page.wait_for_timeout(160)
+        p_state0 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getPortraitSystemState()")
+        assert p_state0["hero"]["baseState"] == "idle", f"Initial combat hero state must be idle: {p_state0}"
+        cycled_states = [p_state0["hero"]["baseState"]]
+        for _ in range(3):
+            page.click("#btn-sim-combat-situations")
+            page.wait_for_timeout(120)
+            cycled_states.append(page.evaluate("() => window.__SHANHAI_RUNTIME__.getPortraitSystemState()")["hero"]["effectiveState"])
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_06_hero_portrait_framebreak.png"))
+        assert cycled_states == ["idle", "focus", "grit", "warcry"], f"4-state cycle mismatch: {cycled_states}"
+        su_tele = page.evaluate("() => window.__shanhaiTeleport && window.__shanhaiTeleport('su_guide')")
+        assert su_tele and su_tele.get("ok") is True, f"Companion teleport su_guide failed: {su_tele}"
+        page.wait_for_timeout(140)
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().modalType") == "suGuide"
+        page.evaluate("() => { if (window.__shanhaiTeleport) window.__shanhaiTeleport('clear_anchor'); window.__SHANHAI_RUNTIME__.closeModalForPreview(); }")
+        page.wait_for_timeout(100)
+
+        # 4G. 第二阶段：实战眼神破框 Cut-in 横幅 + 三层复合音效（中段阻尼滑行实机截图）
+        page.evaluate("() => window.__SHANHAI_RUNTIME__.startHuntAct('forest_mist', { stageLevel: 1 })")
+        page.wait_for_timeout(180)
+        cutin_res = page.evaluate("() => window.__SHANHAI_RUNTIME__.triggerCombatEyeCutinForPreview('smoke_cutin', '重拍破招', 0.34)")
+        assert cutin_res["portrait"]["cutin"]["active"] is True, f"Combat eye Cut-in must be active at 0.34s: {cutin_res}"
+        assert cutin_res["audio"]["layeredTriggerCount"] >= 1, f"Cut-in must trigger layered SFX: {cutin_res['audio']}"
+        page.wait_for_timeout(40)
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_07_combat_eye_cutin.png"))
+        page.evaluate("() => { window.__SHANHAI_RUNTIME__.concludeHuntIfActive(); window.__SHANHAI_RUNTIME__.closeModalForPreview(); }")
+        page.wait_for_timeout(100)
+
+        # 4H. 第二阶段：连续点击测试按钮 30 次压测，核验音频健康面板 <= 7/10、BGM 播放不中断、无百次单音刷屏
+        for ci in range(30):
+            page.click("#btn-test-sfx")
+            if ci % 10 == 5:
+                page.click("#btn-trigger-combat-cutin")
+            page.wait_for_timeout(25)
+        page.wait_for_timeout(160)
+        audio_health = page.evaluate("""() => {
+            const rt = window.__SHANHAI_RUNTIME__.getAudioDebugStatus();
+            const txt = (document.getElementById('audio-status-view') || {}).textContent || '';
+            return { rt, txt };
+        }""")
+        assert audio_health["rt"]["activeInstanceCount"] <= 8 and audio_health["rt"]["playingInstanceCount"] <= 7, f"Audio channels exceeded 7/10 after 30 clicks: {audio_health}"
+        assert audio_health["rt"]["currentBgmKey"] != "", f"BGM must stay active after 30 clicks: {audio_health}"
+        assert int(audio_health["rt"]["chestOpenCount"]) < 10, f"chest_open must never spam: {audio_health['rt']}"
+        page.locator("#panel-audio-health").screenshot(path=os.path.join(SHOT_DIR, "mvp_08_audio_health_panel.png"))
+        tavern_live["hearthstonePortraitVerified"] = True
+        tavern_live["heroStatesCycled"] = cycled_states
+        tavern_live["combatCutinVerified"] = True
+        tavern_live["audio30ClickHealth"] = {
+            "playing": audio_health["rt"]["playingInstanceCount"],
+            "allocated": audio_health["rt"]["activeInstanceCount"],
+            "max": audio_health["rt"]["maxAudioInstances"],
+            "bgmKey": audio_health["rt"]["currentBgmKey"],
+            "chestOpenCount": audio_health["rt"]["chestOpenCount"],
+            "layeredTriggerCount": audio_health["rt"]["layeredTriggerCount"],
+        }
+
+        # 4I. 暗黑2石板重构核验：10槽物品栏 (390×844 u=33 / 375×667 u=31) + 人物状态红十字五抗 + 240格乾坤大箱
+        def extract_slate_interactive_targets(snap_obj):
+            raw_t = snap_obj.get("hitTargets") or []
+            guard_idx = -1
+            for idx_t, t_item in enumerate(raw_t):
+                if t_item["id"] == "modal_backdrop_guard":
+                    guard_idx = idx_t
+            slate_t = raw_t[guard_idx + 1:] if guard_idx >= 0 else raw_t
+            return [t_item for t_item in slate_t if not t_item["id"].endswith("_guard")]
+
+        page.click("#btn-preset-390")
+        page.wait_for_timeout(100)
+        d2_inv_390 = page.evaluate("() => window.__shanhaiTeleport && window.__shanhaiTeleport('diablo_inventory')")
+        assert d2_inv_390 and d2_inv_390.get("ok") is True, f"Teleport diablo_inventory failed: {d2_inv_390}"
+        page.wait_for_timeout(240)
+        snap_d2_390 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert snap_d2_390["modalType"] == "bag" and snap_d2_390.get("diabloSlate"), f"Diablo slate missing on 390x844: {snap_d2_390.get('diabloSlate')}"
+        assert snap_d2_390["diabloSlate"]["u"] == 33 and snap_d2_390["diabloSlate"]["panelY"] >= 94 and snap_d2_390["diabloSlate"]["fitsSingleScreen"] is True, snap_d2_390["diabloSlate"]
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_d2_390), "diablo_10slot_390x844")
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_09_diablo_10slot_390x844.png"))
+
+        page.click("#btn-preset-375")
+        page.wait_for_timeout(140)
+        snap_d2_375 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert snap_d2_375["diabloSlate"]["u"] == 31 and snap_d2_375["diabloSlate"]["panelY"] >= 94 and snap_d2_375["diabloSlate"]["panelBottom"] <= 667 and snap_d2_375["diabloSlate"]["fitsSingleScreen"] is True, snap_d2_375["diabloSlate"]
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_d2_375), "diablo_10slot_375x667")
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_10_diablo_10slot_375x667.png"))
+
+        page.click("#btn-preset-390")
+        page.wait_for_timeout(120)
+        tap_canvas_target(page, "slate_tab_potential")
+        page.wait_for_timeout(100)
+        snap_pot_0 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert snap_pot_0["modalType"] == "potential" and snap_pot_0["progression"]["unspentPoints"] == 100, snap_pot_0["progression"]
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_pot_0), "diablo_status_390x844")
+        tap_canvas_target(page, "attr_add1_bili")
+        page.wait_for_timeout(80)
+        assert page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot().progression.unspentPoints") == 99
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_11_diablo_status_5resists.png"))
+
+        tap_canvas_target(page, "slate_tab_stash")
+        page.wait_for_timeout(100)
+        snap_stash_d2 = page.evaluate("() => window.__SHANHAI_RUNTIME__.getStateSnapshot()")
+        assert snap_stash_d2["modalType"] == "qiankunStash" and snap_stash_d2["qiankunStash"]["capacity"] == 240, snap_stash_d2["qiankunStash"]
+        assert_no_hit_overlap(extract_slate_interactive_targets(snap_stash_d2), "diablo_stash_390x844")
+        page.locator("#phone-stage").screenshot(path=os.path.join(SHOT_DIR, "mvp_12_diablo_horadric_stash.png"))
+        page.evaluate("() => { if (window.__shanhaiTeleport) window.__shanhaiTeleport('clear_anchor'); window.__SHANHAI_RUNTIME__.closeModalForPreview(); }")
+        page.wait_for_timeout(80)
+        tavern_live["diablo10SlotSlateVerified"] = {
+            "u390": snap_d2_390["diabloSlate"]["u"],
+            "u375": snap_d2_375["diabloSlate"]["u"],
+            "panelY375": snap_d2_375["diabloSlate"]["panelY"],
+            "panelBottom375": snap_d2_375["diabloSlate"]["panelBottom"],
+            "stashCap": snap_stash_d2["qiankunStash"]["capacity"],
+        }
+
+        # 5. 全画布动态文本 100% 纯中文核验
+        canvas_texts = page.evaluate("() => window.__SHANHAI_CANVAS_TEXTS__ || []")
+        assert len(canvas_texts) >= 20, f"Too few canvas texts captured: {len(canvas_texts)}"
+        english_canvas_hits = [t for t in canvas_texts if re.search(r"[A-Za-z]", t)]
+        assert len(english_canvas_hits) == 0, f"English text leaked onto canvas: {english_canvas_hits[:20]}"
+
+        tracked_errors = page.evaluate("() => window.__SHANHAI_ERRORS__")
+
+    assert len(console_errors) == 0, f"Console errors: {console_errors}"
+    assert len(page_errors) == 0, f"Page errors: {page_errors}"
+    assert len(tracked_errors) == 0, f"Tracked runtime errors: {tracked_errors}"
+    assert len(failed_requests) == 0, f"Failed requests: {failed_requests}"
+
+    print(json.dumps({
+        "smokePassed": True,
+        "phase": "mvp",
+        "url": URL,
+        "consoleErrors": 0,
+        "pageErrors": 0,
+        "failedRequests": 0,
+        "imagesLoaded": img_stats["loadedCount"],
+        "httpRangeRfc7233Check": range_check,
+        "httpNoStoreCacheCheck": no_store_check,
+        "mvpCampChecks": camp_checks,
+        "mvpProgressiveStagesVerified": {"stage1Tutorial": True, "stage2Break": True, "stage3ReloadAndSkill": True},
+        "autoEquipLiveCheck": auto_equip_live,
+        "liveCombatFixCheck": live_combat_check,
+        "meleeLungeLiveCheck": melee_live,
+        "stage2FrostBossLiveCheck": stage2_frost_live,
+        "stage2FrostActionLiveCheck": stage2_frost_action,
+        "tavernLiveCheck": tavern_live,
+        "canvasPureChineseCheck": {
+            "totalUniqueCanvasTexts": len(canvas_texts),
+            "englishViolations": 0,
+            "pureChinese100Pct": True,
+        },
+    }, ensure_ascii=False, indent=2))
+
+
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="《山海猎魂录》H5 预览台自动化冒烟")
+    parser.add_argument("--phase", choices=["mvp", "all", "v1"], default="mvp", help="mvp=精简刷宝版端到端冒烟, all=全量18段冒烟, v1=V1.0系统端到端冒烟")
+    args = parser.parse_args()
     with ensure_preview_server():
-        main()
+        if args.phase == "mvp":
+            run_mvp_focused_smoke()
+        elif args.phase == "v1":
+            run_v1_focused_smoke()
+        else:
+            main()

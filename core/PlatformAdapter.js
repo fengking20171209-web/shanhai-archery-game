@@ -107,7 +107,7 @@ function enforceStatusBarStyle() {
   return called;
 }
 
-function computeHuntHudLayout(safeTop, safeBottom, hasBoss, hasBanner) {
+function computeHuntHudLayout(safeTop, safeBottom, hasBoss, hasBanner, canvasHeight) {
   const top = Math.max(24, Number(safeTop) || 48);
   const sbBottom = Math.max(0, Math.min(44, Number(safeBottom) || 0));
   const windVaneY = top + 48;
@@ -115,7 +115,25 @@ function computeHuntHudLayout(safeTop, safeBottom, hasBoss, hasBanner) {
   const bossOrBannerTop = top + 28 + windReservePx;
   const assistBannerTop = bossOrBannerTop + (hasBoss && hasBanner ? 104 : (hasBoss ? 56 : (hasBanner ? 52 : 4)));
   const bottomHudPx = Math.max(16, sbBottom + 14);
-  return { windVaneY, windReservePx, bossOrBannerTop, assistBannerTop, bottomHudPx, refillBottomPx: bottomHudPx + 84 };
+  const h = Number(canvasHeight) > 0 ? Number(canvasHeight) : 0;
+  const bowBottomOffset = bottomHudPx + 76;
+  const safeFloorY = h > 0 ? Math.round(h - bottomHudPx) : 0;
+  const bowY = h > 0 ? Math.round(h - bowBottomOffset) : 0;
+  const survivalDockH = 58;
+  const survivalDockY = bowY > 0 ? Math.max(bossOrBannerTop + 56, bowY - 62 - survivalDockH) : 0;
+  return {
+    windVaneY,
+    windReservePx,
+    bossOrBannerTop,
+    assistBannerTop,
+    bottomHudPx,
+    refillBottomPx: bottomHudPx + 84,
+    bowBottomOffset,
+    safeFloorY,
+    bowY,
+    survivalDockH,
+    survivalDockY
+  };
 }
 
 /**
@@ -223,22 +241,46 @@ function vibrateShort(level) {
   }
 }
 
-function getStorage(key, fallbackValue) {
+function getStorageResult(key) {
   if (hasWx() && typeof wx.getStorageSync === 'function') {
+    let raw;
     try {
-      const val = wx.getStorageSync(key);
-      if (val !== '' && val !== undefined && val !== null) {
-        return typeof val === 'string' ? JSON.parse(val) : val;
-      }
+      raw = wx.getStorageSync(key);
     } catch (err) {
-      return fallbackValue;
+      return { status: 'io_error', value: null, raw: null, error: err };
     }
-    return fallbackValue;
+    if (raw === '' || raw === undefined || raw === null) {
+      return { status: 'missing', value: null, raw: null, error: null };
+    }
+    if (typeof raw === 'string') {
+      try {
+        const parsed = JSON.parse(raw);
+        if (parsed === null || typeof parsed !== 'object') {
+          return { status: 'corrupt', value: null, raw, error: new Error('storage_non_object') };
+        }
+        return { status: 'valid', value: parsed, raw, error: null };
+      } catch (parseErr) {
+        return { status: 'corrupt', value: null, raw, error: parseErr };
+      }
+    }
+    if (typeof raw === 'object') {
+      return { status: 'valid', value: raw, raw, error: null };
+    }
+    return { status: 'corrupt', value: null, raw, error: new Error('storage_invalid_type') };
   }
   if (Object.prototype.hasOwnProperty.call(memoryStore, key)) {
-    return JSON.parse(JSON.stringify(memoryStore[key]));
+    try {
+      return { status: 'valid', value: JSON.parse(JSON.stringify(memoryStore[key])), raw: memoryStore[key], error: null };
+    } catch (err) {
+      return { status: 'corrupt', value: null, raw: memoryStore[key], error: err };
+    }
   }
-  return fallbackValue;
+  return { status: 'missing', value: null, raw: null, error: null };
+}
+
+function getStorage(key, fallbackValue) {
+  const res = getStorageResult(key);
+  return res.status === 'valid' ? res.value : fallbackValue;
 }
 
 function setStorage(key, value) {
@@ -329,6 +371,7 @@ module.exports = {
   cancelFrame,
   vibrateShort,
   getStorage,
+  getStorageResult,
   setStorage,
   resolveCachedSprite,
   getBeijingIsoNow

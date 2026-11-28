@@ -2,7 +2,7 @@
   "project": "shanhai-archery-miniapp",
   "version": "2.0.0",
   "auditPassed": true,
-  "scannedFileCount": 25,
+  "scannedFileCount": 42,
   "privacyGuideAlignment": "设备信息 + 腾讯官方广告组件 + 匿名开放数据域数值同步（零敏感个人隐私越权接口）",
   "uniqueWxApis": [
     "__isPreviewShim",
@@ -41,12 +41,12 @@
     "vibrateShort"
   ],
   "apiCallCounts": {
-    "__isPreviewShim": 4,
-    "createCanvas": 5,
-    "createImage": 2,
-    "createInnerAudioContext": 6,
+    "__isPreviewShim": 6,
+    "createCanvas": 7,
+    "createImage": 4,
+    "createInnerAudioContext": 8,
     "createOffscreenCanvas": 3,
-    "createRewardedVideoAd": 5,
+    "createRewardedVideoAd": 6,
     "downloadFile": 2,
     "env": 3,
     "getFileSystemManager": 4,
@@ -78,56 +78,65 @@
   },
   "apiLocations": {
     "__isPreviewShim": [
-      "core/AdManager.js:225",
-      "core/AdManager.js:232",
-      "core/AdManager.js:242",
-      "game.js:207"
+      "core/AdManager.js:228",
+      "core/AdManager.js:235",
+      "core/AdManager.js:245",
+      "core/AudioManager.js:684",
+      "core/AudioManager.js:920",
+      "game.js:387"
     ],
     "createCanvas": [
+      "core/DiabloWeChatVfxKernel.js:7",
+      "core/DiabloWeChatVfxKernel.js:7",
       "core/PlatformAdapter.js:11",
-      "core/PlatformAdapter.js:138",
-      "core/PlatformAdapter.js:140",
-      "core/PlatformAdapter.js:171",
-      "core/PlatformAdapter.js:173"
+      "core/PlatformAdapter.js:156",
+      "core/PlatformAdapter.js:158",
+      "core/PlatformAdapter.js:189",
+      "core/PlatformAdapter.js:191"
     ],
     "createImage": [
+      "core/DiabloWeChatVfxKernel.js:58",
+      "core/DiabloWeChatVfxKernel.js:58",
       "core/PlatformAdapter.js:15",
       "core/PlatformAdapter.js:17"
     ],
     "createInnerAudioContext": [
-      "core/AudioManager.js:154",
-      "core/AudioManager.js:158",
-      "core/AudioManager.js:161",
-      "core/AudioManager.js:337",
-      "core/AudioManager.js:642",
-      "core/AudioManager.js:828"
+      "core/AudioManager.js:243",
+      "core/AudioManager.js:247",
+      "core/AudioManager.js:250",
+      "core/AudioManager.js:478",
+      "core/AudioManager.js:501",
+      "core/AudioManager.js:892",
+      "core/AudioManager.js:1058",
+      "core/AudioManager.js:1245"
     ],
     "createOffscreenCanvas": [
-      "core/PlatformAdapter.js:150",
-      "core/PlatformAdapter.js:152",
-      "core/PlatformAdapter.js:160"
+      "core/PlatformAdapter.js:168",
+      "core/PlatformAdapter.js:170",
+      "core/PlatformAdapter.js:178"
     ],
     "createRewardedVideoAd": [
       "core/AdGuard.js:64",
       "core/AdGuard.js:114",
-      "core/AdManager.js:241",
-      "core/AdManager.js:327",
-      "core/AdManager.js:567"
+      "core/AdManager.js:244",
+      "core/AdManager.js:370",
+      "core/AdManager.js:375",
+      "core/AdManager.js:615"
     ],
     "downloadFile": [
-      "core/PlatformAdapter.js:291",
-      "core/PlatformAdapter.js:292"
+      "core/PlatformAdapter.js:333",
+      "core/PlatformAdapter.js:334"
     ],
     "env": [
-      "core/PlatformAdapter.js:273",
-      "core/PlatformAdapter.js:273",
-      "core/PlatformAdapter.js:273"
+      "core/PlatformAdapter.js:315",
+      "core/PlatformAdapter.js:315",
+      "core/PlatformAdapter.js:315"
     ],
     "getFileSystemManager": [
-      "core/AudioManager.js:712",
-      "core/AudioManager.js:725",
-      "core/PlatformAdapter.js:284",
-      "core/PlatformAdapter.js:285"
+      "core/AudioManager.js:1128",
+      "core/AudioManager.js:1141",
+      "core/PlatformAdapter.js:326",
+      "core/PlatformAdapter.js:327"
     ],
     "getMenuButtonBoundingClientRect": [
       "core/PlatformAdapter.js:35",
@@ -138,12 +147,12 @@
       "core/OnlineSeedSync.js:161"
     ],
     "getPerformance": [
-      "core/AdManager.js:138",
-      "core/AdManager.js:140"
+      "core/AdManager.js:141",
+      "core/AdManager.js:143"
     ],
     "getStorageSync": [
-      "core/PlatformAdapter.js:227",
-      "core/PlatformAdapter.js:229"
+      "core/PlatformAdapter.js:245",
+      "core/PlatformAdapter.js:248"
     ],
     "getSystemInfoSync": [
       "core/PlatformAdapter.js:57",
@@ -154,60 +163,60 @@
       "core/PlatformAdapter.js:56"
     ],
     "loadSubpackage": [
-      "core/AssetLoader.js:468",
-      "core/AssetLoader.js:470"
+      "core/AssetLoader.js:570",
+      "core/AssetLoader.js:572"
     ],
     "onAudioInterruptionBegin": [
-      "core/AudioManager.js:313",
-      "core/AudioManager.js:314"
+      "core/AudioManager.js:454",
+      "core/AudioManager.js:455"
     ],
     "onAudioInterruptionEnd": [
-      "core/AudioManager.js:328",
-      "core/AudioManager.js:329"
+      "core/AudioManager.js:469",
+      "core/AudioManager.js:470"
     ],
     "onHide": [
-      "core/AudioManager.js:298",
-      "core/AudioManager.js:299",
-      "game.js:4731",
-      "game.js:4732"
+      "core/AudioManager.js:439",
+      "core/AudioManager.js:440",
+      "game.js:3528",
+      "game.js:3529"
     ],
     "onShow": [
-      "core/AudioManager.js:291",
-      "core/AudioManager.js:292",
-      "game.js:4748",
-      "game.js:4749"
+      "core/AudioManager.js:432",
+      "core/AudioManager.js:433",
+      "game.js:3545",
+      "game.js:3546"
     ],
     "onTouchCancel": [
-      "game.js:4729",
-      "game.js:4729"
+      "game.js:3526",
+      "game.js:3526"
     ],
     "onTouchEnd": [
-      "game.js:4728",
-      "game.js:4728"
+      "game.js:3525",
+      "game.js:3525"
     ],
     "onTouchMove": [
-      "game.js:4727",
-      "game.js:4727"
+      "game.js:3524",
+      "game.js:3524"
     ],
     "onTouchStart": [
-      "game.js:4726",
-      "game.js:4726"
+      "game.js:3523",
+      "game.js:3523"
     ],
     "onWindowResize": [
-      "game.js:4730",
-      "game.js:4730"
+      "game.js:3527",
+      "game.js:3527"
     ],
     "preDownloadSubpackage": [
-      "core/AssetLoader.js:455",
-      "core/AssetLoader.js:457"
+      "core/AssetLoader.js:557",
+      "core/AssetLoader.js:559"
     ],
     "request": [
       "core/OnlineSeedSync.js:92",
       "core/OnlineSeedSync.js:107"
     ],
     "setInnerAudioOption": [
-      "core/AudioManager.js:268",
-      "core/AudioManager.js:269"
+      "core/AudioManager.js:398",
+      "core/AudioManager.js:399"
     ],
     "setNavigationBarColor": [
       "core/PlatformAdapter.js:91",
@@ -218,22 +227,22 @@
       "core/PlatformAdapter.js:101"
     ],
     "setStorageSync": [
-      "core/PlatformAdapter.js:245",
-      "core/PlatformAdapter.js:247"
+      "core/PlatformAdapter.js:287",
+      "core/PlatformAdapter.js:289"
     ],
     "shareAppMessage": [
-      "core/AdManager.js:504",
-      "core/AdManager.js:516"
+      "core/AdManager.js:552",
+      "core/AdManager.js:564"
     ],
     "showToast": [
-      "core/SaveContract.js:582",
-      "core/SaveContract.js:584",
-      "core/SaveContract.js:1540",
-      "core/SaveContract.js:1542"
+      "core/SaveContract.js:705",
+      "core/SaveContract.js:707",
+      "core/SaveContract.js:2264",
+      "core/SaveContract.js:2266"
     ],
     "vibrateShort": [
-      "core/PlatformAdapter.js:218",
-      "core/PlatformAdapter.js:220"
+      "core/PlatformAdapter.js:236",
+      "core/PlatformAdapter.js:238"
     ]
   },
   "forbiddenPrivacyHits": [],
@@ -243,5 +252,5 @@
     "realDeviceUsesAuditSafeAssistInsteadOfFakePopup": true,
     "noFakeCountdownDomInAdManager": true
   },
-  "timestamp": "2026-11-26T19:50:32.870021+08:00"
+  "timestamp": "2026-11-29T01:05:21.980742+08:00"
 }

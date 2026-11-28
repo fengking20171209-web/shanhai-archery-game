@@ -236,7 +236,7 @@ function recordQuestEvent(saveState, eventType, payload) {
       }
     } else if (q.targetType === 'hunt_realm_boss' && (eventType === 'hunt_complete' || eventType === 'tower_floor_cleared')) {
       const defeatedAnyBoss = Boolean(data.bossDefeated || (Array.isArray(data.defeatedBossIds) && data.defeatedBossIds.length > 0));
-      if ((data.difficulty === q.targetKey && defeatedAnyBoss) || (q.targetKey === 'hell' && eventType === 'tower_floor_cleared')) {
+      if (((data.difficulty === q.targetKey || data.difficulty === 'hell') && defeatedAnyBoss) || ((q.targetKey === 'hell' || q.targetKey === 'nightmare') && eventType === 'tower_floor_cleared')) {
         nextCount += 1;
       }
     } else if (q.targetType === 'hunt_realm_kills' && eventType === 'hunt_complete') {
@@ -244,7 +244,7 @@ function recordQuestEvent(saveState, eventType, payload) {
         nextCount += Math.max(1, Math.floor(Number(data.kills) || 1));
       }
     } else if (q.targetType === 'elemental_pierce_hell' && (eventType === 'elemental_pierce_kill' || eventType === 'hunt_complete')) {
-      if (data.difficulty === 'hell' && (data.defeatedTorsoImmuneElite || data.usedElementalCoating)) {
+      if ((data.difficulty === 'nightmare' || data.difficulty === 'hell') && (data.defeatedTorsoImmuneElite || data.usedElementalCoating)) {
         nextCount += 1;
       }
     } else if (q.targetType === 'tower_floor10_clear' && eventType === 'tower_floor_cleared') {

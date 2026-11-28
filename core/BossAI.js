@@ -1,6 +1,21 @@
 const DataRegistry = require('./DataRegistry');
 
 const THREE_ACT_BOSS_IDS = ['iron_bear_king', 'sky_eagle_king', 'flame_yeti_king'];
+const STAGE2_FROST_TELEGRAPH_SEC = 0.65;
+const STAGE2_FROST_SPEED_SCALE = 0.78;
+
+function planStage2FrostOrbSalvo(b, cw, ch, pW) {
+  const w = Math.max(300, Number(cw) || 390), h = Math.max(500, Number(ch) || 844), enr = Boolean(b && (b.enraged || b.hp <= b.maxHp * (b.enrageThreshold || 0.5)));
+  const cnt = enr ? 3 : 2, fan = enr ? 52 : 28, angs = enr ? [-26, 0, 26] : [-14, 14], gap = Math.ceil(Math.max(44, Math.min(64, Number(pW) || 56)) * 1.8 + 24);
+  const sx = b ? b.x : w * 0.5, sy = b ? b.y + 10 : h * 0.34, ty = Math.round(h * 0.72), dy = Math.max(140, ty - sy), cx = clamp(w * 0.5, 110, w - 110);
+  const hs = Math.max(Math.round(gap * 0.54), Math.round(dy * Math.tan(14 * Math.PI / 180))), st = Math.max(gap, Math.min(Math.floor((w - 72) * 0.5), Math.round(dy * Math.tan(26 * Math.PI / 180))));
+  const txs = cnt === 2 ? [clamp(cx - hs, 36, cx - Math.round(gap * 0.5)), clamp(cx + hs, cx + Math.round(gap * 0.5), w - 36)] : [clamp(cx - st, 32, w - 32), cx, clamp(cx + st, 32, w - 32)];
+  return angs.map((deg, i) => ({ type: 'frost_orb', startX: sx + (i - (cnt - 1) * 0.5) * 18, startY: sy + (cnt === 2 && i === 1 ? 10 : 0), targetX: Math.round(txs[i]), targetY: ty, angleDeg: deg, fanDeg: fan, speedScale: STAGE2_FROST_SPEED_SCALE, hp: 1, maxHp: 1, destructible: true, qiReward: 12, minCorridorPx: gap, progress: 0, duration: STAGE2_FROST_TELEGRAPH_SEC, sourceName: (b && b.name) || '寒林霜熊妖将' }));
+}
+function createStage2FrostBoss(diff, w, h) {
+  const i = createBossInstance({ id: 'stage2_frost_boss', artKey: 'iron_bear_king', name: '寒林霜熊妖将', title: '寒霜守关首领', aiPattern: 'frost_orb_barrage', hp: 260, armor: 8, speed: 68, score: 180, bodyRadius: 54, weakspotRadius: 19, enrageThreshold: 0.5, telegraphDurationSec: 3.4, breakHitsRequired: 2, staggerDurationSec: 2.8, color: '#2b4d66', accentColor: '#7de8ff', guaranteedDrops: [{ itemId: 'meat_boss_paw', name: '熊掌', qty: 1 }] }, diff || 'normal', w, h);
+  i.projCooldown = 1.6; i.frostTelegraphTimer = 0; i.frostTelegraphDuration = STAGE2_FROST_TELEGRAPH_SEC; i.pendingFrostTrajectories = []; return i;
+}
 
 function clamp(v, min, max) {
   return Math.max(min, Math.min(max, v));
@@ -69,17 +84,17 @@ function createBossInstance(bossCfg, difficulty, canvasWidth, canvasHeight) {
     dir: 1,
     animPhase: 0,
 
-    // 状态机：entering -> patrol -> telegraph -> staggered
     phase: 'entering',
     phaseTimer: 1.0,
     phaseDuration: 1.0,
     skillCooldown: 2.6,
 
-    // 破招追踪
     telegraphDurationSec: bossCfg.telegraphDurationSec || 3.5,
     breakHitsRequired: bossCfg.breakHitsRequired || 2,
     currentBreakHits: 0,
     staggerDurationSec: bossCfg.staggerDurationSec || 2.8,
+    projCooldown: isEagle ? 2.1 : 3.0,
+    stepShakeClock: 0,
     weakOffsetX: 0,
     weakOffsetY: isEagle ? 6 : -14,
     weakspotBonusMult: 1.0,
@@ -88,12 +103,10 @@ function createBossInstance(bossCfg, difficulty, canvasWidth, canvasHeight) {
     secondWeakY: -34,
     warningLabel: '',
 
-    // 苍穹金雕王变线俯冲参数
     diveStartX: canvasWidth * 0.5,
     diveTargetX: canvasWidth * 0.5,
     diveFeintFlipped: false,
 
-    // 赤焰巨野人准心锁定 0.9s 侧滚躲箭 + 举石投掷参数
     aimLockTimer: 0,
     aimLockThreshold: bossCfg.aimLockEvadeSec || 0.9,
     evadeCooldown: 0,
@@ -115,7 +128,6 @@ function createBossInstance(bossCfg, difficulty, canvasWidth, canvasHeight) {
       rot: 0
     },
 
-    // 第40重终极首领吞天饕餮三阶段状态（壹阶噬风 / 贰阶旋涡吸箭 / 叁阶狂暴连袭）
     worldBossStage: 1,
     vortexActive: false,
     vortexOffsetX: 36,
@@ -123,14 +135,16 @@ function createBossInstance(bossCfg, difficulty, canvasWidth, canvasHeight) {
     vortexPullStrength: 1.0,
     vortexPhase: 0,
 
-    // 传奇装备实时异常状态：昆仑寒霜弩减速（35%持续2秒）与后羿落日弓灼烧穿透
     frostSlowTimer: 0,
     frostSlowFactor: 0.65,
     burnTimer: 0,
     burnTickTimer: 0,
     burnTickDmg: 0,
 
-    // v1.1.0 视觉受击白闪/挤压 + 通天塔护盾、幻身与反噬僵直状态
+    frostTelegraphTimer: 0,
+    frostTelegraphDuration: STAGE2_FROST_TELEGRAPH_SEC,
+    pendingFrostTrajectories: [],
+
     artKey: bossCfg.artKey || bossCfg.id,
     hitFlashTimer: 0,
     hitSquashTimer: 0,
@@ -146,17 +160,17 @@ function createBossInstance(bossCfg, difficulty, canvasWidth, canvasHeight) {
   };
 }
 
-/**
- * 每帧推进三大镇关王差异化 AI 与破招机制
- * 返回事件对象：{ counterAttackTriggered, timePenaltySec, windImpulse, eventBanner, evadeTriggered }
- */
 function updateBossAI(boss, rawDt, context) {
   const result = {
     counterAttackTriggered: false,
     timePenaltySec: 0,
     windImpulse: null,
     eventBanner: '',
-    evadeTriggered: false
+    evadeTriggered: false,
+    spawnProjectiles: [],
+    hitFxType: 'rock_crack',
+    stepShake: false,
+    isFullUltimate: false
   };
   if (!boss || !boss.active) return result;
 
@@ -179,7 +193,6 @@ function updateBossAI(boss, rawDt, context) {
     return result;
   }
 
-  // 昆仑寒霜弩减速：移速与攻击前摇减速 35%（持续 2 秒）
   let dt = rawDt;
   if (boss.frostSlowTimer > 0) {
     boss.frostSlowTimer = Math.max(0, boss.frostSlowTimer - rawDt);
@@ -191,7 +204,6 @@ function updateBossAI(boss, rawDt, context) {
   const rules = DataRegistry.getScenes().rules;
   const basePenalty = Math.max(1.2, (rules.bossCounterTimePenaltySec || 4.0) - (Number(playerStats.bossTimeSave) || 0));
 
-  // 气血低于狂暴阈值时进入狂暴姿态
   if (!boss.enraged && boss.hp <= boss.maxHp * boss.enrageThreshold) {
     boss.enraged = true;
     result.eventBanner = `【${boss.name}】气血过半，进入狂暴姿态！`;
@@ -203,7 +215,6 @@ function updateBossAI(boss, rawDt, context) {
   if (boss.rollAnimTimer > 0) boss.rollAnimTimer = Math.max(0, boss.rollAnimTimer - dt);
   if (boss.evadeCooldown > 0) boss.evadeCooldown = Math.max(0, boss.evadeCooldown - dt);
 
-  // 入场震慑演出
   if (boss.phase === 'entering') {
     boss.phaseTimer -= dt;
     boss.warningLabel = `${boss.name} 降临！`;
@@ -215,7 +226,6 @@ function updateBossAI(boss, rawDt, context) {
     return result;
   }
 
-  // 被玩家成功破招后的硬直大破绽窗口
   if (boss.phase === 'staggered') {
     boss.phaseTimer -= dt;
     boss.weakspotBonusMult = 1.35;
@@ -240,11 +250,53 @@ function updateBossAI(boss, rawDt, context) {
     return result;
   }
 
-  // 分支一：迷雾深林 · 玄铁黑熊王（Z字压迫冲锋 + 倒计时扑脸拍击破招）
+  if (boss.aiPattern === 'frost_orb_barrage') {
+    const pW = (context && context.playerHitboxWidth) || 56;
+    if (boss.phase === 'frost_telegraph') {
+      boss.frostTelegraphTimer = Math.max(0, (boss.frostTelegraphTimer || 0) - dt);
+      const p = clamp(1 - boss.frostTelegraphTimer / Math.max(0.05, boss.frostTelegraphDuration || STAGE2_FROST_TELEGRAPH_SEC), 0, 1);
+      boss.warningLabel = `寒霜预警 ${boss.frostTelegraphTimer.toFixed(2)}秒`;
+      (boss.pendingFrostTrajectories || []).forEach((tg) => { tg.progress = p; });
+      if (boss.frostTelegraphTimer <= 0) {
+        const sv = (boss.pendingFrostTrajectories && boss.pendingFrostTrajectories.length) ? boss.pendingFrostTrajectories : planStage2FrostOrbSalvo(boss, canvasWidth, canvasHeight, pW);
+        sv.forEach((sp) => result.spawnProjectiles.push(Object.assign({}, sp)));
+        boss.pendingFrostTrajectories = []; boss.phase = 'patrol'; boss.warningLabel = ''; boss.projCooldown = boss.enraged ? 2.8 : 3.4;
+        result.eventBanner = boss.enraged ? '霜熊狂怒三冰球！横移或击碎！' : '霜熊双冰球！横移或击碎！';
+      }
+      return result;
+    }
+    if (boss.phase === 'patrol') {
+      boss.x = clamp(boss.x + boss.dir * boss.baseSpeed * speedMult * dt, 72, canvasWidth - 72);
+      if (boss.x <= 72) boss.dir = 1; else if (boss.x >= canvasWidth - 72) boss.dir = -1;
+      boss.depth = 0.62; boss.perspectiveScale = 0.94; boss.y = canvasHeight * 0.36 + Math.sin(boss.animPhase * 0.5) * 10; boss.weakOffsetX = 0; boss.weakOffsetY = -10;
+      boss.projCooldown = (boss.projCooldown !== undefined ? boss.projCooldown : 1.6) - dt;
+      if (boss.projCooldown <= 0) {
+        boss.phase = 'frost_telegraph'; boss.frostTelegraphDuration = boss.frostTelegraphTimer = STAGE2_FROST_TELEGRAPH_SEC;
+        boss.pendingFrostTrajectories = planStage2FrostOrbSalvo(boss, canvasWidth, canvasHeight, pW);
+        boss.warningLabel = `寒霜预警 ${STAGE2_FROST_TELEGRAPH_SEC.toFixed(2)}秒`;
+        result.eventBanner = '寒霜预警！横移闪避或击碎冰球！';
+        return result;
+      }
+      if ((boss.skillCooldown -= dt) <= 0) {
+        boss.phase = 'telegraph'; boss.phaseDuration = boss.phaseTimer = boss.enraged ? boss.telegraphDurationSec * 0.88 : boss.telegraphDurationSec;
+        boss.currentBreakHits = 0; boss.weakOffsetX = 0; boss.weakOffsetY = 2;
+        result.eventBanner = '霜熊蓄力！射红圈破招！';
+      }
+    } else if (boss.phase === 'telegraph') {
+      boss.phaseTimer -= dt; boss.weakspotBonusMult = 1.24;
+      boss.warningLabel = `破招 ${Math.max(0, boss.phaseTimer).toFixed(1)}秒 (${Math.floor(boss.currentBreakHits)}/${boss.breakHitsRequired})`;
+      if (boss.phaseTimer <= 0) {
+        boss.phase = 'patrol'; boss.weakspotBonusMult = 1; boss.skillCooldown = boss.enraged ? 3.2 : 4.2; boss.warningLabel = '';
+        result.counterAttackTriggered = true; result.hitFxType = 'frost_crack'; result.isFullUltimate = true; result.timePenaltySec = 0;
+        result.eventBanner = '遭霜熊寒掌重击！气血受损！';
+      }
+    }
+    return result;
+  }
+
   if (boss.aiPattern === 'bear_zigzag_pounce') {
     if (boss.phase === 'patrol') {
       boss.x += boss.dir * boss.baseSpeed * speedMult * dt;
-      // Z 字折线向镜头压近
       boss.depth = clamp(boss.depth - 0.055 * speedMult * dt, 0.28, 0.72);
       boss.perspectiveScale = 1.28 - boss.depth * 0.55;
       boss.y = canvasHeight * (0.58 - boss.depth * 0.24);
@@ -260,28 +312,44 @@ function updateBossAI(boss, rawDt, context) {
       }
 
       boss.skillCooldown -= dt;
+      boss.stepShakeClock = (boss.stepShakeClock || 0) + dt;
+      if (boss.depth < 0.45 && boss.stepShakeClock >= 0.72) {
+        boss.stepShakeClock = 0;
+        result.stepShake = true;
+      }
+      boss.projCooldown = (boss.projCooldown !== undefined ? boss.projCooldown : 3.2) - dt;
+      if (boss.projCooldown <= 0 && boss.depth > 0.36) {
+        boss.projCooldown = boss.enraged ? 2.6 : 3.6;
+        result.spawnProjectiles.push({
+          type: 'flying_stone',
+          startX: boss.x,
+          startY: boss.y - 24,
+          targetX: canvasWidth * (0.24 + Math.random() * 0.52),
+          targetY: canvasHeight * 0.72,
+          sourceName: boss.name
+        });
+      }
       if (boss.skillCooldown <= 0 || boss.depth <= 0.32) {
         boss.phase = 'telegraph';
         boss.phaseDuration = boss.enraged ? boss.telegraphDurationSec * 0.84 : boss.telegraphDurationSec;
         boss.phaseTimer = boss.phaseDuration;
         boss.currentBreakHits = 0;
         boss.depth = 0.28;
-        boss.perspectiveScale = 1.18;
+        boss.perspectiveScale = 1.22;
         boss.y = canvasHeight * 0.49;
         boss.weakOffsetX = 0;
         boss.weakOffsetY = 4; // 胸口白月牙要害
         boss.secondWeakActive = true;
         boss.secondWeakX = 0;
         boss.secondWeakY = -34; // 头部眉心要害
-        result.eventBanner = '黑熊王人立扑击！速射胸口/头部红圈打断！';
+        result.eventBanner = '黑熊王人立扑击！速射胸口/头部红圈破招！';
       }
     } else if (boss.phase === 'telegraph') {
       boss.phaseTimer -= dt;
       boss.weakspotBonusMult = 1.22;
-      boss.warningLabel = `扑击倒计时 ${Math.max(0, boss.phaseTimer).toFixed(1)}秒 (${boss.currentBreakHits}/${boss.breakHitsRequired})`;
+      boss.warningLabel = `破招倒计时 ${Math.max(0, boss.phaseTimer).toFixed(1)}秒 (${Math.floor(boss.currentBreakHits)}/${boss.breakHitsRequired})`;
 
       if (boss.phaseTimer <= 0) {
-        // 倒计时耗尽未破招 -> 扑脸拍击震屏打断拉弓并扣减 4 秒（受减免词缀影响）
         boss.phase = 'patrol';
         boss.secondWeakActive = false;
         boss.weakspotBonusMult = 1.0;
@@ -291,14 +359,15 @@ function updateBossAI(boss, rawDt, context) {
         boss.skillCooldown = boss.enraged ? 2.5 : 3.4;
         boss.warningLabel = '';
         result.counterAttackTriggered = true;
-        result.timePenaltySec = basePenalty;
-        result.eventBanner = `遭黑熊王扑击震退！打断拉弓并损耗 ${basePenalty.toFixed(1)} 秒！`;
+        result.hitFxType = 'bear_claw';
+        result.isFullUltimate = true;
+        result.timePenaltySec = 0;
+        result.eventBanner = '遭黑熊王巨掌重击！气血受损，连珠增益被打断！';
       }
     }
     return result;
   }
 
-  // 分支二：绝顶雪山 · 苍穹金雕王（高空横风搅动 + 急速变线俯冲破招）
   if (boss.aiPattern === 'eagle_wind_dive') {
     if (boss.phase === 'patrol') {
       boss.x += boss.dir * boss.baseSpeed * speedMult * dt;
@@ -316,6 +385,24 @@ function updateBossAI(boss, rawDt, context) {
         boss.dir = -1;
       }
 
+      boss.projCooldown = (boss.projCooldown !== undefined ? boss.projCooldown : 2.1) - dt;
+      if (boss.projCooldown <= 0) {
+        boss.projCooldown = boss.enraged ? 3.2 : 4.2;
+        const spreadCount = 5;
+        for (let k = 0; k < spreadCount; k += 1) {
+          const frac = (k - 2) / 2;
+          result.spawnProjectiles.push({
+            type: 'ice_feather',
+            startX: boss.x + frac * 34,
+            startY: boss.y + 12,
+            targetX: clamp(canvasWidth * (0.5 + frac * 0.34), 38, canvasWidth - 38),
+            targetY: canvasHeight * 0.74,
+            sourceName: boss.name
+          });
+        }
+        result.eventBanner = '金雕王高空齐射五枚【暴风冰羽刺】！速射凌空拦截！';
+      }
+
       boss.skillCooldown -= dt;
       if (boss.skillCooldown <= 0) {
         boss.phase = 'telegraph';
@@ -325,15 +412,13 @@ function updateBossAI(boss, rawDt, context) {
         boss.diveStartX = boss.x;
         boss.diveTargetX = clamp(canvasWidth * (0.25 + Math.random() * 0.5), 70, canvasWidth - 70);
         boss.diveFeintFlipped = false;
-        // 振翅掀起雪山强横风突变
         result.windImpulse = (Math.random() < 0.5 ? -1 : 1) * (0.95 + Math.random() * 0.5);
-        result.eventBanner = '金雕王掀起狂风变线俯冲！算准风偏射胸腹红圈！';
+        result.eventBanner = '金雕王移动红圈变线俯冲！算准风偏射胸腹红圈破招！';
       }
     } else if (boss.phase === 'telegraph') {
       boss.phaseTimer -= dt;
       const prog = clamp(1 - boss.phaseTimer / boss.phaseDuration, 0, 1);
 
-      // 俯冲至 45% 赛程时触发一次急速横向折线变向！
       if (!boss.diveFeintFlipped && prog >= 0.45) {
         boss.diveFeintFlipped = true;
         const shift = (boss.diveTargetX > canvasWidth * 0.5 ? -1 : 1) * 86;
@@ -347,7 +432,7 @@ function updateBossAI(boss, rawDt, context) {
       boss.weakOffsetX = 0;
       boss.weakOffsetY = 8;
       boss.weakspotBonusMult = 1.25;
-      boss.warningLabel = `变线俯冲 ${Math.max(0, boss.phaseTimer).toFixed(1)}秒`;
+      boss.warningLabel = `俯冲破招 ${Math.max(0, boss.phaseTimer).toFixed(1)}秒`;
 
       if (boss.phaseTimer <= 0) {
         boss.phase = 'patrol';
@@ -358,16 +443,16 @@ function updateBossAI(boss, rawDt, context) {
         boss.skillCooldown = boss.enraged ? 2.4 : 3.3;
         boss.warningLabel = '';
         result.counterAttackTriggered = true;
-        result.timePenaltySec = basePenalty;
-        result.eventBanner = `金雕王利爪掠阵！打断拉弓并损耗 ${basePenalty.toFixed(1)} 秒！`;
+        result.hitFxType = 'frost_crack';
+        result.isFullUltimate = true;
+        result.timePenaltySec = 0;
+        result.eventBanner = '金雕王利爪掠阵！气血受损，连珠增益被打断！';
       }
     }
     return result;
   }
 
-  // 分支三：神农幽谷 · 赤焰巨野人（被准心锁定超 0.9s 立即侧滚躲箭 + 举石投掷碎石喘息）
   if (boss.aiPattern === 'yeti_evade_boulder') {
-    // 推进空中飞石飞行
     if (boss.boulder.active) {
       const b = boss.boulder;
       b.elapsed += dt;
@@ -384,14 +469,27 @@ function updateBossAI(boss, rawDt, context) {
         boss.warningLabel = '';
         boss.skillCooldown = boss.enraged ? 2.3 : 3.2;
         result.counterAttackTriggered = true;
-        result.timePenaltySec = basePenalty;
-        result.eventBanner = `巨石轰击震屏！打断拉弓并损耗 ${basePenalty.toFixed(1)} 秒！`;
+        result.hitFxType = 'rock_crack';
+        result.isFullUltimate = true;
+        result.timePenaltySec = 0;
+        result.eventBanner = '巨石轰击震屏！气血受损，连珠增益被打断！';
         return result;
       }
     }
 
     if (boss.phase === 'patrol') {
-      // 高 AI 闪避检测：当玩家正在拉弓且准心持续锁定巨野人身躯周围满 0.9s 时，立即侧滚翻闪开！
+      boss.projCooldown = (boss.projCooldown !== undefined ? boss.projCooldown : 2.8) - dt;
+      if (boss.projCooldown <= 0 && !boss.boulder.active) {
+        boss.projCooldown = boss.enraged ? 2.6 : 3.4;
+        result.spawnProjectiles.push({
+          type: Math.random() < 0.5 ? 'nether_fireball' : 'poison_sac',
+          startX: boss.x,
+          startY: boss.y - 20,
+          targetX: canvasWidth * (0.34 + Math.random() * 0.32),
+          targetY: canvasHeight * 0.72,
+          sourceName: boss.name
+        });
+      }
       if (aimState && aimState.isAiming && boss.evadeCooldown <= 0) {
         const dx = aimState.crosshairX - boss.x;
         const dy = aimState.crosshairY - boss.y;
@@ -449,7 +547,6 @@ function updateBossAI(boss, rawDt, context) {
     return result;
   }
 
-  // 分支四：神农幽谷 · 第40重终极首领【吞天饕餮】（三阶段：横冲噬风 -> 旋涡吸箭逆鳞破招 -> 狂暴连发压迫）
   if (boss.aiPattern === 'taotie_tri_phase') {
     const hpRatio = boss.hp / Math.max(1, boss.maxHp);
     boss.vortexPhase += dt * 5.4;
@@ -468,7 +565,23 @@ function updateBossAI(boss, rawDt, context) {
       result.eventBanner = '【第40重·吞天饕餮】踏入贰阶噬灵旋涡！飞箭受旋涡吸扯偏折，速射咽喉逆鳞红圈破招！';
     }
 
-    // 一阶段（气血 > 66%）：横冲噬风
+    boss.projCooldown = (boss.projCooldown !== undefined ? boss.projCooldown : 2.5) - dt;
+    if (boss.projCooldown <= 0 && boss.phase === 'patrol') {
+      boss.projCooldown = boss.worldBossStage >= 3 ? 2.2 : 3.0;
+      const pCount = boss.worldBossStage >= 3 ? 3 : 2;
+      for (let pi = 0; pi < pCount; pi += 1) {
+        const frac = pCount === 3 ? (pi - 1) : (pi === 0 ? -0.5 : 0.5);
+        result.spawnProjectiles.push({
+          type: pi % 2 === 0 ? 'nether_fireball' : 'frost_orb',
+          startX: boss.x + frac * 42,
+          startY: boss.y + 8,
+          targetX: clamp(canvasWidth * (0.5 + frac * 0.28), 44, canvasWidth - 44),
+          targetY: canvasHeight * 0.72,
+          sourceName: boss.name
+        });
+      }
+    }
+
     if (boss.worldBossStage === 1) {
       boss.vortexActive = false;
       if (boss.phase === 'patrol') {
@@ -517,14 +630,13 @@ function updateBossAI(boss, rawDt, context) {
           boss.skillCooldown = 2.4;
           boss.warningLabel = '';
           result.counterAttackTriggered = true;
-          result.timePenaltySec = basePenalty;
-          result.eventBanner = `遭吞天饕餮噬风震退！打断拉弓并损耗 ${basePenalty.toFixed(1)} 秒！`;
+          result.timePenaltySec = 0;
+          result.eventBanner = '遭吞天饕餮噬风震退！气血受损，连珠增益被打断！';
         }
       }
       return result;
     }
 
-    // 二阶段（33% < 气血 <= 66%）：旋涡吸箭偏折，需射咽喉逆鳞红圈破招
     if (boss.worldBossStage === 2) {
       boss.vortexActive = true;
       boss.vortexOffsetX = 36 * boss.dir;
@@ -573,14 +685,13 @@ function updateBossAI(boss, rawDt, context) {
           boss.skillCooldown = 2.2;
           boss.warningLabel = '';
           result.counterAttackTriggered = true;
-          result.timePenaltySec = basePenalty;
-          result.eventBanner = `噬灵旋涡轰击震退！打断拉弓并损耗 ${basePenalty.toFixed(1)} 秒！`;
+          result.timePenaltySec = 0;
+          result.eventBanner = '噬灵旋涡轰击震退！气血受损，连珠增益被打断！';
         }
       }
       return result;
     }
 
-    // 三阶段（气血 <= 33%）：狂暴连发压迫
     boss.enraged = true;
     boss.vortexActive = false;
     if (boss.phase === 'patrol') {
@@ -630,8 +741,8 @@ function updateBossAI(boss, rawDt, context) {
         boss.skillCooldown = 1.2;
         boss.warningLabel = '';
         result.counterAttackTriggered = true;
-        result.timePenaltySec = basePenalty;
-        result.eventBanner = `饕餮狂暴凶威震退！打断拉弓并损耗 ${basePenalty.toFixed(1)} 秒！`;
+        result.timePenaltySec = 0;
+        result.eventBanner = '饕餮狂暴凶威震退！气血受损，连珠增益被打断！';
       }
     }
     return result;
@@ -640,10 +751,6 @@ function updateBossAI(boss, rawDt, context) {
   return result;
 }
 
-/**
- * 处理镇关王/通天塔首领/魔神幻身受击与护盾/破招硬直转换
- * options 可选：{ hasXingtianBow: boolean }
- */
 function applyBossHit(boss, damage, isCrit, options) {
   if (!boss || !boss.active) {
     return { defeated: false, brokeSkill: false, shieldBroken: false, finalDamage: 0 };
@@ -651,12 +758,10 @@ function applyBossHit(boss, damage, isCrit, options) {
   const opts = options || {};
   let dmg = Math.max(1, Number(damage) || 1);
 
-  // 幻身承受 220%（2.20）易伤
   if (boss.isClone) {
     dmg = Math.round(dmg * (boss.damageTakenMult || 2.20));
   }
 
-  // 第 5 件暗金古宝【刑天断岳弓】：命中魔神幻身与护盾造成 2.0 倍双倍破甲伤害
   if (opts.hasXingtianBow && (boss.isClone || boss.shieldHp > 0)) {
     dmg = Math.round(dmg * 2.0);
   }
@@ -683,11 +788,14 @@ function applyBossHit(boss, damage, isCrit, options) {
   }
 
   let brokeSkill = false;
-  if (boss.hp > 0 && isCrit && boss.phase === 'telegraph' && boss.aiPattern !== 'yeti_evade_boulder') {
-    boss.currentBreakHits += 1;
+  const breakPower = Math.max(0.5, Number(opts.breakPower) || 1.0);
+  if (boss.hp > 0 && boss.phase === 'telegraph' && boss.aiPattern !== 'yeti_evade_boulder') {
+    const breakGain = isCrit ? breakPower : (breakPower >= 2.5 ? 1.5 : 0.45);
+    boss.currentBreakHits += breakGain;
     if (boss.currentBreakHits >= boss.breakHitsRequired) {
       boss.phase = 'staggered';
       boss.phaseTimer = boss.staggerDurationSec;
+      boss.depth = clamp((boss.depth || 0.4) + 0.20, 0.28, 0.78);
       boss.secondWeakActive = false;
       boss.boulder.active = false;
       boss.vortexActive = false;
@@ -706,9 +814,6 @@ function applyBossHit(boss, damage, isCrit, options) {
   return { defeated: false, brokeSkill, shieldBroken, finalDamage: dmg };
 }
 
-/**
- * 构造通天塔第十层阶段二【吞天饕餮·太虚真身】（2680 气血）与【吞天饕餮·太虚幻身】（220% 易伤、不可再招分身）
- */
 function createTowerTaotiePairBoss(isClone, canvasWidth, canvasHeight, towerCfg) {
   const f10 = towerCfg && Array.isArray(towerCfg.floors)
     ? towerCfg.floors.find((f) => f.floor === 10)
@@ -739,7 +844,6 @@ function createTowerTaotiePairBoss(isClone, canvasWidth, canvasHeight, towerCfg)
     score: isClone ? 180 : 600
   }, 'normal', canvasWidth, canvasHeight);
 
-  // 严格锁定真身 2680 气血不受普通难度倍率偏移
   inst.maxHp = baseHp;
   inst.hp = baseHp;
   inst.phase = 'patrol';
@@ -751,9 +855,6 @@ function createTowerTaotiePairBoss(isClone, canvasWidth, canvasHeight, towerCfg)
   return inst;
 }
 
-/**
- * 玩家一箭射碎赤焰巨野人的空中飞石 -> 巨野人落地喘息硬直暴露头部要害！
- */
 function shatterBossBoulder(boss) {
   if (!boss || !boss.boulder || !boss.boulder.active) return false;
   boss.boulder.active = false;
@@ -768,8 +869,12 @@ function shatterBossBoulder(boss) {
 
 module.exports = {
   THREE_ACT_BOSS_IDS,
+  STAGE2_FROST_TELEGRAPH_SEC,
+  STAGE2_FROST_SPEED_SCALE,
   hasDefeatedThreeKings,
   shouldTriggerTaotie,
+  planStage2FrostOrbSalvo,
+  createStage2FrostBoss,
   createBossInstance,
   createTowerTaotiePairBoss,
   updateBossAI,

@@ -1,11 +1,3 @@
-/**
- * 《山海猎魂录》微信小游戏正式根入口（纯 Canvas 2D / 零 DOM / 纯 CommonJS）
- * 严格遵循微信小游戏真机运行规范：
- * 1. 仅依赖 wx.* 原生接口与 core/* 业务模块，绝不引用浏览器 DOM 对象
- * 2. 顶部界面严格读取 wx.getMenuButtonBoundingClientRect() 避让右上角胶囊区
- * 3. 全量接入 32 张 8-bit 索引透明 PNG 美术资产与本地核心音效/静默回退配音
- * 4. 完整闭环：国风营地 <-> 三境 60 帧狩猎（HuntController）<-> 结算与夜话奇遇
- */
 
 const PlatformAdapter = require('./core/PlatformAdapter');
 const ReleaseConfig = require('./core/ReleaseConfig');
@@ -19,17 +11,23 @@ const AssetLoader = require('./core/AssetLoader');
 const StoryEngine = require('./core/StoryEngine');
 const CampMinigames = require('./core/CampMinigames');
 const LootEngine = require('./core/LootEngine');
+const HuntingRenderer = require('./core/HuntingRenderer');
 const HuntController = require('./core/HuntController');
 const TowerController = require('./core/TowerController');
 const CharacterProgression = require('./core/CharacterProgression');
 const QuestEngine = require('./core/QuestEngine');
 const CampProfessions = require('./core/CampProfessions');
 const OnlineSeedSync = require('./core/OnlineSeedSync');
+const MartialArts = require('./core/MartialArts');
+const { gameClubManager } = require('./core/GameClubManager');
+const { GodBowTrialPrologue } = require('./core/GodBowTrialPrologue');
+const AutoEquipSystem = require('./core/AutoEquipSystem');
+const { QuestNarrativeDirector } = require('./core/QuestNarrativeDirector');
+const DiabloVfx = require('./core/DiabloWeChatVfxKernel'), _cBXY = [0, 0, 0, 0];
 
 const DIFFICULTY_OPTIONS = [
-  { key: 'normal', label: '凡尘境', desc: '一至二十重 · 零抗惩' },
-  { key: 'nightmare', label: '凶兽境', desc: '廿一至四十重 · 抗降二五' },
-  { key: 'hell', label: '荒神境', desc: '四一至六十重 · 抗降五十' }
+  { key: 'normal', label: '凡尘境', desc: '一至十五级 · 初入山海' },
+  { key: 'nightmare', label: '凶兽境', desc: '十六至三十级 · 凶兽试炼' }
 ];
 
 const SLOT_LABELS = {
@@ -194,6 +192,188 @@ function drawPortraitCircle(ctx, canvasNode, artKey, cx, cy, radius, borderColor
   ctx.restore();
 }
 
+function drawCanvasChestIcon(ctx, cx, cy, size) {
+  const w = size;
+  const h = Math.round(size * 0.78);
+  const x = cx - w * 0.5;
+  const y = cy - h * 0.5;
+  ctx.save();
+  const glow = ctx.createRadialGradient(cx, cy, 2, cx, cy, w * 0.78);
+  glow.addColorStop(0, 'rgba(255, 212, 112, 0.36)');
+  glow.addColorStop(1, 'rgba(255, 212, 112, 0)');
+  ctx.fillStyle = glow;
+  ctx.beginPath();
+  ctx.arc(cx, cy, w * 0.78, 0, Math.PI * 2);
+  ctx.fill();
+
+  fillRoundRect(ctx, x, y + h * 0.28, w, h * 0.72, 6, '#3a2214', '#e8be6c', 1.6);
+  fillRoundRect(ctx, x - 1, y, w + 2, h * 0.38, 6, '#58321a', '#ffd984', 1.6);
+
+  ctx.strokeStyle = '#ffd984';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(x + w * 0.24, y + 1);
+  ctx.lineTo(x + w * 0.24, y + h - 1);
+  ctx.moveTo(x + w * 0.76, y + 1);
+  ctx.lineTo(x + w * 0.76, y + h - 1);
+  ctx.stroke();
+
+  fillRoundRect(ctx, cx - 6, y + h * 0.26, 12, 13, 3, '#ffd479', '#5a3012', 1.2);
+  ctx.fillStyle = '#3b1e0a';
+  ctx.beginPath();
+  ctx.arc(cx, y + h * 0.26 + 6, 2.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawCanvasLockBadge(ctx, x, y, size) {
+  const s = size || 14;
+  ctx.save();
+  fillRoundRect(ctx, x, y, s, s, 3, '#ffd84d', '#5c3808', 1);
+  ctx.fillStyle = '#261404';
+  ctx.font = `bold ${Math.max(8, s - 4)}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('锁', x + s * 0.5, y + s * 0.52);
+  ctx.restore();
+}
+
+function getCampRealmTitle(saveState, prog) {
+  if (prog && prog.titleUnlocked && prog.titleName) {
+    return '守山神羿';
+  }
+  const lv = (prog && Number(prog.level)) || 1;
+  const diff = (saveState && saveState.difficulty) || 'normal';
+  if (diff === 'nightmare' || lv >= 16) return '凶兽境';
+  return '凡尘境';
+}
+
+function hasDefeatedBoss(saveState, bossId) {
+  const rec = (saveState && saveState.statsRecord) || {};
+  const list = Array.isArray(rec.defeatedBossIds) ? rec.defeatedBossIds : [];
+  if (bossId === 'iron_bear_king' && rec.act1Stage3FirstCleared === true) {
+    return true;
+  }
+  return list.includes(bossId);
+}
+
+function getUnlockedCampActs(allData, saveState) {
+  const allActs = (allData && allData.scenes && allData.scenes.acts) || [];
+  const act1Cleared = hasDefeatedBoss(saveState, 'iron_bear_king');
+  const act2Cleared = hasDefeatedBoss(saveState, 'sky_eagle_king');
+  const isHigherRealm = Boolean(saveState && saveState.difficulty && saveState.difficulty !== 'normal');
+  const out = [];
+  for (let i = 0; i < allActs.length; i += 1) {
+    const act = allActs[i];
+    if (act.id === 'forest_mist') {
+      out.push(act);
+    } else if (act.id === 'snow_peak' && (act1Cleared || isHigherRealm)) {
+      out.push(act);
+    } else if (act.id === 'shennong_gorge' && (act2Cleared || isHigherRealm)) {
+      out.push(act);
+    }
+  }
+  if (out.length === 0 && allActs.length > 0) {
+    out.push(allActs[0]);
+  }
+  return out;
+}
+
+function isMvpFeatureOn(featureKey) {
+  if (ReleaseConfig && typeof ReleaseConfig.isFeatureEnabled === 'function') {
+    return ReleaseConfig.isFeatureEnabled(featureKey);
+  }
+  return !ReleaseConfig.MVP_MODE;
+}
+
+function getUnlockedCampBuildings() {
+  const miningOn = isMvpFeatureOn('ENABLE_MINING');
+  const alchemyOn = isMvpFeatureOn('ENABLE_ALCHEMY');
+  return [
+    {
+      id: 'smith',
+      title: '百炼铁匠铺',
+      shortTitle: '铁匠铺',
+      sub: miningOn ? '锻造挖矿拆解' : '锻造强化拆解',
+      artKey: 'tieshou_laohu',
+      accent: '#ff9f43'
+    },
+    {
+      id: 'herbarium',
+      title: '山林药圃',
+      shortTitle: '药圃',
+      sub: alchemyOn ? '晨露本草丹炉' : '晨露采收补给',
+      artKey: 'bai_zhi',
+      accent: '#7bdcb5'
+    },
+    {
+      id: 'tavern',
+      title: '村口酒肆',
+      shortTitle: '村口酒肆',
+      sub: '听风辨骨赢图纸',
+      artKey: 'su_yueniang',
+      accent: '#ffd479'
+    }
+  ];
+}
+
+function canShowCampExtras(saveState) {
+  if (!isMvpFeatureOn('ENABLE_WILLOW') && !isMvpFeatureOn('ENABLE_DAILY_LOTS') && !isMvpFeatureOn('ENABLE_BESTIARY')) {
+    return false;
+  }
+  const prog = CharacterProgression.ensureProgressionState(saveState);
+  const lv = Number(prog.level) || 1;
+  const rec = (saveState && saveState.statsRecord) || {};
+  const rounds = Number(rec.roundsPlayed) || 0;
+  const completed = (saveState && saveState.quests && Array.isArray(saveState.quests.completedIds))
+    ? saveState.quests.completedIds
+    : [];
+  return lv >= 2 || rounds >= 1 || completed.length > 0 || (saveState && saveState.difficulty !== 'normal');
+}
+
+function getActFocusMeta(act, saveState) {
+  const rec = (saveState && saveState.statsRecord) || {};
+  const rounds = Number(rec.roundsPlayed) || 0;
+  if (act.id === 'forest_mist') {
+    const cleared = hasDefeatedBoss(saveState, 'iron_bear_king');
+    const subStage = cleared ? 3 : Math.min(3, Math.max(1, 1 + Math.min(2, rounds)));
+    const unlockHint = cleared
+      ? '全战斗机制已就绪'
+      : (subStage <= 1
+        ? '本关焦点：拉弓瞄准 · 凝神缓时'
+        : (subStage === 2 ? '本关解锁：红圈破招 · 震退凶兽' : '本关解锁：探囊换箭 · 主动箭技'));
+    return {
+      displayName: '第一境 · 迷雾深林',
+      progressTag: cleared ? '首领已破 · 第3/3关' : `当前进度 · 第${subStage}/3关`,
+      bossLabel: '镇关首领：玄铁黑熊王',
+      bossKey: 'iron_bear_king',
+      stageLevel: subStage,
+      unlockHint
+    };
+  }
+  if (act.id === 'snow_peak') {
+    const cleared = hasDefeatedBoss(saveState, 'sky_eagle_king');
+    return {
+      displayName: '第二境 · 绝顶雪山',
+      progressTag: cleared ? '首领已破 · 寒岭畅行' : '当前进度 · 朔风试炼',
+      bossLabel: '镇关首领：苍穹金雕王',
+      bossKey: 'sky_eagle_king',
+      stageLevel: 6,
+      unlockHint: '强横风狙击 · 拦截暴风冰羽'
+    };
+  }
+  const taotieMode = saveState && saveState.difficulty !== 'normal';
+  const cleared = hasDefeatedBoss(saveState, 'flame_yeti_king');
+  return {
+    displayName: '第三境 · 神农幽谷',
+    progressTag: taotieMode ? '四十重 · 惊醒吞天饕餮' : (cleared ? '首领已破 · 秘境深处' : '当前进度 · 幽谷探秘'),
+    bossLabel: taotieMode ? '终极巨兽：吞天饕餮' : '镇关首领：赤焰雪怪王',
+    bossKey: taotieMode ? 'boss_taotie' : 'flame_yeti_king',
+    stageLevel: 12,
+    unlockHint: '高阶破招 · 击碎凌空飞石'
+  };
+}
+
 function createGameApp() {
   const rootBundle = PlatformAdapter.createGameRootCanvas();
   const canvas = rootBundle ? rootBundle.canvas : null;
@@ -211,21 +391,31 @@ function createGameApp() {
   AudioManager.playBgm('camp');
   OnlineSeedSync.syncWeeklyConfig();
 
-  // 预热主包 WebP 贴图，并在首屏进入营地后静默触发双分包预下载与异步预载
   function prewarmAllSprites() {
     if (!canvas) return;
+    const vfx = DiabloVfx.getShared({ width: metrics.windowWidth, height: metrics.windowHeight });
     AssetLoader.prewarmMainAssets(canvas);
     AssetLoader.prewarmSubpackages(canvas, () => {
-      // 双分包加载完毕后无缝切换高清立绘与纯弹拨打击古风分包配乐
+      if (AssetLoader.isSubpackageReady('pkg_art_hd')) {
+        vfx.syncSubpackageHd(canvas, (c) => PlatformAdapter.createImage(c));
+      }
     });
   }
   prewarmAllSprites();
 
+  const skipNewbieGiftPopup = isMvpFeatureOn('SKIP_NEWBIE_GIFT_POPUP') || !save.prologueCompleted;
   const ui = {
     viewMode: 'camp',
-    modalType: save.newbieGiftClaimed === true ? '' : 'newbieGift',
+    modalType: (skipNewbieGiftPopup || save.newbieGiftClaimed === true) ? '' : 'newbieGift',
     shopTab: 'meat',
     selectedCharId: 'heroine_archer',
+    selectedActIdx: 0,
+    potentialTab: 'attrs',
+    stashTab: 'equipment',
+    stashPage: 0,
+    stashBagPage: 0,
+    stashSelected: null,
+    campLayoutDebug: null,
     herbBookIdx: 0,
     forgeAffixKey: 'armorPen',
     pendingUniqueSalvage: null,
@@ -253,6 +443,13 @@ function createGameApp() {
     cookingSession: null,
     alchemySession: null,
     willowSession: null,
+    tavernSession: null,
+    tavernLoading: false,
+    lootLockerSession: null,
+    claimOrbFlight: null,
+    herbHealFx: null,
+    huntHudLayoutDebug: null,
+    autoEquipGlow: { slots: [], timer: 0, duration: 0.45 },
     questLastReply: '',
     questOutroCard: null,
     toast: {
@@ -303,6 +500,9 @@ function createGameApp() {
     ui.toast.text = clean;
     ui.toast.timer = 2.6;
   }
+  if (save && save._corruptRecoveryBlocked) {
+    showToast('本地存档异常，已进入只读保护模式防覆写');
+  }
 
   function resetModalSubGames() {
     ui.teaQuiz.active = false;
@@ -321,39 +521,330 @@ function createGameApp() {
     ui.pendingUniqueSalvage = null;
     ui.questLastReply = '';
     ui.questOutroCard = null;
+    ui.potentialTab = 'attrs';
+    ui.stashSelected = null;
+    ui.stashPage = 0;
+    ui.stashBagPage = 0;
+  }
+
+  function isModalSealedByRelease(name) {
+    if (!name) return false;
+    if (name === 'qiankunStash') return !isMvpFeatureOn('ENABLE_QIANKUN_STASH');
+    if (name === 'potential') return !isMvpFeatureOn('ENABLE_MANUAL_ATTRS') && !isMvpFeatureOn('ENABLE_MARTIAL_TREE');
+    if (name === 'quest') return !isMvpFeatureOn('ENABLE_QUEST_SCROLL');
+    if (name === 'towerContract') return !isMvpFeatureOn('ENABLE_TOWER');
+    if (name === 'willow') return !isMvpFeatureOn('ENABLE_WILLOW');
+    if (name === 'dailyLots') return !isMvpFeatureOn('ENABLE_DAILY_LOTS');
+    if (name === 'bestiary') return !isMvpFeatureOn('ENABLE_BESTIARY');
+    if (name === 'mining') return !isMvpFeatureOn('ENABLE_MINING');
+    if (name === 'alchemy') return !isMvpFeatureOn('ENABLE_ALCHEMY');
+    if (name === 'encounter' || name === 'bonfire') return !isMvpFeatureOn('ENABLE_FOLLOWUP_STORY');
+    return false;
+  }
+
+  function syncGameClubVisibility() {
+    if (ui.viewMode === 'camp' && !ui.modalType) {
+      gameClubManager.showInCamp({ icon: 'assets/ui/btn_game_club.png' });
+    } else {
+      gameClubManager.hideForBattleOrModal();
+    }
+  }
+
+  function ensureTavernLoadedAndInit(onReady) {
+    const ex = AssetLoader.getSubpackageExport('pkg_tavern');
+    if (ex) { if (!ui.tavernSession) ui.tavernSession = ex.createTavernSession(save); if (onReady) onReady(ex); return; }
+    ui.tavernLoading = true;
+    AssetLoader.loadSingleSubpackage('pkg_tavern', canvas, () => {
+      ui.tavernLoading = false;
+      const m = AssetLoader.getSubpackageExport('pkg_tavern');
+      if (m && !ui.tavernSession) ui.tavernSession = m.createTavernSession(save);
+      if (ui.modalType === 'tavern') AudioManager.playBgm('tavern');
+      if (onReady) onReady(m);
+    });
   }
 
   function openModal(name, extra) {
+    if (isModalSealedByRelease(name) && !(extra && extra.bypassMvpSeal)) { showToast('此系统将在后续版本开放，敬请期待'); return; }
+    const prev = ui.modalType;
     resetModalSubGames();
+    cancelUnclaimedLootLocker();
     ui.modalType = name || '';
     ui.modalScrollY = 0;
-    if (extra && extra.shopTab) {
-      ui.shopTab = extra.shopTab;
+    if (ui.modalType) gameClubManager.hideForBattleOrModal(); else syncGameClubVisibility();
+    if (prev === 'tavern' && name !== 'tavern') { ui.tavernSession = null; AudioManager.playBgm('camp'); }
+    if (extra && extra.shopTab) ui.shopTab = extra.shopTab;
+    if (extra && extra.charId) ui.selectedCharId = extra.charId;
+    if (name === 'tavern') {
+      gameClubManager.hideForBattleOrModal();
+      SaveContract.ensureTavernState(save);
+      ensureTavernLoadedAndInit((m) => {
+        if (m && extra && extra.startStage && ui.tavernSession) {
+          m.startTavernRun(save, ui.tavernSession, { startStage: extra.startStage, freePreviewStart: Boolean(extra.freePreviewStart), instantShake: true });
+        }
+      });
+      AudioManager.playBgm('tavern');
+      return;
     }
-    if (extra && extra.charId) {
-      ui.selectedCharId = extra.charId;
-    }
-    if (name === 'teahouse') {
+    if (name === 'herbarium') {
+      portraitSystem.preload(canvas);
+      const hpNow = SaveContract.getCampHealthSnapshot(save);
+      portraitSystem.setGuideState(hpNow.wounded ? 'solemn' : 'idle', 0);
       AudioManager.playVoice('shen_qingming');
-    } else if (name === 'herbarium') {
-      AudioManager.playVoice('bai_zhi');
-    } else if (name === 'smith') {
-      AudioManager.playVoice('tieshou_laohu');
-    } else if (name === 'fishery') {
-      AudioManager.playVoice('river_fisher');
-    } else if (name === 'shop') {
-      AudioManager.playVoice(ui.shopTab === 'cellar' ? 'su_yueniang' : 'lu_qingzhou');
-    } else if (name === 'bestiary') {
-      AudioManager.playVoice('qingqiu_fox');
-    } else if (name === 'bondStory') {
-      AudioManager.playVoice(ui.selectedCharId);
+      return;
     }
+    const voiceMap = { teahouse: 'shen_qingming', herbarium: 'shen_qingming', smith: 'tieshou_laohu', fishery: 'river_fisher', bestiary: 'qingqiu_fox', bondStory: ui.selectedCharId, shop: ui.shopTab === 'cellar' ? 'su_yueniang' : 'lu_qingzhou' };
+    if (voiceMap[name]) AudioManager.playVoice(voiceMap[name]);
+  }
+
+  function getLootPkg() {
+    return AssetLoader.getSubpackageExport('pkg_loot') || null;
+  }
+
+  function getLootLockerModule() {
+    const pkg = getLootPkg();
+    return (pkg && pkg.LootLockerCeremony) || null;
+  }
+
+  function createAsyncPortraitProxy() {
+    let real = null;
+    const pending = {
+      heroState: '',
+      guideState: '',
+      cutin: null,
+      warcry: null,
+      guideWhisper: null,
+      preloadCanvas: null
+    };
+    function ensureReal() {
+      if (real) return real;
+      const pkg = getLootPkg();
+      const Cls = pkg && pkg.HearthstonePortraitSystem && pkg.HearthstonePortraitSystem.HearthstonePortraitSystem;
+      if (typeof Cls === 'function') {
+        real = new Cls();
+        if (pending.preloadCanvas) real.preload(pending.preloadCanvas);
+        if (pending.heroState) real.setHeroState(pending.heroState, 0);
+        if (pending.guideState) real.setGuideState(pending.guideState, 0);
+        if (pending.warcry) {
+          real.triggerHeroWarcry(pending.warcry.label, pending.warcry.dur);
+          pending.warcry = null;
+        }
+        if (pending.guideWhisper) {
+          real.triggerGuideCombatWhisper(pending.guideWhisper.reason, pending.guideWhisper.text, pending.guideWhisper.dur);
+          pending.guideWhisper = null;
+        }
+        if (pending.cutin) {
+          real.triggerCombatCutin(pending.cutin.reason, pending.cutin.label);
+          pending.cutin = null;
+        }
+      }
+      return real;
+    }
+    function renderFallbackPortraitBox(c2d, cNode, rect, artKey, label, rimCol, bgCol) {
+      fillRoundRect(c2d, rect.x, rect.y, rect.w, rect.h, 8, bgCol || 'rgba(18, 16, 14, 0.92)', rimCol || '#e0ab4e', 1.6);
+      const r = Math.max(14, Math.min(rect.w, rect.h) * 0.36);
+      drawPortraitCircle(c2d, cNode, artKey, rect.x + rect.w * 0.5, rect.y + rect.h * 0.44, r, rimCol || '#e0ab4e');
+      if (label) {
+        c2d.save();
+        c2d.fillStyle = '#fff2d2';
+        c2d.font = 'bold 9px sans-serif';
+        c2d.textAlign = 'center';
+        c2d.textBaseline = 'middle';
+        c2d.fillText(label, rect.x + rect.w * 0.5, rect.y + rect.h - 9, rect.w - 8);
+        c2d.restore();
+      }
+    }
+    return {
+      preload(c) {
+        pending.preloadCanvas = c;
+        const r = ensureReal();
+        if (r) r.preload(c);
+        else AssetLoader.loadSingleSubpackage('pkg_loot', c, () => { const r2 = ensureReal(); if (r2 && c) r2.preload(c); });
+      },
+      setHeroState(sk, dur) {
+        pending.heroState = sk;
+        const r = ensureReal();
+        return r ? r.setHeroState(sk, dur) : (sk || 'idle');
+      },
+      setGuideState(sk, dur) {
+        pending.guideState = sk;
+        const r = ensureReal();
+        return r ? r.setGuideState(sk, dur) : (sk || 'idle');
+      },
+      syncCombatHeroState(combatState) {
+        const r = ensureReal();
+        return r ? r.syncCombatHeroState(combatState) : (pending.heroState || 'idle');
+      },
+      triggerCombatCutin(reason, label) {
+        const r = ensureReal();
+        if (r) return r.triggerCombatCutin(reason, label);
+        pending.cutin = { reason, label };
+        AssetLoader.loadSingleSubpackage('pkg_loot', canvas, () => ensureReal());
+        return { active: false, loading: true, duration: 0.85, bannerLabel: String(label || '凝神破敌'), triggerCount: 0 };
+      },
+      triggerHeroGrit(dur) {
+        pending.heroState = 'grit';
+        const r = ensureReal();
+        return r ? r.triggerHeroGrit(dur || 0.8) : 'grit';
+      },
+      triggerHeroWarcry(label, dur) {
+        pending.heroState = 'warcry';
+        const r = ensureReal();
+        if (r) return r.triggerHeroWarcry(label, dur || 1.2);
+        pending.warcry = { label, dur: dur || 1.2 };
+        AssetLoader.loadSingleSubpackage('pkg_loot', canvas, () => ensureReal());
+        return 'warcry';
+      },
+      triggerGuideCombatWhisper(reason, text, dur) {
+        const r = ensureReal();
+        if (r) return r.triggerGuideCombatWhisper(reason, text, dur || 1.5);
+        pending.guideWhisper = { reason, text, dur: dur || 1.5 };
+        AssetLoader.loadSingleSubpackage('pkg_loot', canvas, () => ensureReal());
+        return { active: true, loading: true, duration: dur || 1.5, reason, text };
+      },
+      update(dtSec) {
+        const r = ensureReal();
+        if (r) r.update(dtSec);
+      },
+      renderHeroCombatPortrait(c2d, cNode, rect, combatState, extraOpts) {
+        const r = ensureReal();
+        if (r) return r.renderHeroCombatPortrait(c2d, cNode, rect, combatState, extraOpts);
+        AssetLoader.loadSingleSubpackage('pkg_loot', cNode, () => { const r2 = ensureReal(); if (r2 && cNode) r2.preload(cNode); });
+        renderFallbackPortraitBox(c2d, cNode, rect, 'hero_hunter', '秦烈·沉稳', '#e0ab4e', 'rgba(24, 18, 12, 0.92)');
+        return 2;
+      },
+      renderGuidePortraitCard(c2d, cNode, rect, opts) {
+        const r = ensureReal();
+        if (r) return r.renderGuidePortraitCard(c2d, cNode, rect, opts);
+        AssetLoader.loadSingleSubpackage('pkg_loot', cNode, () => { const r2 = ensureReal(); if (r2 && cNode) r2.preload(cNode); });
+        const stLbl = pending.guideState === 'solemn' ? '沈清茗 · 关切' : '沈清茗 · 展颜';
+        renderFallbackPortraitBox(c2d, cNode, rect, 'shen_qingming', stLbl, '#5ce0c4', 'rgba(14, 28, 26, 0.94)');
+        return 2;
+      },
+      renderGuideCombatWhisper(c2d, cNode, m) {
+        const r = ensureReal();
+        return r ? r.renderGuideCombatWhisper(c2d, cNode, m) : 0;
+      },
+      renderCombatCutin(c2d, cNode, m) {
+        const r = ensureReal();
+        return r ? r.renderCombatCutin(c2d, cNode, m) : 0;
+      },
+      getState() {
+        const r = ensureReal();
+        if (r) return r.getState();
+        return {
+          loading: true,
+          hero: { baseState: pending.heroState || 'idle', effectiveState: pending.heroState || 'idle', warcryTimer: 0, warcryText: '', breathing: { torsoDy: 0, torsoScaleY: 1, headDy: 0, windDx: 0 } },
+          guide: { baseState: pending.guideState || 'idle', effectiveState: pending.guideState || 'idle', breathing: { torsoDy: 0, torsoScaleY: 1, headDy: 0, windDx: 0 } },
+          guideWhisper: { active: false, elapsed: 0, duration: 1.5, reason: '', text: '', triggerCount: 0 },
+          cutin: { active: false, elapsed: 0, duration: 0.85, bannerLabel: '凝神破敌', triggerCount: 0, lastReason: '' }
+        };
+      }
+    };
+  }
+
+  const narrativeDirector = new QuestNarrativeDirector();
+  const portraitSystem = createAsyncPortraitProxy();
+  ui.lootLockerReqGen = 0;
+  ui.lootLockerLoadState = null;
+
+  function cancelUnclaimedLootLocker() {
+    ui.lootLockerReqGen = (ui.lootLockerReqGen || 0) + 1;
+    ui.lootLockerLoadState = null;
+    if (ui.lootLockerSession && !ui.lootLockerSession.claimed) {
+      ui.lootLockerSession.cancelled = true;
+    }
+    ui.lootLockerSession = null;
   }
 
   function closeModal() {
+    const wasTavern = ui.modalType === 'tavern';
     resetModalSubGames();
     ui.modalType = '';
     ui.modalScrollY = 0;
+    cancelUnclaimedLootLocker();
+    if (wasTavern) { ui.tavernSession = null; AudioManager.playBgm('camp'); }
+    syncGameClubVisibility();
+  }
+
+  function transferLockerOrbsToFlight(session) {
+    if (!session || !Array.isArray(session.orbs) || session.orbs.length === 0) return;
+    const mod = getLootLockerModule();
+    const dur = (mod && mod.LOCKER_TIMING && mod.LOCKER_TIMING.ORB_FLIGHT_SEC) || 0.50;
+    ui.claimOrbFlight = {
+      elapsed: 0,
+      duration: dur,
+      orbs: session.orbs.map((o) => Object.assign({}, o))
+    };
+  }
+
+  function countSettlementLootItems(settlementData, lockerOpts) {
+    if (lockerOpts && Array.isArray(lockerOpts.items)) return lockerOpts.items.length;
+    const s = settlementData || {};
+    const gLen = Array.isArray(s.gearLines) ? s.gearLines.length : 0;
+    const mLen = Array.isArray(s.materialLines) ? s.materialLines.length : 0;
+    return gLen + mLen;
+  }
+
+  function openDefeatSettlementOverlay(settlementData) {
+    cancelUnclaimedLootLocker();
+    ui.viewMode = 'camp';
+    ui.settlement = settlementData || {};
+    ui.pendingFollowup = null;
+    ui.modalType = 'defeatSettlement';
+    ui.modalScrollY = 0;
+    gameClubManager.hideForBattleOrModal();
+    AudioManager.play('tavern_sigh');
+    AudioManager.playBgm('camp');
+  }
+
+  function openLootLockerOverlay(settlementData, lockerOpts) {
+    const s = settlementData || {};
+    const totalLoot = countSettlementLootItems(s, lockerOpts);
+    if (s.isDefeat || totalLoot <= 0) {
+      openDefeatSettlementOverlay(s);
+      return;
+    }
+    cancelUnclaimedLootLocker();
+    const myGen = ui.lootLockerReqGen;
+    ui.viewMode = 'camp';
+    ui.modalType = (lockerOpts && lockerOpts.asSettlement) ? 'settlement' : 'lootLocker';
+    ui.modalScrollY = 0;
+    gameClubManager.hideForBattleOrModal();
+
+    const initWithModule = (mod) => {
+      if (!mod || ui.lootLockerReqGen !== myGen) return;
+      ui.lootLockerLoadState = null;
+      const sess = mod.createLockerSession(s, lockerOpts || {});
+      if (!sess || (Number(sess.totalCount) || 0) <= 0) {
+        openDefeatSettlementOverlay(s);
+        return;
+      }
+      ui.lootLockerSession = sess;
+      mod.preloadLootSprites(canvas);
+      mod.playChestOpenOnce(ui.lootLockerSession);
+    };
+
+    const existingMod = getLootLockerModule();
+    if (existingMod) {
+      initWithModule(existingMod);
+      return;
+    }
+    ui.lootLockerLoadState = { gen: myGen, status: 'loading', settlementData: s, lockerOpts: lockerOpts || {}, error: '' };
+    AssetLoader.loadSingleSubpackage('pkg_loot', canvas, (res) => {
+      if (ui.lootLockerReqGen !== myGen) return;
+      const loadedMod = getLootLockerModule();
+      if (res && res.ok && loadedMod) {
+        initWithModule(loadedMod);
+      } else {
+        ui.lootLockerLoadState = {
+          gen: myGen,
+          status: 'error',
+          settlementData: s,
+          lockerOpts: lockerOpts || {},
+          error: (res && res.error) || '分包加载失败'
+        };
+      }
+    });
   }
 
   const huntController = HuntController.createHuntController({
@@ -362,23 +853,41 @@ function createGameApp() {
     getMetrics: () => metrics,
     getCanvas: () => canvas,
     showToast,
+    portraitSystem,
     onConcluded: (result) => {
       ui.viewMode = 'camp';
       ui.settlement = result ? result.settlement : null;
       ui.pendingFollowup = result ? result.followup : null;
-      ui.modalType = 'settlement';
-      ui.modalScrollY = 0;
+      const stData = ui.settlement || {};
+      if (stData.isDefeat || countSettlementLootItems(stData) <= 0) {
+        openDefeatSettlementOverlay(stData);
+      } else {
+        openLootLockerOverlay(stData, { asSettlement: true });
+      }
     }
   });
 
   function startHuntAct(actId, opts) {
-    closeModal();
+    resetModalSubGames();
+    ui.modalType = '';
+    ui.modalScrollY = 0;
+    cancelUnclaimedLootLocker();
+    gameClubManager.hideForBattleOrModal();
     const res = huntController.startAct(actId, opts);
     if (!res.ok) {
+      syncGameClubVisibility();
       return res;
     }
+    portraitSystem.preload(canvas);
     ui.viewMode = 'hunt';
     ui.campScrollY = 0;
+    gameClubManager.hideForBattleOrModal();
+    narrativeDirector.triggerWhisper({
+      speakerId: 'shen_qingming',
+      speakerName: '沈清茗',
+      roleTitle: '青松密传',
+      text: '荒兽逼近，破其蓄力红圈便可反制夺魁！'
+    });
     return res;
   }
 
@@ -390,52 +899,38 @@ function createGameApp() {
   }
 
   function closeSettlementAndRunFollowup() {
+    cancelUnclaimedLootLocker();
     const followup = ui.pendingFollowup;
     ui.settlement = null;
     ui.pendingFollowup = null;
     ui.modalScrollY = 0;
     if (!followup) {
       ui.modalType = '';
+      syncGameClubVisibility();
       return;
     }
     if (followup.type === 'encounter' && followup.data) {
       ui.activeEncounter = followup.data;
       ui.modalType = 'encounter';
+      gameClubManager.hideForBattleOrModal();
       AudioManager.playVoice(followup.data.speakerId);
       return;
     }
     if (followup.type === 'comfort') {
       ui.modalType = 'comfort';
+      gameClubManager.hideForBattleOrModal();
       AudioManager.playVoice('su_yueniang');
       return;
     }
     if (followup.type === 'bonfire' && followup.data) {
       ui.activeBonfire = followup.data;
       ui.modalType = 'bonfire';
+      gameClubManager.hideForBattleOrModal();
       AudioManager.playVoice(followup.data.charId);
       return;
     }
     ui.modalType = '';
-  }
-
-  function claimSettlementBounty() {
-    if (!ui.settlement || ui.settlement.bountyClaimed) return;
-    AdGuard.requestRewardedAction(
-      save,
-      '猎获侠客犒赏',
-      (res) => {
-        save.gold += 45;
-        SaveContract.persistSave(save);
-        if (ui.settlement) {
-          ui.settlement.bountyClaimed = true;
-        }
-        AudioManager.play('hit_crit');
-        showToast(`${res.message} 额外获赠四十五猎金！`);
-      },
-      (errMsg) => {
-        showToast(errMsg);
-      }
-    );
+    syncGameClubVisibility();
   }
 
   function registerHit(id, x, y, w, h, onTap, clipRect) {
@@ -466,10 +961,24 @@ function createGameApp() {
     fillRoundRect(ctx, x, y, w, h, radius, bg, border, cfg.lineWidth || 1.2);
     ctx.save();
     ctx.fillStyle = textColor;
-    ctx.font = `${cfg.bold === false ? '' : 'bold '}${fontSize}px sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(String(label || ''), x + w * 0.5, y + h * 0.5 + 0.5);
+    const rawLines = String(label || '').split('\n');
+    if (rawLines.length <= 1) {
+      ctx.font = `${cfg.bold === false ? '' : 'bold '}${fontSize}px sans-serif`;
+      ctx.fillText(rawLines[0] || '', x + w * 0.5, y + h * 0.5 + 0.5, w - 8);
+    } else {
+      const subFont = Math.max(9, fontSize - 1);
+      const lineStep = Math.min(16, Math.max(12, Math.floor((h - 8) / rawLines.length)));
+      const firstY = y + h * 0.5 - ((rawLines.length - 1) * lineStep) * 0.5;
+      for (let li = 0; li < rawLines.length; li += 1) {
+        ctx.font = li === 0
+          ? `${cfg.bold === false ? '' : 'bold '}${fontSize}px sans-serif`
+          : `${subFont}px sans-serif`;
+        ctx.fillStyle = li === 0 ? textColor : '#d6e6dc';
+        ctx.fillText(rawLines[li], x + w * 0.5, firstY + li * lineStep, w - 10);
+      }
+    }
     ctx.restore();
 
     if (!cfg.disabled && typeof cfg.onTap === 'function') {
@@ -491,7 +1000,6 @@ function createGameApp() {
     return found ? found.label : '凡尘境';
   }
 
-  // ==================== 营地主界面绘制 ====================
   function renderCampView() {
     const w = metrics.windowWidth;
     const h = metrics.windowHeight;
@@ -499,7 +1007,6 @@ function createGameApp() {
     const safeTop = metrics.safeTop;
     const safeBottom = metrics.safeBottom;
 
-    // 1. 营地水墨山林远景底图（优先加载主包 bg_camp.webp + 暗墨微晕）
     const bgSprite = AssetLoader.resolveSprite(canvas, 'bg_camp') || AssetManifest.resolveCanvasSprite(canvas, 'bg_forest_mist');
     if (bgSprite) {
       ctx.drawImage(bgSprite, 0, 0, w, h);
@@ -517,7 +1024,6 @@ function createGameApp() {
       ctx.fillRect(0, 0, w, h);
     }
 
-    // 2. 顶部胶囊避让区标题栏（严格限定在 x < menuRect.left - 8，主标题严格固定为 山海猎魂录）
     const barY = menuRect.top;
     const barH = menuRect.height;
     const capsuleSafeRight = Math.max(8, (Number(menuRect.left) || (w - 94)) - 10);
@@ -537,6 +1043,7 @@ function createGameApp() {
     ctx.restore();
 
     const isMutedNow = AudioManager.isMuted();
+    let titleRightLimit = capsuleSafeRight - 12;
     if (canShowMute) {
       drawButton(
         'camp_mute',
@@ -559,12 +1066,62 @@ function createGameApp() {
           }
         }
       );
+      titleRightLimit = muteBtnX - 8;
     }
 
-    // 3. 可滚动营地主体容器（位于 safeTop 之下，底部预留 safeBottom）
+    if (titleRightLimit >= 172) {
+      const rhTop = SaveContract.ensureRecallHooksState(save);
+      const mpBtnW = 62;
+      const mpBtnX = titleRightLimit - mpBtnW;
+      drawButton(
+        'camp_add_my_miniapp_btn',
+        mpBtnX,
+        barY + 4,
+        mpBtnW,
+        barH - 8,
+        rhTop.myMiniappClaimed ? '每日试炼' : '收藏有礼',
+        {
+          bg: rhTop.myMiniappClaimed ? 'rgba(24, 78, 74, 0.94)' : 'rgba(174, 88, 22, 0.96)',
+          border: rhTop.myMiniappClaimed ? '#7ef5dd' : '#ffe28a',
+          textColor: '#fff8e4',
+          fontSize: 10,
+          radius: 11,
+          onTap: () => openModal('myMiniapp', { bypassMvpSeal: true })
+        }
+      );
+      titleRightLimit = mpBtnX - 6;
+    }
+
+    if (!isMvpFeatureOn('SKIP_NEWBIE_GIFT_POPUP') && save.newbieGiftClaimed !== true && titleRightLimit >= 170) {
+      const giftW = 54;
+      const giftX = titleRightLimit - giftW;
+      drawButton(
+        'camp_newbie_gift_entry',
+        giftX,
+        barY + 4,
+        giftW,
+        barH - 8,
+        '领礼包',
+        {
+          bg: 'rgba(196, 118, 24, 0.96)',
+          border: '#fff2b2',
+          textColor: '#241206',
+          fontSize: 10,
+          radius: 11,
+          onTap: () => openModal('newbieGift')
+        }
+      );
+    }
+
     const viewTop = safeTop;
-    const viewH = Math.max(200, h - viewTop - safeBottom);
+    const effSafeBottom = Math.max(34, Number(safeBottom) || 0);
+    const bottomFloorY = h - effSafeBottom;
+    const viewH = Math.max(200, bottomFloorY - viewTop);
     const clipRect = { x: 0, y: viewTop, w, h: viewH };
+    const isTall = viewH >= 640;
+
+    ui.campScrollY = 0;
+    ui.campMaxScroll = 0;
 
     ctx.save();
     ctx.beginPath();
@@ -573,530 +1130,1114 @@ function createGameApp() {
 
     const padX = 12;
     const innerW = w - padX * 2;
-    let curY = viewTop + 4 - ui.campScrollY;
+    let curY = viewTop + 4;
 
-    // 3A-0. 未领新手大礼包时，在营地醒目置顶补领入口
-    if (save.newbieGiftClaimed !== true) {
-      const giftBarH = 48;
-      fillRoundRect(ctx, padX, curY, innerW, giftBarH, 10, 'rgba(128, 34, 24, 0.94)', '#ffd479', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffe599';
-      ctx.font = 'bold 13px serif';
-      ctx.fillText('初入山海 · 新手大礼包', padX + 12, curY + 8);
-      ctx.fillStyle = '#f6dbc0';
-      ctx.font = '10px sans-serif';
-      ctx.fillText('精铁羽箭五十 · 猎金三百 · 破甲灵箭 · 灵符 · 疗伤散', padX + 12, curY + 27);
-      ctx.restore();
-      drawButton(
-        'camp_newbie_gift_entry',
-        padX + innerW - 76,
-        curY + 11,
-        66,
-        26,
-        '立即领取',
-        {
-          bg: 'rgba(202, 134, 28, 0.96)',
-          border: '#fff2b2',
-          textColor: '#241206',
-          fontSize: 11,
-          radius: 7,
-          clipRect,
-          onTap: () => openModal('newbieGift')
-        }
-      );
-      curY += giftBarH + 8;
-    }
-
-    // 3A. 猎手状态与资源铭牌卡（含修行重数、自由潜能红点与暗金封圣动态铭牌）
     const heroCfg = getActiveHeroCfg();
     const effStats = SaveContract.computeEffectiveStats(save);
     const prog = CharacterProgression.ensureProgressionState(save);
-    const remainFree = AdGuard.getRemainingFreeAssists(save);
-    const hasTitle = Boolean(prog.titleUnlocked && prog.titleName);
-    const hasBuffLine = Boolean(save.nextRoundBuff && save.nextRoundBuff.teaName);
-    const heroCardH = (hasBuffLine ? 120 : 102) + (hasTitle ? 18 : 0);
-
-    if (hasTitle) {
-      drawLegendaryGlowCard(ctx, padX, curY, innerW, heroCardH, 12, 'rgba(26, 20, 14, 0.94)');
-    } else {
-      fillRoundRect(ctx, padX, curY, innerW, heroCardH, 12, 'rgba(22, 27, 34, 0.9)', 'rgba(230, 190, 116, 0.45)', 1.2);
-    }
-    drawPortraitCircle(ctx, canvas, heroCfg.id, padX + 36, curY + 42, 26, '#e6be74');
-    registerHit('hero_portrait_tap', padX + 8, curY + 12, 58, 60, () => {
-      openModal('roster');
-    }, clipRect);
-
-    const textX = padX + 72;
-    ctx.save();
-    ctx.fillStyle = '#f8e5bd';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(`${heroCfg.name} · 修行${prog.level}重`, textX, curY + 9);
-
-    let titleOffset = 0;
-    if (hasTitle) {
-      const shimmer = 0.72 + 0.28 * Math.sin(Date.now() * 0.006);
-      ctx.fillStyle = `rgba(255, 214, 102, ${shimmer.toFixed(2)})`;
-      ctx.font = 'bold 11px serif';
-      ctx.fillText(`★ ${prog.titleName}`, textX, curY + 26);
-      titleOffset = 18;
-    }
-
-    ctx.fillStyle = '#d3c7b4';
-    ctx.font = '11px sans-serif';
-    ctx.fillText(
-      `猎金 ${save.gold}  |  羽箭 ${save.arrows}  |  精粹 ${save.essence || 0}`,
-      textX,
-      curY + 29 + titleOffset
+    const stashSummary = SaveContract.getQiankunStashSummary(save);
+    const realmTitle = getCampRealmTitle(save, prog);
+    const hasUnspentDot = (Number(prog.unspentPoints) || 0) > 0;
+    const equippedCount = SaveContract.EQUIPMENT_SLOTS.reduce(
+      (acc, slotKey) => acc + (save.equipped && save.equipped[slotKey] ? 1 : 0),
+      0
     );
-    ctx.fillStyle = effStats.netResist < 0 ? '#ff9b82' : '#9ec7b8';
-    ctx.fillText(
-      `伤害 ${effStats.atk}  全抗 ${effStats.netResist}%  寻宝 ${effStats.mf}%  气血 ${effStats.maxHp}`,
-      textX,
-      curY + 46 + titleOffset
-    );
-    ctx.restore();
+    const bagCount = Array.isArray(save.bagEquipment) ? save.bagEquipment.length : 0;
 
-    // 右上角【潜能修行】按钮 + 自由潜能点国风红点角标
-    const potBtnW = prog.unspentPoints > 0 ? 74 : 62;
-    drawButton(
-      'camp_potential_btn',
-      padX + innerW - potBtnW - 8,
-      curY + 7,
-      potBtnW,
-      22,
-      prog.unspentPoints > 0 ? `可加点(${prog.unspentPoints})` : '潜能修行',
-      {
-        bg: prog.unspentPoints > 0 ? 'rgba(176, 44, 30, 0.96)' : 'rgba(42, 54, 72, 0.92)',
-        border: prog.unspentPoints > 0 ? '#ffe082' : '#8ab4f8',
-        fontSize: 10,
-        radius: 6,
-        clipRect,
-        onTap: () => openModal('potential')
-      }
-    );
-
-    // 免费补满基础羽箭 + 快捷购箭 + 侠客援手补箭三联按钮
-    const rowAvailW = innerW - 80;
-    const gapB = 5;
-    const refillW = Math.floor(rowAvailW * 0.30);
-    const buyW = Math.floor(rowAvailW * 0.30);
-    const assistW = rowAvailW - refillW - buyW - gapB * 2;
-    const lowArrows = (save.arrows || 0) < 30;
-    const btnRowY = curY + 66 + titleOffset;
-
-    drawButton(
-      'camp_free_refill_arrows',
-      textX,
-      btnRowY,
-      refillW,
-      22,
-      '免费补满',
-      {
-        bg: lowArrows ? 'rgba(34, 108, 86, 0.96)' : 'rgba(32, 48, 52, 0.88)',
-        border: lowArrows ? '#ffd479' : '#6cbca8',
-        fontSize: 10,
-        radius: 6,
-        clipRect,
-        onTap: () => {
-          const res = SaveContract.refillCampBaseArrows(save, 30);
-          if (res.ok) AudioManager.play('hit_crit');
-          showToast(res.message);
-        }
-      }
-    );
-
-    drawButton(
-      'camp_buy_arrows',
-      textX + refillW + gapB,
-      btnRowY,
-      buyW,
-      22,
-      '购箭二十',
-      {
-        bg: 'rgba(42, 62, 56, 0.92)',
-        border: '#7bdcb5',
-        fontSize: 10,
-        radius: 6,
-        clipRect,
-        onTap: () => {
-          if (save.gold < 30) {
-            showToast('猎金不足三十，可先免费补满羽箭或卖肉换金');
-            return;
-          }
-          save.gold -= 30;
-          save.arrows += 20;
-          SaveContract.persistSave(save);
-          AudioManager.play('hit_meat');
-          showToast('已添置精制羽箭二十支！');
-        }
-      }
-    );
-
-    drawButton(
-      'camp_free_assist',
-      textX + refillW + buyW + gapB * 2,
-      btnRowY,
-      assistW,
-      22,
-      `侠客援手(${remainFree}/${ReleaseConfig.DAILY_FREE_ASSIST_MAX})`,
-      {
-        bg: 'rgba(130, 56, 26, 0.92)',
-        border: '#f0b86e',
-        fontSize: 10,
-        radius: 6,
-        clipRect,
-        onTap: () => {
-          AdGuard.requestRewardedAction(
-            save,
-            '出猎羽箭支援',
-            (res) => {
-              save.arrows += 16;
-              SaveContract.persistSave(save);
-              AudioManager.play('hit_crit');
-              showToast(res.message);
-            },
-            (errMsg) => showToast(errMsg)
-          );
-        }
-      }
-    );
-
-    if (hasBuffLine) {
-      ctx.save();
-      ctx.fillStyle = '#92f2c4';
-      ctx.font = '11px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      const resAdd = Number(save.nextRoundBuff.resistBonus) || 0;
-      const resStr = resAdd > 0 ? ` · 全抗+${resAdd}%` : '';
-      ctx.fillText(
-        `已奉膳茶：${save.nextRoundBuff.teaName}${resStr}（余${save.nextRoundBuff.remainingRounds || 1}局）`,
-        padX + 12,
-        btnRowY + 27
-      );
-      ctx.restore();
-    }
-
-    curY += heroCardH + 8;
-
-    // 3A-2. 当前五幕主线卷轴 + 今日山海三签 + 每日休闲射柳戏快捷条
-    const qView = QuestEngine.getCurrentQuestView(save);
-    const lotsView = CampProfessions.getDailyThreeLotsView(save);
-    const qBarH = 44;
+    const statusH = isTall ? 38 : 34;
+    const campfirePreview = SaveContract.computeCampfirePatrolPreview(save);
+    const showManualAttrs = isMvpFeatureOn('ENABLE_MANUAL_ATTRS');
+    const showMartialTree = isMvpFeatureOn('ENABLE_MARTIAL_TREE');
+    const showQiankunStash = isMvpFeatureOn('ENABLE_QIANKUN_STASH');
+    const showQuestScroll = isMvpFeatureOn('ENABLE_QUEST_SCROLL');
+    const showTowerFeature = isMvpFeatureOn('ENABLE_TOWER');
+    const hasMartialPts = showMartialTree && MartialArts.getAvailableMartialPoints(save) > 0;
+    const anyRedDot = (showManualAttrs && hasUnspentDot) || hasMartialPts;
     fillRoundRect(
       ctx,
       padX,
       curY,
       innerW,
-      qBarH,
-      9,
-      qView.canClaim ? 'rgba(108, 44, 24, 0.95)' : 'rgba(24, 30, 40, 0.92)',
-      qView.canClaim ? '#ffd479' : 'rgba(216, 182, 118, 0.45)',
-      qView.canClaim ? 1.5 : 1
+      statusH,
+      10,
+      'rgba(20, 25, 34, 0.94)',
+      anyRedDot ? 'rgba(255, 204, 102, 0.78)' : 'rgba(218, 184, 118, 0.48)',
+      1.2
     );
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = qView.canClaim ? '#ffe58f' : '#f4d694';
-    ctx.font = 'bold 11px serif';
-    const qProgTag = qView.canClaim ? '（可领赏）' : `(${qView.progressCount}/${qView.targetCount})`;
-    const qTitleLine = qView.allCleared
-      ? '五幕宿命长卷已圆满（15/15）'
-      : `主线卷轴·【${qView.quest.title}】${qProgTag}`;
-    ctx.fillText(qTitleLine, padX + 10, curY + 6);
-    ctx.fillStyle = '#bcc8d6';
-    ctx.font = '10px sans-serif';
-    const qSubLine = qView.allCleared
-      ? '苍梧子遗志已成，山海清宁'
-      : String(qView.quest.objectiveText || '').slice(0, 22);
-    ctx.fillText(qSubLine, padX + 10, curY + 24);
-    ctx.restore();
-    registerHit('camp_quest_scroll_btn', padX, curY, innerW - 146, qBarH, () => {
-      openModal('quest');
-    }, clipRect);
 
-    drawButton('camp_daily_lots_btn', padX + innerW - 142, curY + 8, 68, 28, `三签(${lotsView.doneCount}/3)`, {
-      bg: lotsView.canClaim ? 'rgba(164, 96, 22, 0.96)' : 'rgba(34, 52, 66, 0.92)',
-      border: lotsView.canClaim ? '#ffe28a' : '#7cc4fa',
-      fontSize: 10,
-      radius: 7,
-      clipRect,
-      onTap: () => openModal('dailyLots')
-    });
-    drawButton('camp_willow_btn', padX + innerW - 70, curY + 8, 62, 28, '射柳戏', {
-      bg: 'rgba(38, 86, 62, 0.94)',
-      border: '#81c995',
-      fontSize: 10,
-      radius: 7,
-      clipRect,
-      onTap: () => openModal('willow')
-    });
-
-    curY += qBarH + 8;
-
-    // 3B. 三周目难度境界切换条（凡尘境 1-20重 / 凶兽境 21-40重 / 荒神境 41-60重）
-    const diffGap = 8;
-    const diffW = (innerW - diffGap * 2) / 3;
-    for (let i = 0; i < DIFFICULTY_OPTIONS.length; i += 1) {
-      const opt = DIFFICULTY_OPTIONS[i];
-      const dx = padX + i * (diffW + diffGap);
-      const active = save.difficulty === opt.key;
-      const unlocked = CharacterProgression.isDifficultyUnlocked(save, opt.key);
-      fillRoundRect(
-        ctx,
-        dx,
-        curY,
-        diffW,
-        42,
-        9,
-        active ? 'rgba(146, 48, 30, 0.94)' : (unlocked ? 'rgba(24, 30, 38, 0.85)' : 'rgba(22, 24, 28, 0.72)'),
-        active ? '#ffd479' : (unlocked ? 'rgba(160, 146, 118, 0.42)' : 'rgba(110, 110, 110, 0.35)'),
-        active ? 1.6 : 1
-      );
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = active ? '#fff5d6' : (unlocked ? '#d6cab6' : '#858d96');
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(unlocked ? opt.label : `${opt.label}·锁`, dx + diffW * 0.5, curY + 6);
-      ctx.fillStyle = active ? '#f6d59a' : '#96a0ac';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(opt.desc, dx + diffW * 0.5, curY + 24);
-      ctx.restore();
-      registerHit(`diff_${opt.key}`, dx, curY, diffW, 42, () => {
-        const sw = CharacterProgression.trySwitchDifficulty(save, opt.key);
-        if (!sw.ok) {
-          showToast(sw.message);
-          return;
+    const campfireW = isTall ? 88 : 80;
+    const campfireH = statusH - 10;
+    const campfireX = padX + innerW - campfireW - 6;
+    const campfireY = curY + 5;
+    const campfireLabel = campfirePreview.clockFrozen
+      ? '篝火异常'
+      : (campfirePreview.canClaim ? `篝火+${campfirePreview.goldPending}` : '篝火巡猎');
+    drawButton(
+      'camp_campfire_btn',
+      campfireX,
+      campfireY,
+      campfireW,
+      campfireH,
+      campfireLabel,
+      {
+        bg: campfirePreview.clockFrozen
+          ? 'rgba(84, 34, 34, 0.92)'
+          : (campfirePreview.canClaim ? 'rgba(156, 74, 24, 0.96)' : 'rgba(32, 40, 52, 0.92)'),
+        border: campfirePreview.canClaim ? '#ffd84d' : 'rgba(216, 182, 118, 0.5)',
+        textColor: campfirePreview.canClaim ? '#fff4cc' : '#cbd4de',
+        fontSize: 10,
+        radius: 9,
+        clipRect,
+        onTap: () => {
+          const res = SaveContract.claimCampfirePatrolRewards(save);
+          if (res.ok) AudioManager.play('sky_beam');
+          showToast(res.message);
         }
-        SaveContract.persistSave(save);
-        AudioManager.play('hit_meat');
-        showToast(sw.message);
-      }, clipRect);
+      }
+    );
+
+    ctx.save();
+    const statusMidY = curY + statusH * 0.5;
+    const badgeText = `[${prog.level}级 ${realmTitle}]`;
+    const resText = ` · 猎金${save.gold} · 玄铁${save.essence || 0}`;
+    const statusFontSize = isTall ? 11 : 10;
+    ctx.font = `bold ${statusFontSize}px sans-serif`;
+    const badgeW = ctx.measureText(badgeText).width;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd97d';
+    ctx.fillText(badgeText, padX + 10, statusMidY);
+
+    let dotExtra = 0;
+    if (anyRedDot) {
+      const dotX = padX + 10 + badgeW + 5;
+      const dotY = statusMidY - 5;
+      ctx.beginPath();
+      ctx.arc(dotX, dotY, 3.8, 0, Math.PI * 2);
+      ctx.fillStyle = '#ff4d4f';
+      ctx.fill();
+      ctx.strokeStyle = '#fff2b2';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      dotExtra = 9;
     }
 
-    curY += 52;
-
-    // 3C. 三境猎场出征区（附第40重吞天饕餮标识）
-    ctx.save();
-    ctx.fillStyle = '#f2d394';
-    ctx.font = 'bold 13px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('壹 · 山海三境出猎', padX + 2, curY);
-    ctx.fillStyle = '#9aa8b8';
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText(`最高战绩 ${save.statsRecord.highestScore || 0} 分`, padX + innerW - 2, curY + 1);
+    ctx.font = `${statusFontSize}px sans-serif`;
+    ctx.fillStyle = '#eadec8';
+    const resX = padX + 10 + badgeW + dotExtra;
+    const resMaxW = Math.max(48, (campfireX - 6) - resX);
+    ctx.fillText(resText, resX, statusMidY, resMaxW);
     ctx.restore();
-    curY += 20;
 
-    const acts = (allData.scenes && allData.scenes.acts) || [];
-    for (let i = 0; i < acts.length; i += 1) {
-      const act = acts[i];
-      const cardH = 56;
-      fillRoundRect(ctx, padX, curY, innerW, cardH, 10, 'rgba(20, 26, 33, 0.92)', 'rgba(220, 184, 116, 0.42)', 1.1);
+    const statusRect = { x: padX, y: curY, w: innerW, h: statusH };
+    curY += statusH + (isTall ? 6 : 5);
 
-      // 左侧背景缩略图裁剪
-      const actBg = AssetManifest.resolveCanvasSprite(canvas, `bg_${act.id}`);
+    const campHp = SaveContract.getCampHealthSnapshot(save);
+    const hpStripH = isTall ? 28 : 24;
+    const hpStripRect = { x: padX, y: curY, w: innerW, h: hpStripH };
+    const hpPulse = 0.5 + 0.5 * Math.sin(Date.now() * 0.006);
+    fillRoundRect(
+      ctx,
+      padX,
+      curY,
+      innerW,
+      hpStripH,
+      9,
+      campHp.wounded ? 'rgba(42, 16, 18, 0.94)' : 'rgba(16, 26, 30, 0.92)',
+      campHp.wounded
+        ? `rgba(255, 102, 92, ${(0.62 + 0.34 * hpPulse).toFixed(2)})`
+        : (campHp.soupBuffActive ? '#5ce0c4' : 'rgba(126, 212, 178, 0.45)'),
+      campHp.wounded ? 1.4 : 1.0
+    );
+    const hpBarInnerX = padX + 8;
+    const hpBarInnerY = curY + Math.round((hpStripH - 12) * 0.5);
+    const hpActionW = campHp.wounded ? 116 : (campHp.soupBuffActive ? 116 : 74);
+    const hpBarInnerW = Math.max(88, innerW - hpActionW - 22);
+    fillRoundRect(ctx, hpBarInnerX, hpBarInnerY, hpBarInnerW, 12, 6, 'rgba(10, 12, 16, 0.94)', 'rgba(232, 134, 112, 0.48)', 0.9);
+    const hpFillW = Math.max(6, (hpBarInnerW - 2) * clamp(campHp.ratio, 0, 1));
+    fillRoundRect(
+      ctx,
+      hpBarInnerX + 1,
+      hpBarInnerY + 1,
+      hpFillW,
+      10,
+      5,
+      campHp.wounded ? '#dc3a3a' : (campHp.soupBuffActive ? '#38b996' : '#c94136'),
+      null,
+      0
+    );
+    ctx.save();
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff6e8';
+    const hpPctInt = Math.round(clamp(campHp.ratio, 0, 1) * 100);
+    ctx.fillText(`气血 ${campHp.hp}/${campHp.maxHp} (${hpPctInt}%)`, hpBarInnerX + hpBarInnerW * 0.5, hpBarInnerY + 6.3, hpBarInnerW - 6);
+
+    const hpTagX = padX + innerW - hpActionW - 6;
+    const hpTagY = curY + 3;
+    const hpTagH = hpStripH - 6;
+    fillRoundRect(
+      ctx,
+      hpTagX,
+      hpTagY,
+      hpActionW,
+      hpTagH,
+      8,
+      campHp.wounded
+        ? 'rgba(138, 32, 30, 0.95)'
+        : (campHp.soupBuffActive ? 'rgba(22, 92, 74, 0.94)' : 'rgba(24, 48, 42, 0.90)'),
+      campHp.wounded ? '#ffd479' : '#7ef5dd',
+      1.0
+    );
+    ctx.fillStyle = campHp.wounded ? '#ffe8a8' : '#d6fff0';
+    ctx.font = 'bold 9px sans-serif';
+    const hpTagLabel = campHp.wounded
+      ? `重创调息中 · ${campHp.etaSec}秒`
+      : (campHp.soupBuffActive ? '固本灵汤 +15%气血' : '气血充盈');
+    ctx.fillText(hpTagLabel, hpTagX + hpActionW * 0.5, hpTagY + hpTagH * 0.5 + 0.4, hpActionW - 6);
+    ctx.restore();
+    registerHit('camp_hp_regen_bar', padX, curY, innerW, hpStripH, () => {
+      openModal('herbarium');
+    }, clipRect);
+    curY += hpStripH + (isTall ? 6 : 5);
+
+    const unlockedActs = getUnlockedCampActs(allData, save);
+    ui.selectedActIdx = clamp(ui.selectedActIdx, 0, Math.max(0, unlockedActs.length - 1));
+    const focusedAct = unlockedActs[ui.selectedActIdx] || unlockedActs[0];
+    const focusMeta = getActFocusMeta(focusedAct, save);
+    const towerUnlocked = showTowerFeature && SaveContract.isTowerUnlocked(save);
+    const qView = showQuestScroll ? QuestEngine.getCurrentQuestView(save) : null;
+    const hasMultiActs = unlockedActs.length > 1;
+
+    let topZoneRect = null;
+    let actCardRect = null;
+    let towerDebug = null;
+
+    function drawFocusedActHeroSection(cardH) {
+      const secHeaderH = 22;
       ctx.save();
-      drawRoundedRectPath(ctx, padX + 1, curY + 1, 74, cardH - 2, 9);
+      ctx.fillStyle = '#f2d394';
+      ctx.font = 'bold 13px serif';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('当前出猎幕次', padX + 2, curY + secHeaderH * 0.5);
+      ctx.restore();
+
+      if (showQuestScroll && qView) {
+        const questBtnW = Math.min(Math.round(innerW * 0.56), 196);
+        const questLabel = qView.allCleared
+          ? '宿命长卷已圆满'
+          : (qView.canClaim ? `卷轴·${qView.quest.title}(领赏)` : `卷轴·${qView.quest.title}(${qView.progressCount}/${qView.targetCount})`);
+        drawButton(
+          'camp_quest_scroll_btn',
+          padX + innerW - questBtnW,
+          curY,
+          questBtnW,
+          secHeaderH,
+          questLabel,
+          {
+            bg: qView.canClaim ? 'rgba(138, 48, 24, 0.94)' : 'rgba(24, 32, 44, 0.9)',
+            border: qView.canClaim ? '#ffd479' : 'rgba(216, 182, 118, 0.5)',
+            textColor: qView.canClaim ? '#ffe89c' : '#e6d8be',
+            fontSize: 10,
+            radius: 11,
+            clipRect,
+            onTap: () => openModal('quest')
+          }
+        );
+      } else if (focusMeta.unlockHint) {
+        const hintW = Math.min(Math.round(innerW * 0.62), 218);
+        fillRoundRect(ctx, padX + innerW - hintW, curY + 1, hintW, 20, 10, 'rgba(24, 36, 44, 0.9)', 'rgba(123, 220, 181, 0.45)', 1);
+        ctx.save();
+        ctx.fillStyle = '#a8f0d4';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(focusMeta.unlockHint, padX + innerW - hintW * 0.5, curY + 11, hintW - 10);
+        ctx.restore();
+      }
+      curY += secHeaderH + 6;
+
+      actCardRect = { x: padX, y: curY, w: innerW, h: cardH };
+      fillRoundRect(ctx, padX, curY, innerW, cardH, 13, 'rgba(18, 24, 32, 0.95)', 'rgba(232, 194, 120, 0.72)', 1.5);
+      const actBg = AssetManifest.resolveCanvasSprite(canvas, `bg_${focusedAct.id}`);
+      ctx.save();
+      drawRoundedRectPath(ctx, padX + 1, curY + 1, innerW - 2, cardH - 2, 12);
       ctx.clip();
       if (actBg) {
-        ctx.drawImage(actBg, padX, curY, 76, cardH);
+        ctx.drawImage(actBg, padX, curY, innerW, cardH);
       } else {
-        ctx.fillStyle = (act.palette && act.palette.skyTop) || '#1c2b36';
-        ctx.fillRect(padX, curY, 76, cardH);
+        const bgGrad = ctx.createLinearGradient(0, curY, 0, curY + cardH);
+        bgGrad.addColorStop(0, (focusedAct.palette && focusedAct.palette.skyTop) || '#132428');
+        bgGrad.addColorStop(1, (focusedAct.palette && focusedAct.palette.nearGround) || '#0d1719');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(padX, curY, innerW, cardH);
       }
-      ctx.fillStyle = 'rgba(10, 14, 20, 0.25)';
-      ctx.fillRect(padX, curY, 76, cardH);
+      const cardVeil = ctx.createLinearGradient(0, curY, 0, curY + cardH);
+      cardVeil.addColorStop(0, 'rgba(10, 15, 22, 0.58)');
+      cardVeil.addColorStop(0.55, 'rgba(12, 17, 24, 0.70)');
+      cardVeil.addColorStop(1, 'rgba(8, 12, 18, 0.90)');
+      ctx.fillStyle = cardVeil;
+      ctx.fillRect(padX, curY, innerW, cardH);
       ctx.restore();
 
-      // 镇关首领头像圆印
-      const bossKey = (act.id === 'shennong_gorge' && save.difficulty !== 'normal') ? 'boss_taotie' : act.bossId;
-      drawPortraitCircle(ctx, canvas, bossKey, padX + 38, curY + cardH * 0.5, 20, '#f0c878');
-
+      const chipY = curY + 10;
+      const progPillW = Math.min(156, Math.round(innerW * 0.48));
+      fillRoundRect(ctx, padX + 10, chipY, progPillW, 20, 10, 'rgba(18, 24, 32, 0.86)', 'rgba(232, 194, 120, 0.55)', 1);
       ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#fae8c5';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(act.name, padX + 82, curY + 8);
-
-      ctx.fillStyle = '#b9c6d4';
-      ctx.font = '10px sans-serif';
-      const subText = (act.id === 'shennong_gorge' && save.difficulty !== 'normal')
-        ? '镇关巨兽 · 可惊醒第四十重吞天饕餮'
-        : (act.subtitle || '横风抛物线实景狩猎');
-      const subLines = wrapChineseLines(ctx, subText, innerW - 162, 2);
-      for (let s = 0; s < subLines.length; s += 1) {
-        ctx.fillText(subLines[s], padX + 82, curY + 26 + s * 13);
-      }
+      ctx.fillStyle = '#f6dca0';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(focusMeta.progressTag, padX + 10 + progPillW * 0.5, chipY + 10, progPillW - 10);
       ctx.restore();
 
+      const canSwitchRealm = CharacterProgression.isDifficultyUnlocked(save, 'nightmare');
+      let rightChipEdge = padX + innerW - 10;
+      const lowArrows = (save.arrows || 0) < 30;
+      const arrowChipW = lowArrows ? 82 : 70;
       drawButton(
-        `start_act_${act.id}`,
-        padX + innerW - 72,
-        curY + 14,
-        62,
-        28,
-        '出猎',
+        'camp_free_refill_arrows',
+        rightChipEdge - arrowChipW,
+        chipY,
+        arrowChipW,
+        20,
+        lowArrows ? `补箭(${save.arrows})` : `羽箭 ${save.arrows}`,
         {
-          bg: 'rgba(156, 46, 30, 0.95)',
-          border: '#ffd275',
-          fontSize: 12,
+          bg: lowArrows ? 'rgba(32, 104, 78, 0.94)' : 'rgba(18, 24, 32, 0.84)',
+          border: lowArrows ? '#ffd479' : 'rgba(160, 192, 180, 0.5)',
+          textColor: lowArrows ? '#fff4d4' : '#cde4dc',
+          fontSize: 10,
+          radius: 10,
+          clipRect,
+          onTap: () => {
+            const res = SaveContract.refillCampBaseArrows(save, 30);
+            if (res.ok) AudioManager.play('hit_crit');
+            showToast(res.message);
+          }
+        }
+      );
+      rightChipEdge -= (arrowChipW + 6);
+
+      if (canSwitchRealm) {
+        const diffChipW = 62;
+        drawButton(
+          'camp_cycle_diff_btn',
+          rightChipEdge - diffChipW,
+          chipY,
+          diffChipW,
+          20,
+          `${getDifficultyLabel(save.difficulty)}`,
+          {
+            bg: 'rgba(128, 42, 26, 0.92)',
+            border: '#ffd479',
+            textColor: '#fff2cc',
+            fontSize: 10,
+            radius: 10,
+            clipRect,
+            onTap: () => {
+              const order = CharacterProgression.V1_ACTIVE_REALMS.filter((k) => CharacterProgression.isDifficultyUnlocked(save, k));
+              const nextKey = order[(order.indexOf(save.difficulty) + 1) % order.length] || 'normal';
+              const sw = CharacterProgression.trySwitchDifficulty(save, nextKey);
+              if (sw.ok) {
+                SaveContract.persistSave(save);
+                AudioManager.play('hit_meat');
+              }
+              showToast(sw.message);
+            }
+          }
+        );
+      }
+
+      const arrowMargin = hasMultiActs ? 38 : 16;
+      if (hasMultiActs) {
+        const arrH = 44;
+        const arrY = curY + Math.floor((cardH - arrH) * 0.5);
+        drawButton('camp_act_prev', padX + 6, arrY, 26, arrH, '◀', {
+          bg: 'rgba(18, 24, 34, 0.88)',
+          border: '#e6be74',
+          textColor: '#ffe599',
+          fontSize: 13,
           radius: 8,
           clipRect,
           onTap: () => {
-            startHuntAct(act.id);
+            ui.selectedActIdx = (ui.selectedActIdx - 1 + unlockedActs.length) % unlockedActs.length;
+            AudioManager.play('hit_meat');
+          }
+        });
+        drawButton('camp_act_next', padX + innerW - 32, arrY, 26, arrH, '▶', {
+          bg: 'rgba(18, 24, 34, 0.88)',
+          border: '#e6be74',
+          textColor: '#ffe599',
+          fontSize: 13,
+          radius: 8,
+          clipRect,
+          onTap: () => {
+            ui.selectedActIdx = (ui.selectedActIdx + 1) % unlockedActs.length;
+            AudioManager.play('hit_meat');
+          }
+        });
+      }
+
+      const centerAvailW = innerW - arrowMargin * 2;
+      const centerX = padX + innerW * 0.5;
+      const ctaH = isTall ? 42 : 36;
+      const ctaW = Math.min(184, centerAvailW - 12);
+      const ctaY = curY + cardH - ctaH - (isTall ? 16 : 12);
+
+      const midTopY = chipY + 24;
+      const midSpan = Math.max(60, ctaY - midTopY - 4);
+      const showPortraitAbove = midSpan >= 92;
+      if (showPortraitAbove) {
+        const pR = isTall ? 28 : 22;
+        const blockH = pR * 2 + (isTall ? 52 : 42);
+        const blockTop = midTopY + Math.max(2, Math.floor((midSpan - blockH) * 0.45));
+        const pCy = blockTop + pR;
+        drawPortraitCircle(ctx, canvas, focusMeta.bossKey, centerX, pCy, pR, '#f0c878');
+        ctx.save();
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#fff0cc';
+        ctx.font = `bold ${isTall ? 19 : 16}px serif`;
+        ctx.fillText(focusMeta.displayName, centerX, pCy + pR + (isTall ? 10 : 6), centerAvailW);
+        ctx.fillStyle = '#c8d6e4';
+        ctx.font = '11px sans-serif';
+        const subDisplay = (save.nextRoundBuff && save.nextRoundBuff.teaName)
+          ? `${focusMeta.bossLabel} · 奉茶${save.nextRoundBuff.teaName}`
+          : `${focusedAct.subtitle || '山海狩猎'} · ${focusMeta.bossLabel}`;
+        ctx.fillText(subDisplay, centerX, pCy + pR + (isTall ? 35 : 27), centerAvailW);
+        ctx.restore();
+      } else {
+        const pR = 20;
+        const rowMidY = midTopY + midSpan * 0.5;
+        const iconX = padX + arrowMargin + pR + 4;
+        drawPortraitCircle(ctx, canvas, focusMeta.bossKey, iconX, rowMidY, pR, '#f0c878');
+        const tx = iconX + pR + 10;
+        const tMaxW = Math.max(80, (padX + innerW - arrowMargin - 4) - tx);
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = '#fff0cc';
+        ctx.font = 'bold 15px serif';
+        ctx.fillText(focusMeta.displayName, tx, rowMidY - 17, tMaxW);
+        ctx.fillStyle = '#c8d6e4';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(focusMeta.bossLabel, tx, rowMidY + 4, tMaxW);
+        ctx.restore();
+      }
+
+      _cBXY[0] = padX + 46; _cBXY[2] = padX + innerW - 46; _cBXY[1] = _cBXY[3] = ctaY + ctaH * 0.56;
+      DiabloVfx.getShared().renderBrazierFlame(ctx, _cBXY, Date.now() * 0.001, isTall ? 1 : 0.84, 0);
+
+      drawButton(
+        `start_act_${focusedAct.id}`,
+        centerX - ctaW * 0.5,
+        ctaY,
+        ctaW,
+        ctaH,
+        '出猎',
+        {
+          bg: 'rgba(176, 44, 28, 0.97)',
+          border: '#ffd875',
+          textColor: '#fff8e2',
+          fontSize: 16,
+          radius: 11,
+          clipRect,
+          onTap: () => {
+            startHuntAct(focusedAct.id, { stageLevel: focusMeta.stageLevel });
           }
         }
       );
 
-      curY += cardH + 6;
+      curY += cardH + (towerUnlocked ? 6 : (isTall ? 14 : 10));
     }
 
-    // 3C-2. 通天塔·不周试炼（通关第一幕第三关玄铁黑熊王解锁，每日3次）
-    const towerUnlocked = SaveContract.isTowerUnlocked(save);
-    const towerRemain = SaveContract.getTowerRemainingRuns(save);
-    const towerFrozen = Boolean(save.tower && save.tower.clockFrozen);
-    const towerCardH = 60;
-    drawLegendaryGlowCard(ctx, padX, curY, innerW, towerCardH, 10, 'rgba(28, 18, 22, 0.95)');
-    drawPortraitCircle(ctx, canvas, 'boss_taotie', padX + 38, curY + towerCardH * 0.5, 20, '#ffd166');
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffd875';
-    ctx.font = 'bold 12px serif';
-    ctx.fillText(`通天塔·不周试炼（今日剩余 ${towerRemain}/3）`, padX + 68, curY + 8);
-    ctx.fillStyle = towerFrozen ? '#ff7b6b' : '#d6c8e8';
-    ctx.font = '10px sans-serif';
-    const towerSub = towerFrozen
-      ? '天机时序异常：试炼已暂时冻结'
-      : (towerUnlocked
-        ? '十层攀登 · 五凶车轮战 · 真假魔神决战（羽箭无限）'
-        : '通关第一幕第三关玄铁黑熊王解锁登塔资格');
-    const towerLines = wrapChineseLines(ctx, towerSub, innerW - 148, 2);
-    for (let tl = 0; tl < towerLines.length; tl += 1) {
-      ctx.fillText(towerLines[tl], padX + 68, curY + 26 + tl * 13);
-    }
-    ctx.restore();
-    const towerJieDu = TowerController.computeTowerJieDu(save.tower && save.tower.selectedJieDuContracts);
-    drawButton(
-      'tower_contract_btn',
-      padX + innerW - 128,
-      curY + 15,
-      52,
-      30,
-      towerJieDu > 0 ? `${towerJieDu}劫` : '劫数',
-      {
-        bg: 'rgba(64, 34, 88, 0.94)',
-        border: '#c084fc',
-        fontSize: 11,
-        radius: 8,
-        clipRect,
-        onTap: () => openModal('towerContract')
+    if (!showQiankunStash) {
+      const heroActH = isTall ? 276 : 198;
+      drawFocusedActHeroSection(heroActH);
+
+      const bagCardH = isTall ? 96 : 78;
+      const hasNewBagLoot = bagCount > 0;
+      if (hasNewBagLoot) {
+        drawLegendaryGlowCard(ctx, padX, curY, innerW, bagCardH, 12, 'rgba(26, 30, 38, 0.96)');
+      } else {
+        fillRoundRect(ctx, padX, curY, innerW, bagCardH, 12, 'rgba(22, 28, 38, 0.94)', 'rgba(228, 192, 124, 0.58)', 1.2);
       }
-    );
-    drawButton(
-      'start_tower_btn',
-      padX + innerW - 72,
-      curY + 15,
-      62,
-      30,
-      towerUnlocked ? '登塔' : '未解锁',
-      {
-        disabled: !towerUnlocked || towerFrozen || towerRemain <= 0,
-        bg: towerUnlocked ? 'rgba(138, 42, 92, 0.96)' : 'rgba(42, 46, 54, 0.85)',
-        border: '#ffd166',
-        fontSize: 12,
-        radius: 8,
-        clipRect,
-        onTap: () => {
-          startTowerHunt({ startFloor: 1 });
-        }
-      }
-    );
-    curY += towerCardH + 8;
+      const bagIconR = isTall ? 24 : 20;
+      drawPortraitCircle(ctx, canvas, 'lu_qingzhou', padX + 34, curY + bagCardH * 0.5, bagIconR, '#ffd166');
+      const bTextX = padX + 34 + bagIconR + 12;
+      const bagActionW = 78;
+      const bTextMaxW = Math.max(80, (padX + innerW - bagActionW - 18) - bTextX);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#fae8c5';
+      ctx.font = `bold ${isTall ? 16 : 14}px serif`;
+      ctx.fillText('披挂行囊', bTextX, curY + (isTall ? 18 : 14), bTextMaxW);
+      ctx.fillStyle = '#c4d2e0';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(`十槽 ${equippedCount}/${SaveContract.EQUIPMENT_SLOTS.length} · 行囊 ${bagCount} 件`, bTextX, curY + (isTall ? 44 : 36), bTextMaxW);
+      ctx.fillStyle = '#8fd4ba';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(`伤害 ${effStats.atk} · 气血 ${effStats.maxHp} · 寻宝 ${effStats.mf}%`, bTextX, curY + (isTall ? 66 : 55), bTextMaxW);
+      ctx.restore();
 
-    // 3D. 青松村八大营地坊市与名士入口（2列×4行）
-    ctx.save();
-    ctx.fillStyle = '#f2d394';
-    ctx.font = 'bold 13px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('贰 · 青松营地坊市与名士', padX + 2, curY);
-    ctx.restore();
-    curY += 18;
-
-    const colGap = 8;
-    const tileW = (innerW - colGap) * 0.5;
-    const tileH = 52;
-    for (let i = 0; i < CAMP_BUILDINGS.length; i += 1) {
-      const b = CAMP_BUILDINGS[i];
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const bx = padX + col * (tileW + colGap);
-      const by = curY + row * (tileH + 6);
-      const smithUnlocked = save.difficulty !== 'normal' || QuestEngine.isFeatureUnlocked(save, 'mining') || QuestEngine.isFeatureUnlocked(save, 'forging');
-      const lockedSmith = b.id === 'smith' && !smithUnlocked;
-
+      const badgeBtnH = 30;
+      const badgeBtnY = curY + Math.floor((bagCardH - badgeBtnH) * 0.5);
       fillRoundRect(
         ctx,
-        bx,
-        by,
-        tileW,
-        tileH,
-        10,
-        lockedSmith ? 'rgba(28, 30, 34, 0.8)' : 'rgba(22, 28, 36, 0.9)',
-        lockedSmith ? 'rgba(130, 130, 130, 0.35)' : 'rgba(224, 188, 120, 0.42)',
-        1.1
+        padX + innerW - bagActionW - 10,
+        badgeBtnY,
+        bagActionW,
+        badgeBtnH,
+        9,
+        hasNewBagLoot ? 'rgba(164, 72, 24, 0.95)' : 'rgba(34, 46, 58, 0.92)',
+        hasNewBagLoot ? '#ffd875' : 'rgba(216, 184, 122, 0.55)',
+        1.2
       );
+      ctx.save();
+      ctx.fillStyle = hasNewBagLoot ? '#fff4d4' : '#e6dcc8';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(hasNewBagLoot ? '披挂换装' : '查看器械', padX + innerW - bagActionW * 0.5 - 10, badgeBtnY + badgeBtnH * 0.5);
+      ctx.restore();
 
-      drawPortraitCircle(ctx, canvas, b.artKey, bx + 28, by + tileH * 0.5, 20, b.accent);
+      registerHit('building_bag', padX, curY, innerW, bagCardH, () => {
+        openModal('bag');
+      }, clipRect);
+      topZoneRect = { x: padX, y: curY, w: innerW, h: bagCardH };
+      curY += bagCardH + (isTall ? 14 : 10);
+    } else {
+      const topZoneH = isTall ? 174 : 132;
+      const topGap = 8;
+      const stashW = Math.round((innerW - topGap) * 0.58);
+      const rightColW = innerW - topGap - stashW;
+      const rightColX = padX + stashW + topGap;
+
+      drawLegendaryGlowCard(ctx, padX, curY, stashW, topZoneH, 12, 'rgba(30, 22, 14, 0.96)');
+      ctx.save();
+      ctx.strokeStyle = 'rgba(246, 206, 120, 0.55)';
+      ctx.lineWidth = 1.2;
+      const co = 7;
+      const cl = 10;
+      ctx.beginPath();
+      ctx.moveTo(padX + co, curY + co + cl); ctx.lineTo(padX + co, curY + co); ctx.lineTo(padX + co + cl, curY + co);
+      ctx.moveTo(padX + stashW - co - cl, curY + co); ctx.lineTo(padX + stashW - co, curY + co); ctx.lineTo(padX + stashW - co, curY + co + cl);
+      ctx.moveTo(padX + co, curY + topZoneH - co - cl); ctx.lineTo(padX + co, curY + topZoneH - co); ctx.lineTo(padX + co + cl, curY + topZoneH - co);
+      ctx.moveTo(padX + stashW - co - cl, curY + topZoneH - co); ctx.lineTo(padX + stashW - co, curY + topZoneH - co); ctx.lineTo(padX + stashW - co, curY + topZoneH - co - cl);
+      ctx.stroke();
+
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#d4b47c';
+      ctx.font = '10px serif';
+      ctx.fillText('传世宝匣', padX + 12, curY + 10);
+
+      fillRoundRect(ctx, padX + stashW - 50, curY + 8, 40, 17, 8, 'rgba(138, 62, 24, 0.88)', '#f5c76e', 1);
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff0c4';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.fillText('二百四十格', padX + stashW - 30, curY + 16.5);
+
+      const chestCy = curY + (isTall ? 64 : 49);
+      drawCanvasChestIcon(ctx, padX + stashW * 0.5, chestCy, isTall ? 52 : 40);
+
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#ffe59c';
+      ctx.font = `bold ${isTall ? 18 : 16}px serif`;
+      ctx.fillText('乾坤大箱', padX + stashW * 0.5, curY + (isTall ? 94 : 74));
+
+      const pillW = Math.min(stashW - 24, 134);
+      const pillH = isTall ? 24 : 22;
+      const pillX = padX + (stashW - pillW) * 0.5;
+      const pillY = curY + (isTall ? 124 : 98);
+      fillRoundRect(ctx, pillX, pillY, pillW, pillH, 11, 'rgba(16, 20, 28, 0.92)', '#e6be74', 1.1);
+      ctx.fillStyle = '#fff3d4';
+      ctx.font = `bold ${isTall ? 12 : 11}px sans-serif`;
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`藏品 ${stashSummary.used} / ${stashSummary.capacity}`, padX + stashW * 0.5, pillY + pillH * 0.5);
+
+      ctx.fillStyle = '#c5b89e';
+      ctx.font = '10px sans-serif';
+      ctx.textBaseline = 'top';
+      ctx.fillText(
+        `神兵 ${stashSummary.equipmentCount} · 灵材 ${stashSummary.materialsCount} · 秘宝 ${stashSummary.treasuresCount}`,
+        padX + stashW * 0.5,
+        pillY + pillH + (isTall ? 10 : 6),
+        stashW - 18
+      );
+      ctx.restore();
+
+      registerHit('camp_stash_card', padX, curY, stashW, topZoneH, () => {
+        openModal('qiankunStash');
+      }, clipRect);
+
+      const subGap = 6;
+      const subCardH = Math.floor((topZoneH - subGap) * 0.5);
+      const subCard2H = topZoneH - subGap - subCardH;
+      const subIconR = isTall ? 20 : 17;
+
+      fillRoundRect(ctx, rightColX, curY, rightColW, subCardH, 11, 'rgba(22, 28, 38, 0.94)', 'rgba(228, 192, 124, 0.55)', 1.2);
+      drawPortraitCircle(ctx, canvas, 'lu_qingzhou', rightColX + 24, curY + subCardH * 0.5, subIconR, '#ffd166');
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      const subTextX = rightColX + 24 + subIconR + 6;
+      const subTextMaxW = Math.max(40, (rightColX + rightColW - 8) - subTextX);
+      ctx.fillStyle = '#fae8c5';
+      ctx.font = `bold ${isTall ? 14 : 13}px serif`;
+      ctx.fillText('披挂行囊', subTextX, curY + (isTall ? 16 : 12), subTextMaxW);
+      ctx.fillStyle = '#b9c6d4';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`十槽 ${equippedCount}/${SaveContract.EQUIPMENT_SLOTS.length} · 囊 ${bagCount}`, subTextX, curY + (isTall ? 39 : 32), subTextMaxW);
+      if (isTall) {
+        ctx.fillStyle = '#8fd4ba';
+        ctx.fillText(`伤害 ${effStats.atk} · 寻宝 ${effStats.mf}%`, subTextX, curY + 58, subTextMaxW);
+      } else {
+        ctx.fillStyle = '#8fd4ba';
+        ctx.fillText(`伤害 ${effStats.atk}`, subTextX, curY + 48, subTextMaxW);
+      }
+      ctx.restore();
+      registerHit('building_bag', rightColX, curY, rightColW, subCardH, () => {
+        openModal('bag');
+      }, clipRect);
+
+      const sub2Y = curY + subCardH + subGap;
+      fillRoundRect(
+        ctx,
+        rightColX,
+        sub2Y,
+        rightColW,
+        subCard2H,
+        11,
+        hasUnspentDot ? 'rgba(46, 24, 24, 0.95)' : 'rgba(22, 28, 38, 0.94)',
+        hasUnspentDot ? '#ffd479' : 'rgba(138, 180, 248, 0.52)',
+        hasUnspentDot ? 1.4 : 1.2
+      );
+      drawPortraitCircle(ctx, canvas, heroCfg.id, rightColX + 24, sub2Y + subCard2H * 0.5, subIconR, '#8ab4f8');
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#fae8c5';
+      ctx.font = `bold ${isTall ? 14 : 13}px serif`;
+      ctx.fillText('修行加点', subTextX, sub2Y + (isTall ? 16 : 12), subTextMaxW);
+      ctx.fillStyle = '#b9c6d4';
+      ctx.font = '10px sans-serif';
+      ctx.fillText('四维潜能 · 心法', subTextX, sub2Y + (isTall ? 39 : 32), subTextMaxW);
+      ctx.fillStyle = hasUnspentDot ? '#ffb399' : '#9cc8e8';
+      ctx.fillText(
+        hasUnspentDot ? `可分配 +${prog.unspentPoints} 点` : `气血 ${effStats.maxHp}`,
+        subTextX,
+        sub2Y + (isTall ? 58 : 48),
+        subTextMaxW
+      );
+      if (hasUnspentDot) {
+        ctx.beginPath();
+        ctx.arc(rightColX + rightColW - 11, sub2Y + 11, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#ff4d4f';
+        ctx.fill();
+        ctx.strokeStyle = '#fff2b2';
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+      ctx.restore();
+      registerHit('camp_potential_btn', rightColX, sub2Y, rightColW, subCard2H, () => {
+        openModal('potential');
+      }, clipRect);
+
+      topZoneRect = { x: padX, y: curY, w: innerW, h: topZoneH };
+      curY += topZoneH + (isTall ? 8 : 6);
+
+      const actCardH = towerUnlocked ? (isTall ? 186 : 134) : (isTall ? 246 : 182);
+      drawFocusedActHeroSection(actCardH);
+    }
+
+    if (towerUnlocked) {
+      const towerRemain = SaveContract.getTowerRemainingRuns(save);
+      const towerFrozen = Boolean(save.tower && save.tower.clockFrozen);
+      const towerCardH = isTall ? 56 : 50;
+      drawLegendaryGlowCard(ctx, padX, curY, innerW, towerCardH, 10, 'rgba(30, 18, 26, 0.96)');
+      drawPortraitCircle(ctx, canvas, 'boss_taotie', padX + 26, curY + towerCardH * 0.5, 17, '#ffd166');
+
+      const towerJieDu = TowerController.computeTowerJieDu(save.tower && save.tower.selectedJieDuContracts);
+      const btnH = 28;
+      const btnY = curY + Math.floor((towerCardH - btnH) * 0.5);
+      const climbW = 54;
+      const contractW = 48;
+      const climbX = padX + innerW - climbW - 8;
+      const contractX = climbX - contractW - 6;
+      const textLeft = padX + 50;
+      const textRight = contractX - 8;
+      const textMaxW = Math.max(72, textRight - textLeft);
 
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = lockedSmith ? '#9b9b9b' : '#f8e6c2';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(b.title, bx + 54, by + 13);
-      ctx.fillStyle = lockedSmith ? '#7c8187' : '#a8b6c4';
+      ctx.fillStyle = '#ffd875';
+      ctx.font = 'bold 12px serif';
+      const towerTitleTxt = '通天塔·不周试炼';
+      ctx.fillText(towerTitleTxt, textLeft, curY + (isTall ? 10 : 8), textMaxW);
+      const titleMeasuredW = Math.min(textMaxW, ctx.measureText(towerTitleTxt).width);
+
+      ctx.fillStyle = towerFrozen ? '#ff7b6b' : '#d6c8e8';
       ctx.font = '10px sans-serif';
-      ctx.fillText(lockedSmith ? '完成断弦残铁开炉' : b.sub, bx + 54, by + 34);
+      const towerSubTxt = towerFrozen
+        ? '天机时序异常：试炼已暂封'
+        : `今日余 ${towerRemain}/3 次 · 羽箭无限`;
+      ctx.fillText(towerSubTxt, textLeft, curY + (isTall ? 31 : 28), textMaxW);
+      const subMeasuredW = Math.min(textMaxW, ctx.measureText(towerSubTxt).width);
       ctx.restore();
 
-      registerHit(`building_${b.id}`, bx, by, tileW, tileH, () => {
-        if (lockedSmith) {
-          showToast('完成第一幕任务【断弦残铁】或踏入凶兽境即可开启灵脉铁匠铺！');
-          return;
+      drawButton(
+        'tower_contract_btn',
+        contractX,
+        btnY,
+        contractW,
+        btnH,
+        towerJieDu > 0 ? `${towerJieDu}劫` : '劫数',
+        {
+          bg: 'rgba(64, 34, 88, 0.94)',
+          border: '#c084fc',
+          fontSize: 11,
+          radius: 7,
+          clipRect,
+          onTap: () => openModal('towerContract')
         }
-        openModal(b.id);
-      }, clipRect);
+      );
+      drawButton(
+        'start_tower_btn',
+        climbX,
+        btnY,
+        climbW,
+        btnH,
+        '登塔',
+        {
+          disabled: towerFrozen || towerRemain <= 0,
+          bg: 'rgba(138, 42, 92, 0.96)',
+          border: '#ffd166',
+          fontSize: 11,
+          radius: 7,
+          clipRect,
+          onTap: () => {
+            startTowerHunt({ startFloor: 1 });
+          }
+        }
+      );
+
+      towerDebug = {
+        rect: { x: padX, y: curY, w: innerW, h: towerCardH },
+        textLeft,
+        textMaxRight: textLeft + Math.max(titleMeasuredW, subMeasuredW),
+        contractBtnLeft: contractX,
+        climbBtnLeft: climbX,
+        noOverlap: (textLeft + Math.max(titleMeasuredW, subMeasuredW)) <= contractX - 4
+      };
+      curY += towerCardH + (isTall ? 12 : 8);
     }
 
-    const totalContentBottom = curY + Math.ceil(CAMP_BUILDINGS.length / 2) * (tileH + 8) + 16;
-    const contentHeight = totalContentBottom - (viewTop + 4 - ui.campScrollY);
-    ui.campMaxScroll = Math.max(0, contentHeight - viewH);
-    ui.campScrollY = clamp(ui.campScrollY, 0, ui.campMaxScroll);
+    const unlockedBuildings = getUnlockedCampBuildings(save);
+    const showExtras = canShowCampExtras(save);
+    const dockHeaderH = 22;
+
+    ctx.save();
+    ctx.fillStyle = '#f2d394';
+    ctx.font = 'bold 13px serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('青松坊市坞', padX + 2, curY + dockHeaderH * 0.5);
+    ctx.restore();
+
+    if (showExtras) {
+      const lotsView = CampProfessions.getDailyThreeLotsView(save);
+      let exRight = padX + innerW;
+      if (isMvpFeatureOn('ENABLE_WILLOW')) {
+        const willowW = 48;
+        drawButton('camp_willow_btn', exRight - willowW, curY + 1, willowW, 20, '射柳戏', {
+          bg: 'rgba(38, 86, 62, 0.94)',
+          border: '#81c995',
+          fontSize: 10,
+          radius: 10,
+          clipRect,
+          onTap: () => openModal('willow')
+        });
+        exRight -= (willowW + 5);
+      }
+
+      if (isMvpFeatureOn('ENABLE_DAILY_LOTS')) {
+        const lotsW = 60;
+        drawButton('camp_daily_lots_btn', exRight - lotsW, curY + 1, lotsW, 20, `三签(${lotsView.doneCount}/3)`, {
+          bg: lotsView.canClaim ? 'rgba(164, 96, 22, 0.96)' : 'rgba(34, 52, 66, 0.92)',
+          border: lotsView.canClaim ? '#ffe28a' : '#7cc4fa',
+          fontSize: 10,
+          radius: 10,
+          clipRect,
+          onTap: () => openModal('dailyLots')
+        });
+        exRight -= (lotsW + 5);
+      }
+
+      if (isMvpFeatureOn('ENABLE_BESTIARY') && ((Number(prog.level) || 1) >= 8 || hasDefeatedBoss(save, 'iron_bear_king'))) {
+        const bestW = 42;
+        drawButton('building_bestiary', exRight - bestW, curY + 1, bestW, 20, '兽谱', {
+          bg: 'rgba(58, 38, 76, 0.92)',
+          border: '#d6a2e8',
+          fontSize: 10,
+          radius: 10,
+          clipRect,
+          onTap: () => openModal('bestiary')
+        });
+      }
+    }
+    curY += dockHeaderH + 6;
+
+    const availDockH = Math.max(58, bottomFloorY - curY - 6);
+    const dockRowH = Math.min(availDockH, isTall ? 84 : 68);
+    const buildingRects = [];
+
+    if (unlockedBuildings.length <= 2) {
+      const gapB = 8;
+      const cardW = (innerW - gapB) * 0.5;
+      for (let i = 0; i < unlockedBuildings.length; i += 1) {
+        const b = unlockedBuildings[i];
+        const bx = padX + i * (cardW + gapB);
+        const by = curY;
+        const isHerbHighlight = b.id === 'herbarium' && campHp.wounded;
+        fillRoundRect(
+          ctx,
+          bx,
+          by,
+          cardW,
+          dockRowH,
+          11,
+          isHerbHighlight ? 'rgba(18, 54, 46, 0.96)' : 'rgba(22, 28, 38, 0.94)',
+          isHerbHighlight ? '#7ef5dd' : 'rgba(224, 188, 120, 0.48)',
+          isHerbHighlight ? 1.8 : 1.2
+        );
+        const pR = isTall ? 21 : 18;
+        drawPortraitCircle(ctx, canvas, isHerbHighlight ? 'shen_qingming' : b.artKey, bx + 26, by + dockRowH * 0.5, pR, isHerbHighlight ? '#7ef5dd' : b.accent);
+        const btx = bx + 26 + pR + 8;
+        const btMaxW = Math.max(40, (bx + cardW - 8) - btx);
+        ctx.save();
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = isHerbHighlight ? '#b8ffea' : '#f8e6c2';
+        ctx.font = `bold ${isTall ? 13 : 12}px sans-serif`;
+        ctx.fillText(b.title, btx, by + (isTall ? 22 : 16), btMaxW);
+        ctx.fillStyle = isHerbHighlight ? '#ffe49e' : '#a8b6c4';
+        ctx.font = '10px sans-serif';
+        ctx.fillText(isHerbHighlight ? '司巫施针 · 瞬回气血' : b.sub, btx, by + (isTall ? 44 : 36), btMaxW);
+        if (isHerbHighlight) {
+          fillRoundRect(ctx, bx + cardW - 50, by + 4, 46, 16, 8, 'rgba(20, 124, 92, 0.96)', '#ffd86b', 1.1);
+          ctx.fillStyle = '#fff8dc';
+          ctx.font = 'bold 9px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('可调息', bx + cardW - 27, by + 12.2);
+        }
+        ctx.restore();
+        registerHit(`building_${b.id}`, bx, by, cardW, dockRowH, () => {
+          openModal(b.id);
+        }, clipRect);
+        buildingRects.push({ id: b.id, x: bx, y: by, w: cardW, h: dockRowH });
+      }
+    } else {
+      const n = unlockedBuildings.length;
+      const gapB = 5;
+      const cellW = (innerW - gapB * (n - 1)) / n;
+      const badgeR = Math.min(isTall ? 20 : 17, Math.floor(cellW * 0.36));
+      for (let i = 0; i < n; i += 1) {
+        const b = unlockedBuildings[i];
+        const bx = padX + i * (cellW + gapB);
+        const by = curY;
+        const isTav = b.id === 'tavern';
+        const isHerbHighlight = b.id === 'herbarium' && campHp.wounded;
+        fillRoundRect(
+          ctx,
+          bx,
+          by,
+          cellW,
+          dockRowH,
+          10,
+          isHerbHighlight ? 'rgba(18, 56, 48, 0.96)' : (isTav ? 'rgba(42,26,18,0.94)' : 'rgba(22,28,38,0.92)'),
+          isHerbHighlight ? '#7ef5dd' : (isTav ? '#ffd479' : 'rgba(224,188,120,0.42)'),
+          isHerbHighlight ? 1.8 : (isTav ? 1.3 : 1)
+        );
+        drawPortraitCircle(ctx, canvas, isHerbHighlight ? 'shen_qingming' : b.artKey, bx + cellW * 0.5, by + badgeR + (isTall ? 11 : 8), badgeR, isHerbHighlight ? '#7ef5dd' : b.accent);
+        ctx.save(); ctx.textAlign = 'center'; ctx.textBaseline = 'top'; ctx.fillStyle = isHerbHighlight ? '#b8ffea' : (isTav ? '#ffe49e' : '#f8e6c2'); ctx.font = 'bold 10px sans-serif';
+        ctx.fillText(b.shortTitle || b.title, bx + cellW * 0.5, by + badgeR * 2 + (isTall ? 16 : 12), cellW - 4); ctx.restore();
+        if (isHerbHighlight) {
+          fillRoundRect(ctx, bx + cellW - 47, by + 3, 44, 15, 7, 'rgba(20, 128, 94, 0.97)', '#ffd86b', 1.1);
+          ctx.save(); ctx.fillStyle = '#fff8dc'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('可调息', bx + cellW - 25, by + 10.6); ctx.restore();
+        } else if (isTav) {
+          const tt = SaveContract.ensureTavernState(save).tickets;
+          fillRoundRect(ctx, bx + cellW - 51, by + 3, 48, 15, 7, 'rgba(154,48,22,0.96)', '#ffe082', 1);
+          ctx.save(); ctx.fillStyle = '#fff5d6'; ctx.font = 'bold 9px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(`竹牌×${tt}`, bx + cellW - 27, by + 10.5); ctx.restore();
+        }
+        registerHit(`building_${b.id}`, bx, by, cellW, dockRowH, () => {
+          openModal(b.id);
+        }, clipRect);
+        buildingRects.push({ id: b.id, x: bx, y: by, w: cellW, h: dockRowH });
+      }
+    }
+
+    const contentBottomY = curY + dockRowH;
+    ui.campLayoutDebug = {
+      viewTop,
+      bottomFloorY,
+      effectiveSafeBottom: effSafeBottom,
+      contentBottomY,
+      fitsSingleScreen: contentBottomY <= bottomFloorY,
+      campMaxScroll: ui.campMaxScroll,
+      unlockedActIds: unlockedActs.map((a) => a.id),
+      focusedActId: focusedAct ? focusedAct.id : '',
+      hasActSwitchArrows: hasMultiActs,
+      towerVisible: towerUnlocked,
+      towerDebug,
+      unlockedBuildingIds: unlockedBuildings.map((b) => b.id),
+      statusRect,
+      hpStripRect,
+      campHealth: campHp,
+      topZoneRect,
+      actCardRect,
+      buildingRects
+    };
 
     ctx.restore();
   }
 
-  // ==================== 营地弹窗统一壳与内容绘制 ====================
+  let campModalRenderersInstance = null;
+  function openSuGuideForTarget(bossId, defeatReason) {
+    const pkg = getLootPkg();
+    const guideMod = pkg && pkg.ShanhaiGuideSystem;
+    if (guideMod && typeof guideMod.findEntryForBossOrReason === 'function') {
+      const hit = guideMod.findEntryForBossOrReason(bossId, defeatReason);
+      if (hit) {
+        ui.suGuideCategory = hit.category || 'boss';
+        ui.suGuideSelectedId = hit.id;
+      }
+    } else {
+      ui.suGuideCategory = 'boss';
+    }
+    ui.settlement = null;
+    ui.pendingFollowup = null;
+    ui.viewMode = 'camp';
+    openModal('suGuide');
+  }
+
+  function startDailyAffixChallenge() {
+    const ch = SaveContract.getDailyFixedAffixChallenge(save);
+    if ((save.arrows || 0) < 30) {
+      SaveContract.refillCampBaseArrows(save, 30);
+    }
+    const res = startHuntAct(ch.actId || 'forest_mist', {
+      stageLevel: ch.stageLevel || 3,
+      directBoss: true,
+      isDailyAffixChallenge: true,
+      dailyAffixId: ch.id
+    });
+    if (res && res.ok) {
+      showToast(`已出征今日词缀挑战：【${ch.name}】！`);
+    }
+    return res;
+  }
+
+  function getCampModalRenderers() {
+    if (campModalRenderersInstance) return campModalRenderersInstance;
+    const pkg = getLootPkg();
+    const mod = pkg && pkg.CampModalRenderers;
+    if (!mod || typeof mod.createCampModalRenderers !== 'function') return null;
+    campModalRenderersInstance = mod.createCampModalRenderers({
+      canvas,
+      allData,
+      ui,
+      portraitSystem,
+      huntController,
+      clamp,
+      drawRoundedRectPath,
+      fillRoundRect,
+      drawLegendaryGlowCard,
+      wrapChineseLines,
+      drawPortraitCircle,
+      drawCanvasChestIcon,
+      drawCanvasLockBadge,
+      hasDefeatedBoss,
+      isMvpFeatureOn,
+      registerHit,
+      drawButton,
+      getActiveHeroCfg,
+      getDifficultyLabel,
+      showToast,
+      openModal,
+      closeModal,
+      syncGameClubVisibility,
+      startTowerHunt: (opts) => startTowerHunt(opts),
+      startDailyAffixChallenge,
+      openSuGuideForTarget,
+      getCtx: () => ctx,
+      getMetrics: () => metrics,
+      getSave: () => save
+    });
+    return campModalRenderersInstance;
+  }
+
+  function renderSubpackageModalFallback(labelText, canClose) {
+    const w0 = metrics.windowWidth;
+    const h0 = metrics.windowHeight;
+    AssetLoader.loadSingleSubpackage('pkg_loot', canvas, () => { renderFrame(); });
+    ctx.fillStyle = 'rgba(12, 15, 20, 0.94)';
+    ctx.fillRect(0, 0, w0, h0);
+    registerHit('subpkg_modal_loading_guard', 0, 0, w0, h0, () => {});
+    fillRoundRect(ctx, 24, Math.round(h0 * 0.38), w0 - 48, 124, 12, 'rgba(22, 26, 34, 0.96)', '#d4af68', 1.4);
+    ctx.save();
+    ctx.fillStyle = '#fae2a6';
+    ctx.font = 'bold 15px serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(labelText || '正在展开山海画卷……', w0 * 0.5, Math.round(h0 * 0.44));
+    ctx.restore();
+    if (canClose) {
+      drawButton('defeat_return_camp_btn', Math.round(w0 * 0.5 - 68), Math.round(h0 * 0.49), 136, 36, '魂归青松营地', {
+        bg: 'rgba(146, 42, 30, 0.95)',
+        border: '#ffd875',
+        fontSize: 12,
+        radius: 8,
+        onTap: () => closeModal()
+      });
+    }
+  }
+
   function renderActiveModal() {
     if (!ui.modalType) return;
+
+    if (ui.modalType === 'defeatSettlement') {
+      const cmr = getCampModalRenderers();
+      if (cmr) cmr.renderDefeatSettlement();
+      else renderSubpackageModalFallback('正在整理战局复盘……', true);
+      return;
+    }
+
+    if (ui.modalType === 'bag' || ui.modalType === 'potential' || ui.modalType === 'qiankunStash') {
+      const cmr = getCampModalRenderers();
+      if (cmr && typeof cmr.renderDiabloSlateModal === 'function') {
+        cmr.renderDiabloSlateModal(ui.modalType);
+      } else {
+        renderSubpackageModalFallback('正在展开暗黑石板……', true);
+      }
+      return;
+    }
+
+    if (ui.modalType === 'tavern') {
+      const T = AssetLoader.getSubpackageExport('pkg_tavern');
+      if (T) {
+        if (!ui.tavernSession) ui.tavernSession = T.createTavernSession(save);
+        T.renderTavernOverlay(ctx, canvas, metrics, save, ui.tavernSession, { drawButton, registerHit, onClose: closeModal, showToast });
+      } else { ctx.fillStyle = 'rgba(14,10,8,0.94)'; ctx.fillRect(0, 0, metrics.windowWidth, metrics.windowHeight); ctx.save(); ctx.fillStyle = '#fae2a6'; ctx.font = 'bold 14px serif'; ctx.textAlign = 'center'; ctx.fillText('正在载入村口酒肆……', metrics.windowWidth * 0.5, metrics.windowHeight * 0.48); ctx.restore(); }
+      return;
+    }
+
+    if (ui.modalType === 'settlement' || ui.modalType === 'lootLocker') {
+      const isSettle = ui.modalType === 'settlement';
+      const lockerMod = getLootLockerModule();
+      const finishOverlay = () => {
+        ui.lootLockerSession = null;
+        ui.lootLockerLoadState = null;
+        if (isSettle) {
+          closeSettlementAndRunFollowup();
+        } else {
+          closeModal();
+        }
+      };
+      if (!lockerMod) {
+        const w0 = metrics.windowWidth;
+        const h0 = metrics.windowHeight;
+        const ls = ui.lootLockerLoadState;
+        const isErr = Boolean(ls && ls.status === 'error');
+        ctx.fillStyle = 'rgba(12, 10, 8, 0.94)';
+        ctx.fillRect(0, 0, w0, h0);
+        registerHit('loot_locker_loading_guard', 0, 0, w0, h0, () => {});
+        ctx.save();
+        ctx.fillStyle = '#fae2a6';
+        ctx.font = 'bold 15px serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(isErr ? '秘匣画卷加载受阻，战利品已安全入账' : '正在展开商周秘匣……', w0 * 0.5, h0 * 0.44);
+        ctx.restore();
+        if (isErr && ls) {
+          drawButton('loot_locker_retry_btn', Math.round(w0 * 0.5 - 116), Math.round(h0 * 0.52), 108, 38, '重试加载', {
+            bg: 'rgba(132, 76, 20, 0.95)', border: '#ffd87a', fontSize: 12, radius: 8,
+            onTap: () => openLootLockerOverlay(ls.settlementData, ls.lockerOpts)
+          });
+          drawButton('loot_locker_safe_exit_btn', Math.round(w0 * 0.5 + 8), Math.round(h0 * 0.52), 116, 38, '返回营地', {
+            bg: 'rgba(66, 30, 24, 0.95)', border: '#d8a654', fontSize: 12, radius: 8,
+            onTap: finishOverlay
+          });
+        } else {
+          drawButton('loot_locker_safe_exit_btn', Math.round(w0 * 0.5 - 64), Math.round(h0 * 0.52), 128, 36, '先回营地', {
+            bg: 'rgba(66, 30, 24, 0.92)', border: '#d8a654', fontSize: 12, radius: 8,
+            onTap: finishOverlay
+          });
+        }
+        return;
+      }
+      if (!ui.lootLockerSession) {
+        const pendingLs = ui.lootLockerLoadState;
+        ui.lootLockerLoadState = null;
+        ui.lootLockerSession = lockerMod.createLockerSession(
+          (pendingLs && pendingLs.settlementData) || ui.settlement || {},
+          (pendingLs && pendingLs.lockerOpts) || {}
+        );
+        lockerMod.preloadLootSprites(canvas);
+        lockerMod.playChestOpenOnce(ui.lootLockerSession);
+      }
+      const menuTop = metrics.menuRect ? metrics.menuRect.top : (metrics.safeTop + 4);
+      const menuHeight = metrics.menuRect ? metrics.menuRect.height : 32;
+      const bagTargetY = Math.max(24, Math.round(menuTop + menuHeight * 0.5));
+      const showAddMiniappGuide = Boolean(
+        isSettle
+        && ui.settlement
+        && Number(ui.settlement.stageLevel) === 3
+        && !SaveContract.ensureRecallHooksState(save).myMiniappClaimed
+      );
+      lockerMod.renderLootLockerCeremony(ctx, canvas, metrics, save, ui.lootLockerSession, {
+        drawButton,
+        registerHit,
+        claimBtnId: isSettle ? 'settle_back_camp_btn' : 'loot_locker_claim_btn',
+        showAddMiniappGuide,
+        onOpenAddMiniapp: () => {
+          const curSess = ui.lootLockerSession;
+          if (curSess && !curSess.claimed && !curSess.cancelled) {
+            lockerMod.claimLockerRewards(save, curSess, { directGrantFull: !isSettle, bagTargetX: 48, bagTargetY });
+          }
+          finishOverlay();
+          openModal('myMiniapp', { bypassMvpSeal: true });
+        },
+        onSingleClaim: () => {
+          const curSess = ui.lootLockerSession;
+          if (!curSess || curSess.claimed || curSess.cancelled) return;
+          const res = lockerMod.claimLockerRewards(save, curSess, {
+            directGrantFull: !isSettle,
+            bagTargetX: 48,
+            bagTargetY
+          });
+          if (!res || !res.ok) return;
+          transferLockerOrbsToFlight(curSess);
+          showToast('整柜战利品已尽数收入行囊！');
+          finishOverlay();
+        }
+      });
+      return;
+    }
 
     const w = metrics.windowWidth;
     const h = metrics.windowHeight;
     const safeTop = metrics.safeTop;
     const safeBottom = metrics.safeBottom;
 
-    // 半透明暗墨遮罩（拦截底层营地主体区点击穿透，同时保留顶部安全区「乐/静」开关）
     ctx.fillStyle = 'rgba(5, 8, 12, 0.78)';
     ctx.fillRect(0, 0, w, h);
     registerHit('modal_backdrop_guard', 0, safeTop, w, Math.max(100, h - safeTop), () => {});
@@ -1104,13 +2245,15 @@ function createGameApp() {
     const mx = 10;
     const my = safeTop;
     const mw = w - 20;
-    const mh = Math.max(260, h - safeTop - safeBottom - 12);
+    const effModalBottom = Math.max(34, Number(safeBottom) || 0);
+    const mh = Math.max(260, h - safeTop - effModalBottom - 10);
 
     fillRoundRect(ctx, mx, my, mw, mh, 14, 'rgba(20, 24, 31, 0.97)', '#d4af68', 1.5);
 
     const titles = {
       newbieGift: '初入山海 · 新手大礼包',
-      potential: '潜能修行 · 四维自由加点',
+      qiankunStash: '乾坤大箱 · 传世储物宝匣',
+      potential: '修行加点 · 四维潜能与心法',
       quest: '苍梧遗卷 · 五幕主线任务',
       willow: '百步穿杨 · 每日射柳戏',
       dailyLots: '今日山海三签 · 守山日俸',
@@ -1118,8 +2261,8 @@ function createGameApp() {
       roster: '青松名士录 · 五美五杰',
       bondStory: '名士羁绊与山海绝学',
       teahouse: '清风茶馆 · 沈清茗',
-      herbarium: '山林药圃与本草丹炉 · 白芷',
-      smith: '灵脉挖矿与百炼铁匠铺 · 老胡',
+      herbarium: isMvpFeatureOn('ENABLE_ALCHEMY') ? '山林药圃 · 司巫沈清茗医馆与丹炉' : '山林药圃 · 司巫沈清茗医馆',
+      smith: isMvpFeatureOn('ENABLE_MINING') ? '灵脉挖矿与百炼铁匠铺 · 老胡' : '百炼铁匠铺 · 老胡',
       fishery: '古渡垂钓与跨游鱼篓 · 渔翁',
       shop: '山脚杂货、御膳灶台与冰窖',
       bag: '随身行囊与护身符专袋',
@@ -1127,7 +2270,9 @@ function createGameApp() {
       settlement: '本局猎获结算',
       encounter: '山海秘境奇遇',
       comfort: '迎客客栈 · 驱寒热汤',
-      bonfire: '青松篝火夜话'
+      bonfire: '青松篝火夜话',
+      suGuide: '司南百晓囊 · 灵使苏九黎',
+      myMiniapp: '添加到我的小程序 · 每日词缀试炼'
     };
 
     const headerH = 44;
@@ -1179,44 +2324,17 @@ function createGameApp() {
     const startY = bodyRect.y + 4 - ui.modalScrollY;
     let endY = startY;
 
-    if (ui.modalType === 'newbieGift') {
-      endY = drawNewbieGiftModal(bodyRect, startY);
-    } else if (ui.modalType === 'potential') {
-      endY = drawPotentialModal(bodyRect, startY);
-    } else if (ui.modalType === 'quest') {
-      endY = drawQuestModal(bodyRect, startY);
-    } else if (ui.modalType === 'willow') {
-      endY = drawWillowModal(bodyRect, startY);
-    } else if (ui.modalType === 'dailyLots') {
-      endY = drawDailyLotsModal(bodyRect, startY);
-    } else if (ui.modalType === 'towerContract') {
-      endY = drawTowerContractModal(bodyRect, startY);
-    } else if (ui.modalType === 'roster') {
-      endY = drawRosterModal(bodyRect, startY);
-    } else if (ui.modalType === 'bondStory') {
-      endY = drawBondStoryModal(bodyRect, startY);
-    } else if (ui.modalType === 'teahouse') {
-      endY = drawTeahouseModal(bodyRect, startY);
-    } else if (ui.modalType === 'herbarium') {
-      endY = drawHerbariumModal(bodyRect, startY);
-    } else if (ui.modalType === 'smith') {
-      endY = drawSmithModal(bodyRect, startY);
-    } else if (ui.modalType === 'fishery') {
-      endY = drawFisheryModal(bodyRect, startY);
-    } else if (ui.modalType === 'shop') {
-      endY = drawShopModal(bodyRect, startY);
-    } else if (ui.modalType === 'bag') {
-      endY = drawBagModal(bodyRect, startY);
-    } else if (ui.modalType === 'bestiary') {
-      endY = drawBestiaryModal(bodyRect, startY);
-    } else if (ui.modalType === 'settlement') {
-      endY = drawSettlementModal(bodyRect, startY);
-    } else if (ui.modalType === 'encounter') {
-      endY = drawEncounterModal(bodyRect, startY);
-    } else if (ui.modalType === 'comfort') {
-      endY = drawComfortModal(bodyRect, startY);
-    } else if (ui.modalType === 'bonfire') {
-      endY = drawBonfireModal(bodyRect, startY);
+    const cmr = getCampModalRenderers();
+    if (cmr) {
+      endY = cmr.renderModalBody(ui.modalType, bodyRect, startY);
+    } else {
+      AssetLoader.loadSingleSubpackage('pkg_loot', canvas, () => { renderFrame(); });
+      ctx.fillStyle = '#fae2a6';
+      ctx.font = 'bold 14px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('正在展开山海画卷……', bodyRect.x + bodyRect.w * 0.5, bodyRect.y + bodyRect.h * 0.45);
+      endY = startY + 120;
     }
 
     const contentH = endY - startY + 18;
@@ -1226,2717 +2344,11 @@ function createGameApp() {
     ctx.restore();
   }
 
-  function drawPotentialModal(rect, startY) {
-    let y = startY;
-    const prog = CharacterProgression.ensureProgressionState(save);
-    const effStats = SaveContract.computeEffectiveStats(save);
-    const expReq = CharacterProgression.getExpRequiredForLevel(prog.level);
-
-    // 顶部修行重数、历练条与待分配潜能
-    fillRoundRect(ctx, rect.x, y, rect.w, 86, 10, 'rgba(30, 26, 22, 0.94)', '#ffd479', 1.2);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffe599';
-    ctx.font = 'bold 14px serif';
-    const paragonStr = prog.paragonPoints > 0 ? ` · 封圣印记+${prog.paragonPoints}%寻宝` : '';
-    ctx.fillText(`当前境界：修行${prog.level}重（待分配潜能 ${prog.unspentPoints} 点）`, rect.x + 12, y + 10);
-    ctx.fillStyle = '#c4cdd6';
-    ctx.font = '11px sans-serif';
-    ctx.fillText(`历练进度：${prog.exp}/${expReq}${paragonStr}`, rect.x + 12, y + 32);
-    ctx.fillStyle = effStats.netResist < 0 ? '#ff8a75' : '#92f2c4';
-    ctx.fillText(
-      `总伤 ${effStats.atk} · 破甲 ${effStats.armorPen} · 蓄力提速+${Math.round(effStats.drawSpeedBonus * 100)}% · 净抗性 ${effStats.netResist}%`,
-      rect.x + 12,
-      y + 50
-    );
-    ctx.fillStyle = '#a8d8f0';
-    ctx.fillText(
-      `气血 ${effStats.maxHp} · 内力 ${effStats.qiCap} · 寻宝吉运 ${effStats.mf}% · 元素增伤+${Math.round((effStats.elemDmgBonus || 0) * 100)}%`,
-      rect.x + 12,
-      y + 67
-    );
-    ctx.restore();
-    y += 94;
-
-    const attrRows = [
-      { key: 'bili', name: '臂力', desc: '每点物理伤害加一点八，每满十五加一破甲硬直（重弓穿戴门槛）', color: '#ff9f43' },
-      { key: 'shenfa', name: '身法', desc: '提升拉弓蓄力速、要害容错半径与要害暴击（轻弓箭壶门槛）', color: '#7bdcb5' },
-      { key: 'gengu', name: '根骨', desc: '每点气血加六、受击稳固，每满五点加一成自然抗性（重甲门槛）', color: '#f28b82' },
-      { key: 'shenshi', name: '神识', desc: '每点内力加四、元素涂矢增伤，每满四点加一寻宝（灵弩秘佩门槛）', color: '#8ab4f8' }
-    ];
-
-    for (let i = 0; i < attrRows.length; i += 1) {
-      const row = attrRows[i];
-      const curVal = prog.attrs[row.key] || 15;
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(24, 30, 38, 0.92)', row.color, 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = row.color;
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(`${row.name}：${curVal}`, rect.x + 12, y + 8);
-      ctx.fillStyle = '#b9c6d4';
-      ctx.font = '10px sans-serif';
-      const dLines = wrapChineseLines(ctx, row.desc, rect.w - 118, 2);
-      for (let li = 0; li < dLines.length; li += 1) {
-        ctx.fillText(dLines[li], rect.x + 12, y + 27 + li * 13);
-      }
-      ctx.restore();
-
-      drawButton(`attr_add1_${row.key}`, rect.x + rect.w - 98, y + 16, 42, 28, '+1', {
-        disabled: prog.unspentPoints <= 0,
-        bg: 'rgba(42, 92, 68, 0.95)',
-        border: '#92f2c4',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          const res = CharacterProgression.allocateAttribute(save, row.key, 1);
-          SaveContract.persistSave(save);
-          if (res.ok) AudioManager.play('hit_crit');
-          showToast(res.message);
-        }
-      });
-      drawButton(`attr_add5_${row.key}`, rect.x + rect.w - 50, y + 16, 42, 28, '+5', {
-        disabled: prog.unspentPoints <= 0,
-        bg: 'rgba(148, 62, 28, 0.95)',
-        border: '#ffd479',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          const res = CharacterProgression.allocateAttribute(save, row.key, 5);
-          SaveContract.persistSave(save);
-          if (res.ok) AudioManager.play('hit_crit');
-          showToast(res.message);
-        }
-      });
-      y += 66;
-    }
-
-    // 标红提示因属性不足而暂封的已穿戴器械
-    for (let i = 0; i < SaveContract.EQUIPMENT_SLOTS.length; i += 1) {
-      const slot = SaveContract.EQUIPMENT_SLOTS[i];
-      const st = effStats.slotStates[slot];
-      if (st && st.item && st.attrSealed) {
-        fillRoundRect(ctx, rect.x, y, rect.w, 34, 8, 'rgba(92, 22, 22, 0.92)', '#ff6b6b', 1.2);
-        ctx.save();
-        ctx.fillStyle = '#ff9c9c';
-        ctx.font = 'bold 11px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`【${st.item.name}】${st.sealReason}（补足潜能即恢复）`, rect.x + 10, y + 17);
-        ctx.restore();
-        y += 40;
-      }
-    }
-
-    const pillQty = Math.floor(Number(save.materials && save.materials.item_xisui_pill) || 0);
-    const freeRespecLeft = Math.floor(Number(prog.freeRespecRemaining) || 0);
-    const respecBtnLabel = freeRespecLeft > 0
-      ? `白芷免费洗髓重置潜能（余 ${freeRespecLeft} 次）`
-      : `服洗髓易筋丹重置潜能（现有 ${pillQty} 枚）`;
-    const hasRespecRight = freeRespecLeft > 0 || pillQty > 0;
-    drawButton('respec_xisui_btn', rect.x, y + 4, rect.w, 36, respecBtnLabel, {
-      bg: hasRespecRight ? 'rgba(138, 42, 82, 0.95)' : 'rgba(48, 52, 60, 0.85)',
-      border: hasRespecRight ? '#ffd479' : '#7c8490',
-      fontSize: 12,
-      clipRect: rect,
-      onTap: () => {
-        const res = CharacterProgression.respecAttributes(save);
-        if (res.ok) {
-          SaveContract.persistSave(save);
-          AudioManager.play('sky_beam');
-        }
-        showToast(res.message);
-      }
-    });
-    y += 48;
-    return y;
-  }
-
-  function drawQuestModal(rect, startY) {
-    let y = startY;
-    const qView = QuestEngine.getCurrentQuestView(save);
-    const list = QuestEngine.getQuestListView(save);
-
-    // 若刚完成交卷领奖，置顶展示凯旋结案对白（outroLines）
-    if (ui.questOutroCard && Array.isArray(ui.questOutroCard.lines) && ui.questOutroCard.lines.length > 0) {
-      const oc = ui.questOutroCard;
-      ctx.font = '11px sans-serif';
-      const wrappedOutro = [];
-      for (let i = 0; i < oc.lines.length; i += 1) {
-        const wl = wrapChineseLines(ctx, oc.lines[i], rect.w - 24, 2);
-        for (let j = 0; j < wl.length; j += 1) wrappedOutro.push(wl[j]);
-      }
-      const ocH = 74 + wrappedOutro.length * 15;
-      fillRoundRect(ctx, rect.x, y, rect.w, ocH, 10, 'rgba(34, 46, 36, 0.96)', '#92f2c4', 1.4);
-      drawPortraitCircle(ctx, canvas, oc.npcId || 'su_yueniang', rect.x + 30, y + 30, 20, '#92f2c4');
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#a8ffd0';
-      ctx.font = 'bold 12px serif';
-      ctx.fillText(`凯旋结案 · 【${oc.title}】告成`, rect.x + 58, y + 10);
-      ctx.fillStyle = '#ffe28a';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`${oc.npcName || '青松名士'}：${String(oc.rewardSummary || '').slice(0, 24)}`, rect.x + 58, y + 28);
-      ctx.fillStyle = '#ecfff4';
-      ctx.font = '11px sans-serif';
-      for (let i = 0; i < wrappedOutro.length; i += 1) {
-        ctx.fillText(wrappedOutro[i], rect.x + 12, y + 58 + i * 15);
-      }
-      ctx.restore();
-      y += ocH + 8;
-    }
-
-    if (!qView.allCleared && qView.quest) {
-      const q = qView.quest;
-      const rawIntroLines = Array.isArray(qView.introLines) ? qView.introLines : ((q.dialogue && q.dialogue.lines) || []);
-      ctx.font = '11px sans-serif';
-      const wrappedIntro = [];
-      for (let i = 0; i < rawIntroLines.length; i += 1) {
-        const wl = wrapChineseLines(ctx, rawIntroLines[i], rect.w - 24, 2);
-        for (let j = 0; j < wl.length; j += 1) wrappedIntro.push(wl[j]);
-      }
-      const cardH = (qView.canClaim ? 140 : 132) + wrappedIntro.length * 15;
-      fillRoundRect(ctx, rect.x, y, rect.w, cardH, 10, 'rgba(30, 24, 20, 0.95)', '#ffd479', 1.3);
-      drawPortraitCircle(ctx, canvas, q.npcId, rect.x + 34, y + 36, 24, '#ffd479');
-
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffe28a';
-      ctx.font = 'bold 13px serif';
-      ctx.fillText(`${qView.act ? qView.act.title : '主线'} · 【${q.title}】`, rect.x + 66, y + 10);
-      ctx.fillStyle = '#92f2c4';
-      ctx.font = '10px sans-serif';
-      const statusBadge = qView.canClaim ? '目标已成·可领赏' : `进度 ${qView.progressCount}/${qView.targetCount}`;
-      ctx.fillText(`派发：${q.npcName} · 修行${q.requiredLevel}重 · ${statusBadge}`, rect.x + 66, y + 29);
-      ctx.fillStyle = '#e8dfd0';
-      ctx.font = '11px sans-serif';
-      for (let i = 0; i < wrappedIntro.length; i += 1) {
-        ctx.fillText(wrappedIntro[i], rect.x + 12, y + 66 + i * 15);
-      }
-      ctx.fillStyle = '#ffd166';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`永久赏格：${String(q.rewardSummary || '').slice(0, 28)}`, rect.x + 12, y + 66 + wrappedIntro.length * 15 + 4);
-      ctx.restore();
-
-      const choices = Array.isArray(qView.choices) ? qView.choices : ((q.dialogue && q.dialogue.choices) || []);
-      const btnY = y + cardH - 36;
-      if (qView.canClaim) {
-        drawButton('quest_claim_btn', rect.x + 10, btnY, rect.w - 20, 28, '交卷领赏 · 听取凯旋结案对白', {
-          bg: 'rgba(156, 48, 28, 0.96)',
-          border: '#ffe28a',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const res = QuestEngine.claimQuestReward(save, q.id, 0);
-            if (res.ok) {
-              SaveContract.persistSave(save);
-              AudioManager.play('sky_beam');
-              ui.questOutroCard = {
-                questId: res.questId,
-                title: res.title,
-                npcId: res.npcId,
-                npcName: res.npcName,
-                lines: res.outroLines || [],
-                rewardSummary: res.rewardSummary
-              };
-              ui.questLastReply = '';
-            }
-            showToast(res.message);
-          }
-        });
-      } else {
-        const halfW = (rect.w - 28) * 0.5;
-        for (let ci = 0; ci < Math.min(2, choices.length); ci += 1) {
-          const ch = choices[ci];
-          const tagPrefix = ch.tag ? `【${ch.tag}】` : '';
-          const btnText = `${tagPrefix}${ch.text}`.slice(0, 13);
-          drawButton(`quest_choice_${ci}`, rect.x + 10 + ci * (halfW + 8), btnY, halfW, 28, btnText, {
-            bg: 'rgba(38, 52, 66, 0.92)',
-            border: '#8ab4f8',
-            fontSize: 10,
-            clipRect: rect,
-            onTap: () => {
-              const seenRes = QuestEngine.markQuestIntroSeen(save, q.id, ci);
-              SaveContract.persistSave(save);
-              ui.questLastReply = (seenRes && seenRes.reply) || ch.reply || q.objectiveText;
-              showToast(ui.questLastReply);
-            }
-          });
-        }
-      }
-      y += cardH + 8;
-    }
-
-    if (ui.questLastReply) {
-      ctx.font = '11px sans-serif';
-      const repLines = wrapChineseLines(ctx, String(ui.questLastReply), rect.w - 20, 2);
-      const repH = 16 + repLines.length * 15;
-      fillRoundRect(ctx, rect.x, y, rect.w, repH, 8, 'rgba(32, 48, 42, 0.92)', '#92f2c4', 1);
-      ctx.save();
-      ctx.fillStyle = '#d8ffe8';
-      ctx.font = '11px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      for (let ri = 0; ri < repLines.length; ri += 1) {
-        ctx.fillText(repLines[ri], rect.x + 10, y + 8 + ri * 15);
-      }
-      ctx.restore();
-      y += repH + 6;
-    }
-
-    ctx.save();
-    ctx.fillStyle = '#f2d394';
-    ctx.font = 'bold 12px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(`五幕宿命主线总录（已成 ${qView.completedCount}/${qView.totalCount}）`, rect.x + 2, y);
-    ctx.restore();
-    y += 20;
-
-    for (let i = 0; i < list.length; i += 1) {
-      const item = list[i];
-      const statusText = item.status === 'claimed'
-        ? '已圆满'
-        : (item.status === 'ready_to_claim' ? '可领赏' : (item.status === 'active' ? '进行中' : `修行${item.requiredLevel}重`));
-      const borderColor = item.status === 'claimed'
-        ? 'rgba(123, 220, 181, 0.5)'
-        : (item.status === 'ready_to_claim' ? '#ffd479' : 'rgba(140, 150, 165, 0.35)');
-      fillRoundRect(ctx, rect.x, y, rect.w, 46, 8, 'rgba(22, 28, 36, 0.92)', borderColor, 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = item.status === 'claimed' ? '#92f2c4' : '#fae7c2';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.fillText(`${item.order}. 【${item.title}】(${statusText})`, rect.x + 10, y + 7);
-      ctx.fillStyle = '#aeb9c4';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(String(item.rewardSummary).slice(0, 26), rect.x + 10, y + 25);
-      ctx.restore();
-      y += 52;
-    }
-    return y;
-  }
-
-  function drawWillowModal(rect, startY) {
-    let y = startY;
-    if (!ui.willowSession) {
-      ui.willowSession = CampProfessions.createWillowArcherySession(save);
-    }
-    const ws = ui.willowSession;
-    fillRoundRect(ctx, rect.x, y, rect.w, 62, 10, 'rgba(26, 42, 34, 0.94)', '#81c995', 1.2);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#d8ffe4';
-    ctx.font = 'bold 13px serif';
-    ctx.fillText(`百步穿杨·射柳戏 · 余时 ${Math.ceil(ws.timeLeftSec)}秒 · 柳箭 ${ws.arrowsLeft}`, rect.x + 12, y + 10);
-    ctx.fillStyle = '#a8d4bc';
-    ctx.font = '11px sans-serif';
-    ctx.fillText(`每日固定天象种子靶场 · 零反击解压 · 当前得分 ${ws.score}`, rect.x + 12, y + 34);
-    ctx.restore();
-    y += 70;
-
-    for (let i = 0; i < ws.targets.length; i += 1) {
-      const t = ws.targets[i];
-      fillRoundRect(ctx, rect.x, y, rect.w, 72, 9, 'rgba(22, 30, 38, 0.92)', t.hit ? '#7bdcb5' : '#ffd479', 1.1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = t.hit ? '#92f2c4' : '#ffe28a';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`${i + 1}. ${t.name}${t.hit ? ' · 已巧中！' : ''}`, rect.x + 10, y + 8);
-      ctx.fillStyle = '#b4c2d0';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(t.hint, rect.x + 10, y + 26);
-      // 游动标尺指示
-      const barX = rect.x + 10;
-      const barW = rect.w - 92;
-      fillRoundRect(ctx, barX, y + 46, barW, 12, 5, 'rgba(14, 18, 24, 0.9)', '#6b7888', 1);
-      ctx.fillStyle = 'rgba(123, 220, 181, 0.45)';
-      ctx.fillRect(barX + barW * 0.25, y + 47, barW * 0.50, 10);
-      const px = barX + barW * clamp(t.posX / 100, 0.05, 0.95);
-      ctx.fillStyle = t.hit ? '#7bdcb5' : '#ffd479';
-      ctx.fillRect(px - 3, y + 44, 6, 16);
-      ctx.restore();
-
-      drawButton(`willow_shoot_${i}`, rect.x + rect.w - 72, y + 20, 62, 30, t.hit ? '已中' : '放箭', {
-        disabled: t.hit || !ws.active || ws.arrowsLeft <= 0,
-        bg: 'rgba(156, 52, 30, 0.95)',
-        border: '#ffd479',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          const out = CampProfessions.shootWillowTarget(save, ws, i);
-          if (out.ok) {
-            SaveContract.persistSave(save);
-            AudioManager.play(out.hit ? 'hit_crit' : 'arrow_shot');
-          }
-          showToast(out.message);
-        }
-      });
-      y += 80;
-    }
-
-    const remainingT = ws.targets.filter((x) => !x.hit).length;
-    if (remainingT === 1 && ws.arrowsLeft === 0 && !ws.extraUsed) {
-      drawButton('willow_extra_arrows_btn', rect.x, y, rect.w, 34, '差一靶未中：补领追风箭二支', {
-        bg: 'rgba(148, 56, 26, 0.96)',
-        border: '#ffe28a',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          CampProfessions.claimWillowExtraArrows(save, ws, {}, (r) => {
-            if (r.ok) {
-              SaveContract.persistSave(save);
-              AudioManager.play('sky_beam');
-            }
-            showToast(r.message);
-          });
-        }
-      });
-      y += 42;
-    }
-
-    drawButton('willow_restart_btn', rect.x, y, rect.w, 32, '重开一局射柳练手', {
-      bg: 'rgba(42, 62, 74, 0.92)',
-      border: '#8ab4f8',
-      fontSize: 12,
-      clipRect: rect,
-      onTap: () => {
-        ui.willowSession = CampProfessions.createWillowArcherySession(save);
-        showToast('新靶已悬好，五支柳箭请试锋！');
-      }
-    });
-    return y + 40;
-  }
-
-  function drawDailyLotsModal(rect, startY) {
-    let y = startY;
-    const view = CampProfessions.getDailyThreeLotsView(save);
-    fillRoundRect(ctx, rect.x, y, rect.w, 58, 10, 'rgba(34, 28, 22, 0.94)', '#ffd479', 1.2);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffe599';
-    ctx.font = 'bold 13px serif';
-    ctx.fillText(`今日山海三签（已完成 ${view.doneCount}/${view.totalCount}）`, rect.x + 12, y + 10);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '11px sans-serif';
-    ctx.fillText('约三分钟轻松打满三签，一键领【守山日俸匣】', rect.x + 12, y + 32);
-    ctx.restore();
-    y += 66;
-
-    for (let i = 0; i < view.goals.length; i += 1) {
-      const g = view.goals[i];
-      fillRoundRect(ctx, rect.x, y, rect.w, 48, 8, 'rgba(24, 30, 38, 0.92)', g.done ? '#7bdcb5' : 'rgba(216, 182, 118, 0.4)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = g.done ? '#92f2c4' : '#f4e6cc';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`${i + 1}. ${g.label}`, rect.x + 12, y + 24);
-      ctx.textAlign = 'right';
-      ctx.fillStyle = g.done ? '#92f2c4' : '#ffd479';
-      ctx.fillText(`${g.current}/${g.target}`, rect.x + rect.w - 12, y + 24);
-      ctx.restore();
-      y += 56;
-    }
-
-    drawButton('claim_daily_lots_btn', rect.x, y + 4, rect.w, 38, view.claimed ? '今日守山日俸匣已领' : '一键领取【守山日俸匣】', {
-      disabled: !view.canClaim,
-      bg: view.canClaim ? 'rgba(176, 54, 28, 0.96)' : 'rgba(54, 58, 66, 0.88)',
-      border: view.canClaim ? '#ffe28a' : '#808892',
-      fontSize: 13,
-      clipRect: rect,
-      onTap: () => {
-        const res = CampProfessions.claimDailyThreeLotsReward(save);
-        if (res.ok) {
-          SaveContract.persistSave(save);
-          AudioManager.play('sky_beam');
-        }
-        showToast(res.message);
-      }
-    });
-    return y + 50;
-  }
-
-  function drawTowerContractModal(rect, startY) {
-    let y = startY;
-    const weekly = OnlineSeedSync.getCachedWeeklyConfig();
-    const unlocked = TowerController.isJieDuUnlocked(save);
-    if (!save.tower.selectedJieDuContracts || typeof save.tower.selectedJieDuContracts !== 'object') {
-      save.tower.selectedJieDuContracts = { wind_turbulence: false, phantom_mirror: false, iron_shell: false };
-    }
-    const sel = save.tower.selectedJieDuContracts;
-    const curJieDu = TowerController.computeTowerJieDu(sel);
-
-    fillRoundRect(ctx, rect.x, y, rect.w, 68, 10, 'rgba(34, 22, 44, 0.94)', '#c084fc', 1.2);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#e9d5ff';
-    ctx.font = 'bold 13px serif';
-    ctx.fillText(`本周天象：${weekly.weatherTheme.label}`, rect.x + 12, y + 10);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '11px sans-serif';
-    ctx.fillText(`当前不周劫数：第 ${curJieDu} 劫（古宝掉率递增 · 历史最高 ${save.tower.highestJieDuCleared || 0} 劫）`, rect.x + 12, y + 32);
-    ctx.fillStyle = '#ffd479';
-    ctx.font = '10px sans-serif';
-    ctx.fillText(unlocked ? '自由勾选下方劫度契约，每升一劫古宝权重提升' : '首通通天塔第十层或踏入荒神境后解锁不周劫数', rect.x + 12, y + 50);
-    ctx.restore();
-    y += 76;
-
-    const list = ((allData.professions && allData.professions.towerContracts && allData.professions.towerContracts.contracts) || []);
-    for (let i = 0; i < list.length; i += 1) {
-      const c = list[i];
-      const on = Boolean(sel[c.id]);
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, on ? 'rgba(72, 32, 92, 0.94)' : 'rgba(24, 30, 38, 0.92)', on ? '#e879f9' : 'rgba(150, 140, 170, 0.4)', 1.2);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = on ? '#f5d0fe' : '#e2e8f0';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`${c.name}（+${c.jieDuWeight}劫 · 掉宝+${c.dropBonusPct}%）`, rect.x + 10, y + 8);
-      ctx.fillStyle = '#b4c2d0';
-      ctx.font = '10px sans-serif';
-      const clines = wrapChineseLines(ctx, c.desc, rect.w - 86, 2);
-      for (let li = 0; li < clines.length; li += 1) {
-        ctx.fillText(clines[li], rect.x + 10, y + 27 + li * 13);
-      }
-      ctx.restore();
-
-      drawButton(`tower_ct_${c.id}`, rect.x + rect.w - 68, y + 16, 58, 28, on ? '已启' : '勾选', {
-        disabled: !unlocked,
-        bg: on ? 'rgba(154, 48, 122, 0.95)' : 'rgba(42, 48, 60, 0.9)',
-        border: on ? '#ffd479' : '#94a3b8',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          sel[c.id] = !sel[c.id];
-          SaveContract.persistSave(save);
-          AudioManager.play('hit_meat');
-          showToast(`已${sel[c.id] ? '开启' : '取消'}契约【${c.name}】`);
-        }
-      });
-      y += 68;
-    }
-
-    drawButton('tower_enter_with_jiedu', rect.x, y + 4, rect.w, 36, `携第 ${curJieDu} 劫契约踏入通天塔`, {
-      disabled: !SaveContract.isTowerUnlocked(save) || SaveContract.getTowerRemainingRuns(save) <= 0,
-      bg: 'rgba(148, 42, 92, 0.96)',
-      border: '#ffd479',
-      fontSize: 13,
-      clipRect: rect,
-      onTap: () => {
-        startTowerHunt({ startFloor: 1, contracts: sel });
-      }
-    });
-    return y + 48;
-  }
-
-  function drawRosterModal(rect, startY) {
-    let y = startY;
-    const chars = (allData.characters && allData.characters.characters) || [];
-    const greetings = (allData.dialogues && allData.dialogues.campGreetings) || {};
-
-    for (let i = 0; i < chars.length; i += 1) {
-      const ch = chars[i];
-      const bond = StoryEngine.getCharacterBondView(save, ch.id);
-      const greet = greetings[ch.id] || { quote: ch.bio || '', btn: '拜访名士' };
-      const cardH = 92;
-
-      fillRoundRect(ctx, rect.x, y, rect.w, cardH, 10, 'rgba(28, 34, 44, 0.92)', 'rgba(214, 178, 114, 0.36)', 1);
-      drawPortraitCircle(ctx, canvas, ch.id, rect.x + 32, y + 40, 24, ch.themeColor || '#e6be74');
-
-      const tx = rect.x + 64;
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#fae7c2';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(`${ch.name} · ${ch.title}`, tx, y + 8);
-
-      ctx.fillStyle = '#92e6c8';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`${bond.tierLabel}（羁绊 ${bond.affinity}/${bond.nextThreshold}）`, tx, y + 26);
-
-      ctx.fillStyle = '#c4cdd6';
-      ctx.font = '11px sans-serif';
-      const lines = wrapChineseLines(ctx, greet.quote, rect.w - 72, 2);
-      for (let li = 0; li < lines.length; li += 1) {
-        ctx.fillText(lines[li], tx, y + 42 + li * 13);
-      }
-      ctx.restore();
-
-      const btnW = Math.floor((rect.w - 74) * 0.48);
-      drawButton(`roster_bond_${ch.id}`, tx, y + 66, btnW, 20, '羁绊绝学', {
-        bg: 'rgba(42, 66, 86, 0.92)',
-        border: '#7cc4fa',
-        fontSize: 10,
-        radius: 5,
-        clipRect: rect,
-        onTap: () => {
-          openModal('bondStory', { charId: ch.id });
-        }
-      });
-
-      drawButton(`roster_act_${ch.id}`, tx + btnW + 6, y + 66, rect.w - 68 - btnW - 6, 20, greet.btn.slice(0, 8), {
-        bg: 'rgba(136, 48, 30, 0.92)',
-        border: '#f0c478',
-        fontSize: 10,
-        radius: 5,
-        clipRect: rect,
-        onTap: () => {
-          AudioManager.playVoice(ch.id);
-          if (ch.id === 'heroine_archer' || ch.id === 'hero_hunter') {
-            save.heroId = ch.id;
-            SaveContract.persistSave(save);
-            showToast(`已切换由【${ch.name}】披挂出战！`);
-            closeModal();
-          } else if (ch.id === 'su_yueniang') {
-            openModal('shop', { shopTab: 'cellar' });
-          } else if (ch.id === 'lu_qingzhou') {
-            openModal('shop', { shopTab: 'supplies' });
-          } else if (ch.id === 'shen_qingming') {
-            openModal('teahouse');
-          } else if (ch.id === 'bai_zhi') {
-            openModal('herbarium');
-          } else if (ch.id === 'tieshou_laohu') {
-            if (save.difficulty === 'normal') {
-              showToast('老胡铁匠铺需在【凶兽境】或【荒神境】开炉');
-            } else {
-              openModal('smith');
-            }
-          } else if (ch.id === 'river_fisher') {
-            openModal('fishery');
-          } else {
-            showToast(`【${ch.name}】山海猎诀已铭记于心！`);
-          }
-        }
-      });
-
-      y += cardH + 8;
-    }
-    return y;
-  }
-
-  function drawBondStoryModal(rect, startY) {
-    let y = startY;
-    const bond = StoryEngine.getCharacterBondView(save, ui.selectedCharId);
-
-    fillRoundRect(ctx, rect.x, y, rect.w, 86, 10, 'rgba(30, 36, 46, 0.94)', '#e2ba70', 1.2);
-    drawPortraitCircle(ctx, canvas, bond.charId, rect.x + 38, y + 43, 28, '#f0cc7c');
-
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#fae7c2';
-    ctx.font = 'bold 15px serif';
-    ctx.fillText(`${bond.name} · ${bond.title}`, rect.x + 76, y + 12);
-    ctx.fillStyle = '#92f2c4';
-    ctx.font = '12px sans-serif';
-    ctx.fillText(`${bond.tierLabel}（${bond.affinity}/${bond.nextThreshold}）`, rect.x + 76, y + 34);
-    ctx.restore();
-
-    drawButton('bond_visit_btn', rect.x + 76, y + 54, rect.w - 86, 24, '奉茶论道（耗十二猎金加十二羁绊）', {
-      bg: 'rgba(148, 52, 32, 0.95)',
-      border: '#ffd275',
-      fontSize: 11,
-      radius: 6,
-      clipRect: rect,
-      onTap: () => {
-        const res = StoryEngine.cordialVisitInCamp(save, bond.charId);
-        SaveContract.persistSave(save);
-        if (res.ok) {
-          AudioManager.play(res.bondRes && res.bondRes.leveledUp ? 'sky_beam' : 'hit_crit');
-          AudioManager.playVoice(bond.charId);
-        }
-        showToast(res.message);
-      }
-    });
-    y += 96;
-
-    // 苍梧子之谜 · 当前剧情阶段专属证言
-    const testimony = QuestEngine.getNpcTestimony(save, bond.charId);
-    if (testimony && Array.isArray(testimony.lines) && testimony.lines.length > 0) {
-      const tText = testimony.lines.join(' ');
-      ctx.font = '11px sans-serif';
-      const tLines = wrapChineseLines(ctx, tText, rect.w - 20, 4);
-      const tH = 28 + tLines.length * 15;
-      fillRoundRect(ctx, rect.x, y, rect.w, tH, 8, 'rgba(38, 28, 24, 0.92)', '#e6be74', 1.1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffd479';
-      ctx.font = 'bold 11px serif';
-      ctx.fillText('旧日证言 · 苍梧残迹', rect.x + 10, y + 7);
-      ctx.fillStyle = '#f0e2c8';
-      ctx.font = '11px sans-serif';
-      for (let ti = 0; ti < tLines.length; ti += 1) {
-        ctx.fillText(tLines[ti], rect.x + 10, y + 24 + ti * 15);
-      }
-      ctx.restore();
-      y += tH + 8;
-    }
-
-    // 知己 / 同心绝学卡
-    const passiveLines = [
-      { label: bond.confidantUnlocked ? '【已激活】' : '【羁绊三十解锁】', text: bond.confidantDesc, ok: bond.confidantUnlocked },
-      { label: bond.soulmateUnlocked ? '【已激活】' : '【羁绊七十解锁】', text: bond.soulmateDesc, ok: bond.soulmateUnlocked }
-    ];
-    for (let i = 0; i < passiveLines.length; i += 1) {
-      const p = passiveLines[i];
-      ctx.font = '11px sans-serif';
-      const lines = wrapChineseLines(ctx, `${p.label}${p.text}`, rect.w - 20, 3);
-      const boxH = 16 + lines.length * 15;
-      fillRoundRect(ctx, rect.x, y, rect.w, boxH, 8, p.ok ? 'rgba(30, 62, 52, 0.85)' : 'rgba(26, 30, 38, 0.82)', p.ok ? '#7bdcb5' : 'rgba(150, 145, 130, 0.35)', 1);
-      ctx.save();
-      ctx.fillStyle = p.ok ? '#d2ffe9' : '#aeb7c2';
-      ctx.font = '11px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      for (let li = 0; li < lines.length; li += 1) {
-        ctx.fillText(lines[li], rect.x + 10, y + 8 + li * 15);
-      }
-      ctx.restore();
-      y += boxH + 8;
-    }
-
-    // 三阶羁绊剧情
-    for (let i = 0; i < bond.stories.length; i += 1) {
-      const st = bond.stories[i];
-      ctx.font = '11px sans-serif';
-      const body = st.unlocked ? st.narrative : `羁绊达到 ${st.unlockAffinity} 点后开启此卷往事。`;
-      const lines = wrapChineseLines(ctx, body, rect.w - 20, 5);
-      const boxH = 30 + lines.length * 15;
-      fillRoundRect(ctx, rect.x, y, rect.w, boxH, 8, 'rgba(26, 32, 40, 0.9)', 'rgba(214, 178, 114, 0.3)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = st.unlocked ? '#f4d694' : '#8b95a0';
-      ctx.font = 'bold 12px serif';
-      ctx.fillText(st.title, rect.x + 10, y + 8);
-      ctx.fillStyle = st.unlocked ? '#d8dfe6' : '#7d8894';
-      ctx.font = '11px sans-serif';
-      for (let li = 0; li < lines.length; li += 1) {
-        ctx.fillText(lines[li], rect.x + 10, y + 26 + li * 15);
-      }
-      ctx.restore();
-      y += boxH + 8;
-    }
-
-    return y;
-  }
-
-  function drawTeahouseModal(rect, startY) {
-    let y = startY;
-    const teaCfg = (allData.dialogues && allData.dialogues.shenQingmingTeahouse) || {};
-
-    // 沈清茗导语卡
-    fillRoundRect(ctx, rect.x, y, rect.w, 72, 10, 'rgba(26, 36, 34, 0.92)', '#81c995', 1.1);
-    drawPortraitCircle(ctx, canvas, 'shen_qingming', rect.x + 34, y + 36, 24, '#81c995');
-    ctx.save();
-    ctx.fillStyle = '#dff7e6';
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const gLines = wrapChineseLines(ctx, teaCfg.greeting || '', rect.w - 76, 4);
-    for (let i = 0; i < gLines.length; i += 1) {
-      ctx.fillText(gLines[i], rect.x + 66, y + 10 + i * 14);
-    }
-    ctx.restore();
-    y += 80;
-
-    // 十五秒《茶经》斗茶面板
-    if (ui.teaQuiz.active && ui.teaQuiz.currentQ) {
-      const q = ui.teaQuiz.currentQ;
-      fillRoundRect(ctx, rect.x, y, rect.w, 136, 10, 'rgba(34, 48, 42, 0.96)', '#ffd479', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffd479';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(`《茶经》斗茶 第${ui.teaQuiz.stepIndex + 1}/3题 · 余${Math.ceil(ui.teaQuiz.timeLeft)}秒`, rect.x + 12, y + 10);
-      ctx.fillStyle = '#f8f2e4';
-      ctx.font = '12px sans-serif';
-      const qLines = wrapChineseLines(ctx, q.question, rect.w - 24, 2);
-      for (let i = 0; i < qLines.length; i += 1) {
-        ctx.fillText(qLines[i], rect.x + 12, y + 32 + i * 16);
-      }
-      ctx.restore();
-
-      const pickAns = (ansCode) => {
-        if (!ui.teaQuiz.active || !ui.teaQuiz.currentQ) return;
-        if (ansCode !== ui.teaQuiz.currentQ.answer) {
-          ui.teaQuiz.active = false;
-          showToast('此题略差毫厘，沈清茗笑邀小友再试！');
-          return;
-        }
-        const nextIdx = ui.teaQuiz.stepIndex + 1;
-        if (nextIdx >= ui.teaQuiz.questions.length) {
-          ui.teaQuiz.active = false;
-          const menu = teaCfg.teaMenu || [];
-          const gift = menu[Math.floor(Math.random() * menu.length)];
-          if (gift) {
-            SaveContract.applyNextRoundBuff(
-              save,
-              Object.assign({ teaId: gift.id, teaName: `${gift.name}（斗茶赠饮）`, atkBonus: 0 }, gift.effects)
-            );
-            AudioManager.play('sky_beam');
-            showToast(`三题全中！获赠免费【${gift.name}】茶韵！`);
-          }
-          return;
-        }
-        ui.teaQuiz.stepIndex = nextIdx;
-        ui.teaQuiz.currentQ = ui.teaQuiz.questions[nextIdx];
-        AudioManager.play('hit_crit');
-      };
-
-      drawButton('tea_quiz_opt_a', rect.x + 12, y + 70, rect.w - 24, 26, `选项甲：${q.optA}`, {
-        bg: 'rgba(54, 82, 70, 0.95)',
-        border: '#92f2c4',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => pickAns('A')
-      });
-      drawButton('tea_quiz_opt_b', rect.x + 12, y + 102, rect.w - 24, 26, `选项乙：${q.optB}`, {
-        bg: 'rgba(54, 82, 70, 0.95)',
-        border: '#92f2c4',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => pickAns('B')
-      });
-      y += 144;
-    } else if (ui.teaBrew && ui.teaBrew.active) {
-      // 文武煎茶实时候汤面板
-      const tb = ui.teaBrew;
-      fillRoundRect(ctx, rect.x, y, rect.w, 128, 10, 'rgba(34, 44, 48, 0.96)', '#92f2c4', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffd479';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(`文武煎茶 · ${tb.stageTitle}（余${tb.timeLeft.toFixed(1)}秒）`, rect.x + 12, y + 10);
-      ctx.fillStyle = '#d4e2ea';
-      ctx.font = '11px sans-serif';
-      ctx.fillText(tb.stageHint, rect.x + 12, y + 30);
-      ctx.restore();
-
-      // 沸度条（55~78% 为极品二沸最佳区）
-      const barX = rect.x + 12;
-      const barY = y + 52;
-      const barW = rect.w - 24;
-      fillRoundRect(ctx, barX, barY, barW, 18, 6, 'rgba(18, 22, 28, 0.9)', '#7b8a96', 1);
-      ctx.fillStyle = 'rgba(123, 220, 181, 0.35)';
-      ctx.fillRect(barX + barW * 0.55, barY + 1, barW * 0.23, 16);
-      fillRoundRect(ctx, barX + 1, barY + 2, Math.max(4, barW * (tb.boilPct / 100) - 2), 14, 4, '#ffd166', null, 0);
-
-      const bW = Math.floor((rect.w - 36) / 3);
-      drawButton('tea_brew_fire', rect.x + 12, y + 84, bW, 30, tb.fireMode === 'wu' ? '切文火慢煎' : '催武火急沸', {
-        bg: 'rgba(54, 72, 92, 0.95)',
-        border: '#7cc4fa',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          if (!ui.teaBrew || !ui.teaBrew.active) return;
-          CampMinigames.toggleTeaFireMode(ui.teaBrew);
-        }
-      });
-      drawButton('tea_brew_lock', rect.x + 18 + bW, y + 84, bW, 30, '投茶定汤', {
-        bg: 'rgba(154, 52, 30, 0.95)',
-        border: '#ffd479',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          if (!ui.teaBrew || !ui.teaBrew.active) return;
-          const curBrew = ui.teaBrew;
-          ui.teaBrew = null;
-          const out = CampMinigames.finalizeTeaBrew(save, curBrew, false);
-          if (!out) return;
-          if (out.ok) AudioManager.play('sky_beam');
-          showToast(out.message);
-        }
-      });
-      drawButton('tea_brew_skip', rect.x + 24 + bW * 2, y + 84, bW, 30, '一键直出', {
-        bg: 'rgba(62, 62, 62, 0.9)',
-        border: '#b8b0a0',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          if (!ui.teaBrew || !ui.teaBrew.active) return;
-          const curBrew = ui.teaBrew;
-          ui.teaBrew = null;
-          const out = CampMinigames.finalizeTeaBrew(save, curBrew, true);
-          if (!out) return;
-          if (out.ok) AudioManager.play('hit_crit');
-          showToast(out.message);
-        }
-      });
-      y += 136;
-    } else {
-      const halfW = (rect.w - 8) * 0.5;
-      drawButton('start_tea_quiz', rect.x, y, halfW, 34, '十五秒《茶经》斗茶', {
-        bg: 'rgba(40, 88, 66, 0.95)',
-        border: '#81c995',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          const bank = (teaCfg.teaQuizBank || []).slice();
-          const picked = [];
-          while (picked.length < 3 && bank.length > 0) {
-            picked.push(bank.splice(Math.floor(Math.random() * bank.length), 1)[0]);
-          }
-          ui.teaBrew = null;
-          ui.teaQuiz = {
-            active: true,
-            stepIndex: 0,
-            timeLeft: teaCfg.quizDurationSec || 15,
-            questions: picked,
-            currentQ: picked[0] || null
-          };
-          showToast('十五秒《茶经》斗茶开启，三题全中免费赠佳茗！');
-        }
-      });
-      drawButton('start_wenwu_brew', rect.x + halfW + 8, y, halfW, 34, '文武煎茶（十六猎金）', {
-        bg: 'rgba(136, 56, 30, 0.95)',
-        border: '#ffd166',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          if (save.gold < 16) {
-            showToast('开炉文武煎茶需十六猎金');
-            return;
-          }
-          ui.teaQuiz.active = false;
-          ui.teaBrew = CampMinigames.createTeaBrewGame();
-        }
-      });
-      y += 42;
-    }
-
-    // 三盏现点灵茶单
-    const menu = teaCfg.teaMenu || [];
-    for (let i = 0; i < menu.length; i += 1) {
-      const t = menu[i];
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(26, 32, 40, 0.92)', 'rgba(129, 201, 149, 0.4)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#f8e6c2';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(t.name, rect.x + 10, y + 8);
-      ctx.fillStyle = '#b4c6d4';
-      ctx.font = '10px sans-serif';
-      const lines = wrapChineseLines(ctx, t.buffDesc, rect.w - 94, 2);
-      for (let li = 0; li < lines.length; li += 1) {
-        ctx.fillText(lines[li], rect.x + 10, y + 27 + li * 13);
-      }
-      ctx.restore();
-
-      drawButton(`buy_tea_${t.id}`, rect.x + rect.w - 76, y + 16, 66, 28, `${t.cost}猎金`, {
-        bg: 'rgba(42, 78, 62, 0.95)',
-        border: '#81c995',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          if (save.gold < t.cost) {
-            showToast(`猎金不足，需${t.cost}猎金`);
-            return;
-          }
-          save.gold -= t.cost;
-          SaveContract.applyNextRoundBuff(
-            save,
-            Object.assign({ teaId: t.id, teaName: t.name, atkBonus: 0 }, t.effects)
-          );
-          AudioManager.play('hit_crit');
-          showToast(`清茗奉茶：【${t.name}】将在下一局生效！`);
-        }
-      });
-      y += 68;
-    }
-
-    return y;
-  }
-
-  function drawHerbariumModal(rect, startY) {
-    let y = startY;
-    const hCfg = (allData.dialogues && allData.dialogues.baiZhiHerbarium) || {};
-    const entries = hCfg.entries || [];
-    const cur = entries[ui.herbBookIdx % Math.max(1, entries.length)] || null;
-
-    fillRoundRect(ctx, rect.x, y, rect.w, 84, 10, 'rgba(24, 38, 34, 0.92)', '#7bdcb5', 1.1);
-    drawPortraitCircle(ctx, canvas, 'bai_zhi', rect.x + 34, y + 40, 24, '#7bdcb5');
-    ctx.save();
-    ctx.fillStyle = '#dff9ee';
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const gLines = wrapChineseLines(ctx, hCfg.greeting || '', rect.w - 76, 3);
-    for (let i = 0; i < gLines.length; i += 1) {
-      ctx.fillText(gLines[i], rect.x + 66, y + 10 + i * 14);
-    }
-    ctx.restore();
-
-    drawButton('herb_claim_btn', rect.x + 66, y + 54, rect.w - 76, 24, '采收药圃晨露津贴', {
-      bg: 'rgba(38, 92, 68, 0.95)',
-      border: '#92f2c4',
-      fontSize: 12,
-      clipRect: rect,
-      onTap: () => {
-        const res = SaveContract.claimOfflineHerbGarden(save);
-        if (res.ok) AudioManager.play('hit_crit');
-        showToast(res.message);
-      }
-    });
-    y += 94;
-
-    if (cur) {
-      fillRoundRect(ctx, rect.x, y, rect.w, 168, 10, 'rgba(26, 32, 40, 0.94)', 'rgba(220, 188, 120, 0.45)', 1.2);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#f6dca0';
-      ctx.font = 'bold 14px serif';
-      ctx.fillText(`《山海本草》 ${cur.title}（${ui.herbBookIdx + 1}/${entries.length}）`, rect.x + 12, y + 12);
-      ctx.fillStyle = '#92f2c4';
-      ctx.font = '11px sans-serif';
-      ctx.fillText(`产地：${cur.origin}`, rect.x + 12, y + 36);
-      ctx.fillStyle = '#ffd479';
-      ctx.fillText(`药效：${cur.effect}`, rect.x + 12, y + 54);
-      ctx.fillStyle = '#d4dde6';
-      ctx.font = '12px sans-serif';
-      const lLines = wrapChineseLines(ctx, cur.lore, rect.w - 24, 5);
-      for (let i = 0; i < lLines.length; i += 1) {
-        ctx.fillText(lLines[i], rect.x + 12, y + 78 + i * 16);
-      }
-      ctx.restore();
-      y += 178;
-
-      const halfW = (rect.w - 10) * 0.5;
-      drawButton('herb_prev_btn', rect.x, y, halfW, 30, '上一卷', {
-        bg: 'rgba(42, 52, 64, 0.92)',
-        border: '#c4b494',
-        clipRect: rect,
-        onTap: () => {
-          ui.herbBookIdx = (ui.herbBookIdx - 1 + entries.length) % entries.length;
-        }
-      });
-      drawButton('herb_next_btn', rect.x + halfW + 10, y, halfW, 30, '下一卷', {
-        bg: 'rgba(42, 52, 64, 0.92)',
-        border: '#c4b494',
-        clipRect: rect,
-        onTap: () => {
-          ui.herbBookIdx = (ui.herbBookIdx + 1) % entries.length;
-        }
-      });
-      y += 38;
-    }
-
-    // 贰 · 本草丹炉炼金（八卦丹炉寒热药性交替扇风/凝露 -> 元素涂矢膏/太虚紫金丹/洗髓易筋丹）
-    const activeCoat = (save.professions && save.professions.alchemy && save.professions.alchemy.activeCoating) || { id: '', name: '', charges: 0 };
-    ctx.save();
-    ctx.fillStyle = '#92f2c4';
-    ctx.font = 'bold 12px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const coatTag = activeCoat.charges > 0 ? `已涂【${activeCoat.name}】余${activeCoat.charges}矢` : '未涂元素附魔膏';
-    ctx.fillText(`贰 · 本草丹炉炼金（${coatTag}）`, rect.x + 2, y + 6);
-    ctx.restore();
-    y += 26;
-
-    if (ui.alchemySession && ui.alchemySession.active) {
-      const as = ui.alchemySession;
-      fillRoundRect(ctx, rect.x, y, rect.w, 108, 10, 'rgba(26, 42, 38, 0.96)', '#92f2c4', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffe28a';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`八卦丹炉：${as.recipeName}（第${as.phaseIdx + 1}/${as.totalPhases}转 · 稳定${as.stability}%）`, rect.x + 10, y + 10);
-      ctx.fillStyle = '#c8f8e4';
-      ctx.font = '11px sans-serif';
-      const hintTxt = as.neededAction === 'fan' ? '当前药性偏寒，请点【扇风】提丹火！' : '当前炉火偏炽，请点【凝露】镇丹气！';
-      ctx.fillText(hintTxt, rect.x + 10, y + 32);
-      ctx.restore();
-
-      const halfW = (rect.w - 28) * 0.5;
-      drawButton('alchemy_act_fan', rect.x + 10, y + 60, halfW, 34, '扇风提火', {
-        bg: as.neededAction === 'fan' ? 'rgba(176, 62, 28, 0.96)' : 'rgba(52, 46, 44, 0.9)',
-        border: '#ffd479',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          const r = CampProfessions.actAlchemyCauldron(as, 'fan');
-          AudioManager.play(r.matched ? 'hit_crit' : 'hit_meat');
-          if (r.completed) {
-            const out = CampProfessions.finishAlchemySession(save, as);
-            ui.alchemySession = null;
-            if (out.ok) SaveContract.persistSave(save);
-            showToast(out.message);
-          } else {
-            showToast(r.message);
-          }
-        }
-      });
-      drawButton('alchemy_act_dew', rect.x + 18 + halfW, y + 60, halfW, 34, '凝露镇火', {
-        bg: as.neededAction === 'dew' ? 'rgba(34, 108, 128, 0.96)' : 'rgba(42, 48, 56, 0.9)',
-        border: '#7ef5dd',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          const r = CampProfessions.actAlchemyCauldron(as, 'dew');
-          AudioManager.play(r.matched ? 'hit_crit' : 'hit_meat');
-          if (r.completed) {
-            const out = CampProfessions.finishAlchemySession(save, as);
-            ui.alchemySession = null;
-            if (out.ok) SaveContract.persistSave(save);
-            showToast(out.message);
-          } else {
-            showToast(r.message);
-          }
-        }
-      });
-      y += 116;
-    }
-
-    const alcRecipes = CampProfessions.getAlchemyRecipes();
-    for (let i = 0; i < alcRecipes.length; i += 1) {
-      const r = alcRecipes[i];
-      const haveQty = Math.floor(Number(save.materials && save.materials[r.id]) || 0);
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 8, 'rgba(24, 32, 38, 0.92)', 'rgba(123, 220, 181, 0.42)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#f6e4bc';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`${r.name}（现有 ${haveQty}）`, rect.x + 10, y + 8);
-      ctx.fillStyle = '#aeb9c6';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(String(r.desc).slice(0, 22), rect.x + 10, y + 27);
-      ctx.fillText(`耗猎金${r.costGold}`, rect.x + 10, y + 42);
-      ctx.restore();
-
-      drawButton(`alchemy_brew_${r.id}`, rect.x + rect.w - 116, y + 16, 52, 28, '开炉', {
-        bg: 'rgba(38, 96, 72, 0.95)',
-        border: '#92f2c4',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          const sess = CampProfessions.createAlchemySession(save, r.id);
-          if (!sess.ok) {
-            showToast(sess.message);
-            return;
-          }
-          ui.alchemySession = sess;
-          showToast(`八卦丹炉已启，依寒热交替点按扇风与凝露！`);
-        }
-      });
-      if (r.kind === 'coating') {
-        drawButton(`alchemy_coat_${r.id}`, rect.x + rect.w - 60, y + 16, 52, 28, '涂矢', {
-          disabled: haveQty <= 0,
-          bg: 'rgba(154, 52, 28, 0.95)',
-          border: '#ffd479',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const out = CampProfessions.applyElementalCoating(save, r.id);
-            if (out.ok) {
-              SaveContract.persistSave(save);
-              AudioManager.play('sky_beam');
-            }
-            showToast(out.message);
-          }
-        });
-      }
-      y += 66;
-    }
-
-    return y;
-  }
-
-  function drawSmithModal(rect, startY) {
-    let y = startY;
-    fillRoundRect(ctx, rect.x, y, rect.w, 66, 10, 'rgba(38, 28, 22, 0.92)', '#ff9f43', 1.1);
-    drawPortraitCircle(ctx, canvas, 'tieshou_laohu', rect.x + 32, y + 33, 22, '#ff9f43');
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#fae7c2';
-    ctx.font = 'bold 13px sans-serif';
-    ctx.fillText(`铁手老胡 · 玄铁精粹 ${save.essence || 0}  猎金 ${save.gold}`, rect.x + 62, y + 12);
-    ctx.fillStyle = '#d4c3b0';
-    ctx.font = '11px sans-serif';
-    ctx.fillText('先择词缀再开炉，三锤入赤金火候评定【巧夺天工】', rect.x + 62, y + 34);
-    ctx.restore();
-    y += 74;
-
-    // 灵脉挖矿 40 秒九宫裂隙快敲 + 阶梯宝弓 + 陨铁箭簇 + 不周陨铁重铸
-    const prMine = CampProfessions.ensureProfessionsState(save).mining;
-    const ironOre = Math.floor(Number(save.materials && save.materials.ore_cold_iron) || 0);
-    const copperOre = Math.floor(Number(save.materials && save.materials.ore_crimson_copper) || 0);
-    const meteorOre = Math.floor(Number(save.materials && save.materials.ore_buzhou_meteor) || 0);
-
-    fillRoundRect(ctx, rect.x, y, rect.w, 56, 9, 'rgba(34, 28, 42, 0.94)', '#bd93f9', 1.1);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#e9d5ff';
-    ctx.font = 'bold 12px serif';
-    ctx.fillText(`灵脉挖矿 · 精力 ${prMine.dailyStamina}/${prMine.maxDailyStamina}`, rect.x + 10, y + 8);
-    ctx.fillStyle = '#cbd5e1';
-    ctx.font = '10px sans-serif';
-    ctx.fillText(`寒铁 ${ironOre} · 赤铜 ${copperOre} · 不周陨铁 ${meteorOre}`, rect.x + 10, y + 29);
-    ctx.restore();
-    drawButton('start_mining_btn', rect.x + rect.w - 134, y + 14, 62, 28, '下矿凿石', {
-      bg: 'rgba(128, 52, 168, 0.95)',
-      border: '#e9d5ff',
-      fontSize: 11,
-      clipRect: rect,
-      onTap: () => {
-        const s = CampProfessions.createMiningSession(save);
-        if (!s.ok) {
-          showToast(s.message);
-          return;
-        }
-        SaveContract.persistSave(save);
-        ui.miningSession = s;
-      }
-    });
-    drawButton('craft_meteor_arrow_btn', rect.x + rect.w - 68, y + 14, 60, 28, '陨铁箭', {
-      bg: 'rgba(148, 62, 28, 0.94)',
-      border: '#ffd479',
-      fontSize: 11,
-      clipRect: rect,
-      onTap: () => {
-        const out = CampProfessions.craftMeteorPierceArrows(save, 1);
-        if (out.ok) {
-          SaveContract.persistSave(save);
-          AudioManager.play('hit_crit');
-        }
-        showToast(out.message);
-      }
-    });
-    y += 64;
-
-    if (ui.miningSession && ui.miningSession.active) {
-      const ms = ui.miningSession;
-      fillRoundRect(ctx, rect.x, y, rect.w, 168, 10, 'rgba(26, 22, 34, 0.96)', '#bd93f9', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffd479';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`九宫灵脉裂隙 · 余时 ${Math.ceil(ms.timeLeftSec)}秒 · 暴击 ${ms.critHits}次`, rect.x + 10, y + 8);
-      ctx.restore();
-      const cellGap = 6;
-      const cellW = (rect.w - 20 - cellGap * 2) / 3;
-      const cellH = 34;
-      for (let ci = 0; ci < 9; ci += 1) {
-        const cell = ms.cells[ci];
-        const col = ci % 3;
-        const row = Math.floor(ci / 3);
-        const cx = rect.x + 10 + col * (cellW + cellGap);
-        const cy = y + 32 + row * (cellH + 6);
-        const label = cell.kind === 'empty' ? '岩壁' : cell.oreName;
-        drawButton(`mine_cell_${ci}`, cx, cy, cellW, cellH, label, {
-          bg: cell.kind === 'mole' ? 'rgba(156, 36, 36, 0.95)' : (cell.kind === 'ore' ? 'rgba(54, 42, 86, 0.95)' : 'rgba(30, 34, 40, 0.85)'),
-          border: cell.kind === 'empty' ? '#58606c' : cell.color,
-          fontSize: 10,
-          clipRect: rect,
-          onTap: () => {
-            const r = CampProfessions.tapMiningCell(ms, ci);
-            if (r.ok) AudioManager.play(r.kind === 'mole' ? 'boss_roar' : (r.isCrit ? 'sky_beam' : 'hit_meat'));
-            showToast(r.message);
-            if (ms.finished) {
-              const fin = CampProfessions.finishMiningSession(save, ms);
-              ui.miningSession = null;
-              SaveContract.persistSave(save);
-              showToast(fin.message);
-            }
-          }
-        });
-      }
-      drawButton('finish_mining_now', rect.x + rect.w - 78, y + 4, 68, 22, '立即收镐', {
-        bg: 'rgba(64, 52, 44, 0.92)',
-        border: '#c4b090',
-        fontSize: 10,
-        clipRect: rect,
-        onTap: () => {
-          const fin = CampProfessions.finishMiningSession(save, ms);
-          ui.miningSession = null;
-          SaveContract.persistSave(save);
-          showToast(fin.message);
-        }
-      });
-      y += 176;
-    }
-
-    // 词缀偏向三选一
-    const afW = (rect.w - 12) / 3;
-    for (let i = 0; i < FORGE_AFFIX_KEYS.length; i += 1) {
-      const k = FORGE_AFFIX_KEYS[i];
-      const prof = CampMinigames.FORGE_AFFIX_PROFILES[k];
-      const active = ui.forgeAffixKey === k;
-      drawButton(`forge_affix_${k}`, rect.x + i * (afW + 6), y, afW, 26, prof.label, {
-        bg: active ? 'rgba(154, 62, 26, 0.95)' : 'rgba(34, 38, 46, 0.9)',
-        border: active ? '#ffd479' : '#7c828c',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          ui.forgeAffixKey = k;
-          if (ui.forgeGame && ui.forgeGame.active) {
-            ui.forgeGame.affixKey = k;
-          }
-        }
-      });
-    }
-    y += 34;
-
-    // 炉火百炼实时三锤面板
-    if (ui.forgeGame && ui.forgeGame.active) {
-      const fg = ui.forgeGame;
-      fillRoundRect(ctx, rect.x, y, rect.w, 108, 10, 'rgba(46, 24, 18, 0.96)', '#ffd479', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffd479';
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(`炉火百炼 · 已落锤 ${fg.strikes.length}/${fg.maxStrikes}`, rect.x + 12, y + 10);
-      ctx.restore();
-
-      const barX = rect.x + 12;
-      const barY = y + 36;
-      const barW = rect.w - 24;
-      fillRoundRect(ctx, barX, barY, barW, 20, 6, 'rgba(18, 14, 12, 0.9)', '#948270', 1);
-      ctx.fillStyle = 'rgba(255, 198, 66, 0.45)';
-      ctx.fillRect(barX + barW * (fg.sweetMin / 100), barY + 1, barW * ((fg.sweetMax - fg.sweetMin) / 100), 18);
-      const curX = barX + barW * (fg.cursor / 100);
-      ctx.fillStyle = '#fff5d6';
-      ctx.fillRect(curX - 3, barY - 2, 6, 24);
-
-      const halfW = (rect.w - 30) * 0.5;
-      drawButton('forge_strike_btn', rect.x + 12, y + 68, halfW, 28, '落锤锻打', {
-        bg: 'rgba(176, 54, 28, 0.95)',
-        border: '#ffd479',
-        fontSize: 13,
-        clipRect: rect,
-        onTap: () => {
-          if (!ui.forgeGame || !ui.forgeGame.active) return;
-          AudioManager.play('hit_meat');
-          const out = CampMinigames.strikeForgeHammer(ui.forgeGame);
-          if (!out) return;
-          if (out.completed) {
-            ui.forgeGame = null;
-            const res = out.mode === 'temper'
-              ? CampMinigames.temperBagEquipment(save, out.targetId, out)
-              : SaveContract.craftFromBlueprint(save, out.targetId, out);
-            if (res && res.ok) {
-              AudioManager.play(out.grade === 'master' ? 'sky_beam' : 'hit_crit');
-            }
-            showToast(res ? `${out.summaryText} ${res.message}` : out.summaryText);
-          }
-        }
-      });
-      drawButton('forge_skip_btn', rect.x + 18 + halfW, y + 68, halfW, 28, '跳过保底出炉', {
-        bg: 'rgba(64, 62, 60, 0.92)',
-        border: '#b8b0a0',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          if (!ui.forgeGame || !ui.forgeGame.active) return;
-          const curForge = ui.forgeGame;
-          ui.forgeGame = null;
-          const out = CampMinigames.skipForgeGame(curForge);
-          if (!out) return;
-          const res = out.mode === 'temper'
-            ? CampMinigames.temperBagEquipment(save, out.targetId, out)
-            : SaveContract.craftFromBlueprint(save, out.targetId, out);
-          showToast(res ? res.message : out.summaryText);
-        }
-      });
-      y += 116;
-    }
-
-    // 已解锁图谱列表
-    const bps = (allData.equipment && allData.equipment.blueprints) || [];
-    for (let i = 0; i < bps.length; i += 1) {
-      const bp = bps[i];
-      const unlocked = (save.unlockedBlueprints || []).includes(bp.blueprintId);
-      const effGold = SaveContract.getEffectiveBlueprintGoldCost(save, bp.goldCost);
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(26, 30, 38, 0.9)', unlocked ? 'rgba(255, 180, 77, 0.5)' : 'rgba(110, 110, 110, 0.3)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = unlocked ? '#ffd666' : '#8d949c';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(bp.name, rect.x + 10, y + 9);
-      ctx.fillStyle = '#aeb9c6';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`耗精粹×${bp.essenceCost} 猎金${effGold} · ${HuntController.formatStatsLine(bp.craftedItem && bp.craftedItem.stats)}`, rect.x + 10, y + 30);
-      ctx.restore();
-
-      drawButton(`craft_bp_${bp.blueprintId}`, rect.x + rect.w - 72, y + 16, 62, 28, unlocked ? '开炉' : '未得', {
-        disabled: !unlocked,
-        bg: 'rgba(154, 58, 28, 0.95)',
-        border: '#ffd479',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          if ((save.essence || 0) < bp.essenceCost || save.gold < effGold) {
-            const fail = SaveContract.craftFromBlueprint(save, bp.blueprintId);
-            showToast(fail.message);
-            return;
-          }
-          ui.forgeGame = CampMinigames.createForgeGame(bp.blueprintId, ui.forgeAffixKey, 'blueprint');
-        }
-      });
-      y += 68;
-    }
-
-    return y;
-  }
-
-  function drawFisheryModal(rect, startY) {
-    let y = startY;
-    const fCfg = (allData.dialogues && allData.dialogues.riverFisherFishery) || {};
-
-    fillRoundRect(ctx, rect.x, y, rect.w, 72, 10, 'rgba(22, 34, 46, 0.92)', '#63b3ed', 1.1);
-    drawPortraitCircle(ctx, canvas, 'river_fisher', rect.x + 34, y + 36, 24, '#63b3ed');
-    ctx.save();
-    ctx.fillStyle = '#d8eefc';
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const gLines = wrapChineseLines(ctx, fCfg.greeting || '', rect.w - 76, 4);
-    for (let i = 0; i < gLines.length; i += 1) {
-      ctx.fillText(gLines[i], rect.x + 66, y + 10 + i * 14);
-    }
-    ctx.restore();
-    y += 80;
-
-    // 零 · 古渡垂钓（碧波溜鱼条：按住拉线、松开泄力，保持绿区满两秒半起竿得灵鱼与伴生灵珠）
-    fillRoundRect(ctx, rect.x, y, rect.w, 50, 9, 'rgba(20, 42, 54, 0.94)', '#4fd1c5', 1.1);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#b2f5ea';
-    ctx.font = 'bold 12px serif';
-    ctx.fillText('零 · 古渡垂钓（灵鱼入御膳 · 伴生灵珠入护身符）', rect.x + 10, y + 25);
-    ctx.restore();
-    drawButton('start_fishing_btn', rect.x + rect.w - 76, y + 11, 66, 28, '抛竿垂钓', {
-      bg: 'rgba(28, 108, 122, 0.96)',
-      border: '#81e6d9',
-      fontSize: 11,
-      clipRect: rect,
-      onTap: () => {
-        const fSess = CampProfessions.createFishingSession(save);
-        if (!fSess.ok) {
-          showToast(fSess.message);
-          return;
-        }
-        ui.fishingSession = fSess;
-        showToast('鱼漂入水起波纹，按住拉线稳在绿区满两秒半起竿！');
-      }
-    });
-    y += 58;
-
-    if (ui.fishingSession && ui.fishingSession.active) {
-      const fs = ui.fishingSession;
-      fillRoundRect(ctx, rect.x, y, rect.w, 104, 10, 'rgba(18, 36, 48, 0.96)', '#4fd1c5', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#81e6d9';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`碧波溜鱼条 · 进度 ${fs.holdProgressSec.toFixed(1)}/${fs.holdTargetSec}秒 · 余${Math.ceil(fs.timeLeftSec)}秒`, rect.x + 10, y + 8);
-      const bx = rect.x + 10;
-      const bw = rect.w - 20;
-      fillRoundRect(ctx, bx, y + 32, bw, 18, 6, 'rgba(12, 20, 28, 0.92)', '#63b3ed', 1);
-      const gx = bx + bw * clamp((fs.zoneCenter - fs.zoneHalfWidth) / 100, 0, 1);
-      const gw = bw * clamp((fs.zoneHalfWidth * 2) / 100, 0.08, 0.8);
-      ctx.fillStyle = 'rgba(72, 219, 152, 0.55)';
-      ctx.fillRect(gx, y + 33, gw, 16);
-      const bobX = bx + bw * clamp(fs.bobberPos / 100, 0.02, 0.98);
-      ctx.fillStyle = '#ffe58f';
-      ctx.fillRect(bobX - 4, y + 29, 8, 24);
-      ctx.restore();
-
-      const halfW = (rect.w - 28) * 0.5;
-      drawButton('fish_reel_toggle', rect.x + 10, y + 64, halfW, 28, fs.holding ? '松开泄力' : '拉线提竿', {
-        bg: fs.holding ? 'rgba(164, 72, 28, 0.96)' : 'rgba(28, 118, 102, 0.96)',
-        border: '#ffe28a',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          fs.holding = !fs.holding;
-        }
-      });
-      drawButton('fish_golden_hook', rect.x + 18 + halfW, y + 64, halfW, 28, '龙涎金钩必中', {
-        bg: 'rgba(154, 96, 22, 0.95)',
-        border: '#ffd479',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          CampProfessions.claimFishingGoldenHook(save, fs, {}, (r) => {
-            ui.fishingSession = null;
-            if (r.ok) {
-              SaveContract.persistSave(save);
-              AudioManager.play('sky_beam');
-            }
-            showToast(r.message);
-          });
-        }
-      });
-      y += 112;
-    }
-
-    // 跨游灵饵秘方（写入 guofeng_matrix_save_v1）
-    ctx.save();
-    ctx.fillStyle = '#90cdf4';
-    ctx.font = 'bold 12px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('壹 · 揉制跨游特产灵饵（封入矩阵共享鱼篓）', rect.x + 2, y);
-    ctx.restore();
-    y += 20;
-
-    const baitRecipes = fCfg.baitRecipes || [];
-    for (let i = 0; i < baitRecipes.length; i += 1) {
-      const r = baitRecipes[i];
-      const haveQty = Number(save.materials && save.materials[r.costItemId]) || 0;
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(24, 34, 44, 0.92)', 'rgba(99, 179, 237, 0.42)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#f8e6c2';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(`${r.outputName} ×${r.outputQty}`, rect.x + 10, y + 9);
-      ctx.fillStyle = '#a8c6dc';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`耗${r.costItemName}×${r.costQty}（现存${haveQty}份）`, rect.x + 10, y + 30);
-      ctx.restore();
-
-      drawButton(`craft_bait_${r.id}`, rect.x + rect.w - 78, y + 16, 68, 28, '揉饵封篓', {
-        bg: 'rgba(34, 86, 122, 0.95)',
-        border: '#90cdf4',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          const res = SaveContract.craftAndDepositRiverBait(save, r.id);
-          if (res.ok) AudioManager.play('sky_beam');
-          showToast(res.message);
-        }
-      });
-      y += 68;
-    }
-
-    // 行军鱼干增益配方
-    ctx.save();
-    ctx.fillStyle = '#f6dca0';
-    ctx.font = 'bold 12px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('贰 · 炙烤行军鱼干（下一局茶韵增益）', rect.x + 2, y);
-    ctx.restore();
-    y += 20;
-
-    const jerkyRecipes = fCfg.jerkyRecipes || [];
-    for (let i = 0; i < jerkyRecipes.length; i += 1) {
-      const r = jerkyRecipes[i];
-      const haveQty = Number(save.materials && save.materials[r.costItemId]) || 0;
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(28, 32, 40, 0.92)', 'rgba(230, 190, 116, 0.35)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#fae7c2';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(r.name, rect.x + 10, y + 8);
-      ctx.fillStyle = '#c4cdd6';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`耗${r.costItemName}×${r.costQty}（现存${haveQty}）`, rect.x + 10, y + 26);
-      const bLines = wrapChineseLines(ctx, r.buffDesc, rect.w - 92, 1);
-      if (bLines[0]) ctx.fillText(bLines[0], rect.x + 10, y + 41);
-      ctx.restore();
-
-      drawButton(`jerky_${r.id}`, rect.x + rect.w - 74, y + 16, 64, 28, '炙烤', {
-        bg: 'rgba(136, 56, 30, 0.95)',
-        border: '#f0c478',
-        fontSize: 12,
-        clipRect: rect,
-        onTap: () => {
-          const res = SaveContract.exchangeFishJerkyBuff(save, r.id);
-          if (res.ok) AudioManager.play('hit_crit');
-          showToast(res.message);
-        }
-      });
-      y += 68;
-    }
-
-    // 矩阵共享鱼篓与冰窖实时清单
-    const matrixList = SaveContract.loadMatrixIceCellar();
-    fillRoundRect(ctx, rect.x, y, rect.w, 34 + Math.max(1, matrixList.length) * 18, 9, 'rgba(18, 26, 36, 0.92)', 'rgba(124, 196, 250, 0.38)', 1);
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#90cdf4';
-    ctx.font = 'bold 11px sans-serif';
-    ctx.fillText(`跨游共享存储库（共${matrixList.length}类封存物）`, rect.x + 10, y + 8);
-    ctx.fillStyle = '#d4e2ee';
-    ctx.font = '11px sans-serif';
-    if (matrixList.length === 0) {
-      ctx.fillText('尚无封存山珍或灵饵，可揉饵或赴御膳冰窖存入。', rect.x + 10, y + 26);
-    } else {
-      for (let i = 0; i < matrixList.length; i += 1) {
-        const row = matrixList[i];
-        ctx.fillText(`· ${row.name} ×${row.qty}`, rect.x + 10, y + 26 + i * 18);
-      }
-    }
-    ctx.restore();
-    y += 42 + Math.max(1, matrixList.length) * 18;
-
-    return y;
-  }
-
-  function drawShopModal(rect, startY) {
-    let y = startY;
-
-    // 顶部五页签（解兽卖肉 / 御膳灶台 / 白鹤药篓 / 杂货军械 / 御膳冰窖）
-    const tabGap = 4;
-    const tabW = (rect.w - tabGap * (SHOP_TABS.length - 1)) / SHOP_TABS.length;
-    for (let i = 0; i < SHOP_TABS.length; i += 1) {
-      const tb = SHOP_TABS[i];
-      const active = ui.shopTab === tb.key;
-      drawButton(`shop_tab_${tb.key}`, rect.x + i * (tabW + tabGap), y, tabW, 28, tb.label, {
-        bg: active ? 'rgba(148, 48, 30, 0.95)' : 'rgba(30, 36, 44, 0.9)',
-        border: active ? '#ffd479' : '#7b8490',
-        fontSize: 10,
-        clipRect: rect,
-        onTap: () => {
-          ui.shopTab = tb.key;
-          ui.dissectGame = null;
-          ui.cookingSession = null;
-          ui.modalScrollY = 0;
-        }
-      });
-    }
-    y += 36;
-
-    const prices = (allData.equipment && allData.equipment.lootPrices) || {};
-
-    if (ui.shopTab === 'cooking') {
-      const prCook = CampProfessions.ensureProfessionsState(save).cooking;
-      const tastedCnt = Object.keys(prCook.firstTastedDishes || {}).length;
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(42, 28, 22, 0.94)', '#f6ad55', 1.1);
-      drawPortraitCircle(ctx, canvas, 'zheng_paoding', rect.x + 30, y + 30, 21, '#f6ad55');
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffe599';
-      ctx.font = 'bold 12px serif';
-      ctx.fillText(`郑庖丁 · 御膳烹饪（首尝极品 ${tastedCnt}/4 道）`, rect.x + 58, y + 10);
-      ctx.fillStyle = '#d4c3b0';
-      ctx.font = '10px sans-serif';
-      ctx.fillText('连护三局全抗专克凶兽荒神负抗，首尝极品永久加十气血', rect.x + 58, y + 32);
-      ctx.restore();
-      y += 68;
-
-      if (ui.cookingSession && ui.cookingSession.active) {
-        const cs = ui.cookingSession;
-        fillRoundRect(ctx, rect.x, y, rect.w, 108, 10, 'rgba(48, 26, 18, 0.96)', '#ffd479', 1.4);
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = '#ffd479';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.fillText(`御膳灶台：${cs.dishName} · 进度 ${Math.round(cs.progress)}% · 火温 ${Math.round(cs.heat)}`, rect.x + 10, y + 8);
-        const bx = rect.x + 10;
-        const bw = rect.w - 20;
-        fillRoundRect(ctx, bx, y + 32, bw, 16, 5, 'rgba(18, 14, 12, 0.92)', '#948270', 1);
-        ctx.fillStyle = 'rgba(255, 200, 68, 0.50)';
-        ctx.fillRect(bx + bw * (cs.sweetMin / 100), y + 33, bw * ((cs.sweetMax - cs.sweetMin) / 100), 14);
-        ctx.fillStyle = '#fff5d6';
-        ctx.fillRect(bx + bw * clamp(cs.heat / 100, 0.02, 0.98) - 3, y + 30, 6, 20);
-        ctx.restore();
-
-        const halfW = (rect.w - 28) * 0.5;
-        drawButton('cook_fan_btn', rect.x + 10, y + 64, halfW, 30, '扇锤添火', {
-          bg: 'rgba(176, 58, 26, 0.96)',
-          border: '#ffd479',
-          fontSize: 12,
-          clipRect: rect,
-          onTap: () => {
-            CampProfessions.fanCookingFire(cs, 16);
-            AudioManager.play('hit_meat');
-          }
-        });
-        drawButton('cook_finish_btn', rect.x + 18 + halfW, y + 64, halfW, 30, '颠勺出锅', {
-          bg: 'rgba(42, 106, 72, 0.95)',
-          border: '#92f2c4',
-          fontSize: 12,
-          clipRect: rect,
-          onTap: () => {
-            const out = CampProfessions.finishCookingSession(save, cs);
-            ui.cookingSession = null;
-            if (out.ok) {
-              SaveContract.persistSave(save);
-              AudioManager.play('sky_beam');
-            }
-            showToast(out.message);
-          }
-        });
-        y += 116;
-      }
-
-      const dishes = CampProfessions.getCookingRecipes();
-      for (let i = 0; i < dishes.length; i += 1) {
-        const d = dishes[i];
-        const haveQty = Math.floor(Number(save.materials && save.materials[d.id]) || 0);
-        const tasted = Boolean(prCook.firstTastedDishes && prCook.firstTastedDishes[d.id]);
-        fillRoundRect(ctx, rect.x, y, rect.w, 64, 9, 'rgba(26, 32, 40, 0.92)', tasted ? '#7bdcb5' : 'rgba(246, 173, 85, 0.45)', 1);
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = '#ffe599';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.fillText(`${d.name}（现有${haveQty}）${tasted ? '·已品极品' : ''}`, rect.x + 10, y + 8);
-        ctx.fillStyle = '#b4c4d4';
-        ctx.font = '10px sans-serif';
-        ctx.fillText(`全抗+${d.resistBonus}% · 气血+${d.tempMaxHpBonus} · 连护${d.durationRounds}局`, rect.x + 10, y + 28);
-        ctx.restore();
-
-        drawButton(`cook_start_${d.id}`, rect.x + rect.w - 116, y + 18, 52, 28, '烹制', {
-          bg: 'rgba(154, 58, 28, 0.95)',
-          border: '#ffd479',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const s = CampProfessions.createCookingSession(save, d.id);
-            if (!s.ok) {
-              showToast(s.message);
-              return;
-            }
-            ui.cookingSession = s;
-            showToast(`灶火已燃，点按扇锤稳住黄金温区！`);
-          }
-        });
-        drawButton(`cook_eat_${d.id}`, rect.x + rect.w - 60, y + 18, 52, 28, '食用', {
-          disabled: haveQty <= 0,
-          bg: 'rgba(38, 96, 72, 0.95)',
-          border: '#92f2c4',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const out = CampProfessions.consumeCookedDish(save, d.id, SaveContract.applyNextRoundBuff);
-            if (out.ok) AudioManager.play('hit_crit');
-            showToast(out.message);
-          }
-        });
-        y += 70;
-      }
-      return y;
-    }
-
-    if (ui.shopTab === 'meat') {
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(36, 28, 24, 0.92)', '#e6a066', 1);
-      drawPortraitCircle(ctx, canvas, 'zheng_paoding', rect.x + 30, y + 30, 21, '#e6a066');
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#fae7c2';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('郑庖丁 · 鲜肉收购与庖丁解兽', rect.x + 58, y + 10);
-      ctx.restore();
-      drawButton('sell_all_meats_btn', rect.x + 58, y + 30, rect.w - 68, 22, '一键出售全部野味换猎金', {
-        bg: 'rgba(148, 52, 30, 0.95)',
-        border: '#ffd479',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          const res = SaveContract.sellAllMeats(save);
-          if (res.soldCount > 0) {
-            AudioManager.play('hit_crit');
-            showToast(`郑庖丁收购${res.soldCount}份野味，得${res.earned}猎金！`);
-          } else {
-            showToast('暂无可出售野味肉类');
-          }
-        }
-      });
-      y += 68;
-
-      if (ui.dissectGame && ui.dissectGame.active) {
-        const dg = ui.dissectGame;
-        fillRoundRect(ctx, rect.x, y, rect.w, 126, 10, 'rgba(42, 26, 22, 0.96)', '#ffd479', 1.4);
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = '#ffd479';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.fillText(`庖丁解兽：${dg.meatName} · 依序点第${dg.nextOrder}气门（余${dg.timeLeft.toFixed(1)}秒）`, rect.x + 10, y + 8);
-        ctx.restore();
-
-        const nW = (rect.w - 30) * 0.5;
-        for (let i = 0; i < dg.nodes.length; i += 1) {
-          const nd = dg.nodes[i];
-          const nx = rect.x + 10 + (i % 2) * (nW + 10);
-          const ny = y + 32 + Math.floor(i / 2) * 32;
-          drawButton(`dissect_node_${nd.order}`, nx, ny, nW, 26, nd.hit ? `${nd.title}·已断` : nd.title, {
-            disabled: nd.hit,
-            bg: nd.order === dg.nextOrder ? 'rgba(164, 52, 30, 0.95)' : 'rgba(54, 48, 44, 0.9)',
-            border: nd.order === dg.nextOrder ? '#ffd479' : '#968b7e',
-            fontSize: 11,
-            clipRect: rect,
-            onTap: () => {
-              if (!ui.dissectGame || !ui.dissectGame.active) return;
-              const r = CampMinigames.tapDissectNode(ui.dissectGame, nd.order);
-              if (!r || !r.ok) {
-                if (r && r.wrongOrder && ui.dissectGame) showToast(`请先点第${ui.dissectGame.nextOrder}气门！`);
-                return;
-              }
-              AudioManager.play('hit_crit');
-              if (r.completed) {
-                const curDissect = ui.dissectGame;
-                ui.dissectGame = null;
-                const out = CampMinigames.applyDissectOutcome(save, curDissect, false);
-                if (out) showToast(out.message);
-              }
-            }
-          });
-        }
-        drawButton('dissect_skip', rect.x + 10, y + 98, rect.w - 20, 22, '平刀跳过保底', {
-          bg: 'rgba(64, 62, 60, 0.9)',
-          border: '#b0a898',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            if (!ui.dissectGame || !ui.dissectGame.active) return;
-            const curDissect = ui.dissectGame;
-            ui.dissectGame = null;
-            const out = CampMinigames.applyDissectOutcome(save, curDissect, true);
-            if (out) showToast(out.message);
-          }
-        });
-        y += 134;
-      }
-
-      const dissectList = CampMinigames.getDissectableList(save);
-      if (dissectList.length === 0) {
-        ctx.save();
-        ctx.fillStyle = '#9aa8b6';
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText('暂无大型可解兽获（鹿肉、山猪肉或首领肉可在猎场获取）。', rect.x + 4, y + 6);
-        ctx.restore();
-        y += 30;
-      } else {
-        for (let i = 0; i < dissectList.length; i += 1) {
-          const d = dissectList[i];
-          fillRoundRect(ctx, rect.x, y, rect.w, 48, 8, 'rgba(26, 32, 40, 0.9)', 'rgba(230, 190, 116, 0.32)', 1);
-          ctx.save();
-          ctx.fillStyle = '#fae7c2';
-          ctx.font = 'bold 12px sans-serif';
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(`${d.name} ×${d.qty}（底价${d.sellPrice}猎金）`, rect.x + 10, y + 24);
-          ctx.restore();
-          drawButton(`dissect_start_${d.id}`, rect.x + rect.w - 76, y + 10, 66, 28, '庖丁解兽', {
-            bg: 'rgba(148, 56, 30, 0.95)',
-            border: '#ffd479',
-            fontSize: 11,
-            clipRect: rect,
-            onTap: () => {
-              ui.dissectGame = CampMinigames.createDissectGame(d.id);
-            }
-          });
-          y += 56;
-        }
-      }
-    } else if (ui.shopTab === 'herb') {
-      const herbIds = ['herb_snake_gall', 'herb_bear_gall'];
-      for (let i = 0; i < herbIds.length; i += 1) {
-        const hid = herbIds[i];
-        const cfg = prices[hid];
-        if (!cfg) continue;
-        const qty = Number(save.materials && save.materials[hid]) || 0;
-        fillRoundRect(ctx, rect.x, y, rect.w, 72, 9, 'rgba(24, 36, 34, 0.92)', '#7bdcb5', 1);
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = '#e2fff2';
-        ctx.font = 'bold 13px sans-serif';
-        ctx.fillText(`${cfg.name} ×${qty}`, rect.x + 10, y + 8);
-        ctx.fillStyle = '#a4c8ba';
-        ctx.font = '10px sans-serif';
-        ctx.fillText(`服食永久加内力上限+${cfg.qiCapBonus}，或售得${cfg.sellPrice}猎金`, rect.x + 10, y + 26);
-        ctx.restore();
-
-        const bW = (rect.w - 28) * 0.5;
-        drawButton(`herb_eat_${hid}`, rect.x + 10, y + 42, bW, 24, '服食涨内力', {
-          disabled: qty <= 0,
-          bg: 'rgba(38, 92, 68, 0.95)',
-          border: '#92f2c4',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const res = SaveContract.useOrSellHerb(save, hid, 'consume_qi');
-            if (res.ok) AudioManager.play('sky_beam');
-            showToast(res.message);
-          }
-        });
-        drawButton(`herb_sell_${hid}`, rect.x + 18 + bW, y + 42, bW, 24, `出售得${cfg.sellPrice}金`, {
-          disabled: qty <= 0,
-          bg: 'rgba(136, 56, 30, 0.92)',
-          border: '#ffd479',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const res = SaveContract.useOrSellHerb(save, hid, 'sell');
-            showToast(res.message);
-          }
-        });
-        y += 80;
-      }
-    } else if (ui.shopTab === 'supplies') {
-      const supplies = (allData.equipment && allData.equipment.shopSupplies) || [];
-      for (let i = 0; i < supplies.length; i += 1) {
-        const s = supplies[i];
-        fillRoundRect(ctx, rect.x, y, rect.w, 54, 8, 'rgba(26, 32, 40, 0.9)', 'rgba(214, 178, 114, 0.35)', 1);
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = '#fae7c2';
-        ctx.font = 'bold 12px sans-serif';
-        ctx.fillText(s.name, rect.x + 10, y + 8);
-        ctx.fillStyle = '#aeb8c4';
-        ctx.font = '10px sans-serif';
-        ctx.fillText(s.desc.slice(0, 22), rect.x + 10, y + 28);
-        ctx.restore();
-        drawButton(`buy_sup_${s.id}`, rect.x + rect.w - 72, y + 13, 62, 28, `${s.price}金`, {
-          bg: 'rgba(42, 74, 92, 0.95)',
-          border: '#7cc4fa',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            if (save.gold < s.price) {
-              showToast(`猎金不足，需${s.price}猎金`);
-              return;
-            }
-            save.gold -= s.price;
-            if (s.type === 'consumable_arrows') {
-              save.arrows += s.arrowsAdd;
-              SaveContract.persistSave(save);
-              showToast(`已购置羽箭+${s.arrowsAdd}！`);
-              return;
-            }
-            SaveContract.addEquipmentToBag(save, {
-              instanceId: `shop_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
-              templateId: s.id,
-              name: s.name,
-              slot: s.slot,
-              subType: s.subType,
-              rarity: s.rarity,
-              stats: Object.assign({}, s.stats)
-            });
-            SaveContract.persistSave(save);
-            showToast(`已购入【${s.name}】并收入随身行囊！`);
-          }
-        });
-        y += 62;
-      }
-
-      if (save.difficulty !== 'normal') {
-        const armory = (allData.equipment && allData.equipment.armoryShop) || [];
-        const effStats = SaveContract.computeEffectiveStats(save);
-        for (let i = 0; i < armory.length; i += 1) {
-          const a = armory[i];
-          const price = Math.max(1, Math.round(a.price * (1 - (effStats.armoryDiscount || 0))));
-          fillRoundRect(ctx, rect.x, y, rect.w, 56, 8, 'rgba(30, 32, 44, 0.92)', RARITY_COLORS[a.rarity] || '#69b1ff', 1);
-          ctx.save();
-          ctx.textAlign = 'left';
-          ctx.textBaseline = 'top';
-          ctx.fillStyle = RARITY_COLORS[a.rarity] || '#69b1ff';
-          ctx.font = 'bold 12px sans-serif';
-          ctx.fillText(a.name, rect.x + 10, y + 8);
-          ctx.fillStyle = '#c4cdd6';
-          ctx.font = '10px sans-serif';
-          ctx.fillText(HuntController.formatStatsLine(a.stats), rect.x + 10, y + 29);
-          ctx.restore();
-          drawButton(`buy_arm_${a.id}`, rect.x + rect.w - 72, y + 14, 62, 28, `${price}金`, {
-            bg: 'rgba(138, 52, 30, 0.95)',
-            border: '#ffd479',
-            fontSize: 11,
-            clipRect: rect,
-            onTap: () => {
-              if (save.gold < price) {
-                showToast(`猎金不足，需${price}猎金`);
-                return;
-              }
-              save.gold -= price;
-              SaveContract.addEquipmentToBag(save, {
-                instanceId: `arm_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
-                templateId: a.id,
-                name: a.name,
-                slot: a.slot,
-                subType: a.subType,
-                rarity: a.rarity,
-                stats: Object.assign({}, a.stats)
-              });
-              SaveContract.persistSave(save);
-              AudioManager.play('hit_crit');
-              showToast(`陆轻舟交付【${a.name}】，已收入行囊！`);
-            }
-          });
-          y += 64;
-        }
-      }
-    } else if (ui.shopTab === 'cellar') {
-      fillRoundRect(ctx, rect.x, y, rect.w, 72, 9, 'rgba(24, 34, 44, 0.92)', '#f28b82', 1);
-      drawPortraitCircle(ctx, canvas, 'su_yueniang', rect.x + 32, y + 36, 22, '#f28b82');
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#ffe2dc';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText('苏月娘 · 御膳冰窖（跨游共享鲜肉库）', rect.x + 60, y + 10);
-      ctx.restore();
-      drawButton('deposit_cellar_btn', rect.x + 60, y + 34, rect.w - 70, 26, '封存全部野味入御膳冰窖', {
-        bg: 'rgba(148, 48, 42, 0.95)',
-        border: '#f28b82',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          const res = SaveContract.depositMeatsToIceCellar(save);
-          if (res.movedTotal > 0) {
-            AudioManager.play('sky_beam');
-            showToast(`已封存${res.movedTotal}份山珍入御膳冰窖！`);
-          } else {
-            showToast('行囊中暂无可封存的野味肉品');
-          }
-        }
-      });
-      y += 80;
-
-      const cellar = SaveContract.loadMatrixIceCellar();
-      for (let i = 0; i < cellar.length; i += 1) {
-        const row = cellar[i];
-        fillRoundRect(ctx, rect.x, y, rect.w, 36, 7, 'rgba(22, 30, 38, 0.9)', 'rgba(124, 196, 250, 0.3)', 1);
-        ctx.save();
-        ctx.fillStyle = '#e8f2fc';
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(`${row.name} ×${row.qty}`, rect.x + 12, y + 18);
-        ctx.restore();
-        y += 42;
-      }
-      if (cellar.length === 0) {
-        ctx.save();
-        ctx.fillStyle = '#96a4b4';
-        ctx.font = '12px sans-serif';
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillText('御膳冰窖尚空，打到熊掌鹿肉可封存至此跨游共享。', rect.x + 6, y + 6);
-        ctx.restore();
-        y += 30;
-      }
-    }
-
-    return y;
-  }
-
-  function drawBagModal(rect, startY) {
-    let y = startY;
-    const effStats = SaveContract.computeEffectiveStats(save);
-
-    ctx.save();
-    ctx.fillStyle = '#f6dca0';
-    ctx.font = 'bold 12px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText('壹 · 当前披挂五槽器械', rect.x + 2, y);
-    ctx.restore();
-    y += 20;
-
-    for (let i = 0; i < SaveContract.EQUIPMENT_SLOTS.length; i += 1) {
-      const slot = SaveContract.EQUIPMENT_SLOTS[i];
-      const st = effStats.slotStates[slot] || { item: null, sealed: false };
-      const item = st.item;
-      const isLeg = Boolean(item && !st.sealed && LootEngine.isLegendaryRarity(item.rarity));
-      const cardH = (item && item.legendaryEffectDesc) ? 62 : 48;
-      if (isLeg) {
-        drawLegendaryGlowCard(ctx, rect.x, y, rect.w, cardH, 8, 'rgba(36, 26, 16, 0.94)');
-      } else {
-        fillRoundRect(
-          ctx,
-          rect.x,
-          y,
-          rect.w,
-          cardH,
-          8,
-          'rgba(26, 32, 40, 0.9)',
-          item ? (st.sealed ? '#7a7a7a' : (RARITY_COLORS[item.rarity] || '#E6E2D8')) : 'rgba(110, 118, 128, 0.35)',
-          item && item.rarity === 'rare' ? 1.4 : 1
-        );
-      }
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = item ? (st.attrSealed ? '#ff7b6b' : (st.sealed ? '#9a9a9a' : (RARITY_COLORS[item.rarity] || '#E6E2D8'))) : '#8c96a4';
-      ctx.font = 'bold 12px sans-serif';
-      const tierTag = item ? `[${RARITY_LABELS[item.rarity] || '凡品'}]` : '';
-      const sealTag = st.attrSealed ? `（${st.sealReason}）` : (st.sealed ? '（凡尘封印）' : '');
-      ctx.fillText(`${SLOT_LABELS[slot]}：${tierTag}${item ? item.name : '空置'}${sealTag}`, rect.x + 10, y + 7);
-      ctx.fillStyle = '#aeb9c4';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(item ? HuntController.formatStatsLine(item.stats) : '可从下方随身行囊披挂', rect.x + 10, y + 25);
-      if (item && item.legendaryEffectDesc) {
-        ctx.fillStyle = '#F5C058';
-        ctx.fillText(`★ ${item.legendaryEffectName || '古宝特效'}：${item.legendaryEffectDesc.slice(0, 22)}`, rect.x + 10, y + 41);
-      }
-      ctx.restore();
-      if (item) {
-        drawButton(`unequip_${slot}`, rect.x + rect.w - 60, y + Math.floor((cardH - 26) * 0.5), 50, 26, '卸下', {
-          bg: 'rgba(64, 52, 44, 0.92)',
-          border: '#c4b090',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            if (!SaveContract.unequipSlot(save, slot)) {
-              showToast('随身行囊已满，请先熔炼闲置器械');
-            } else {
-              showToast('已卸下放入随身行囊');
-            }
-          }
-        });
-      }
-      y += cardH + 6;
-    }
-
-    const bag = save.bagEquipment || [];
-    const ironQty = Number(save.materials && save.materials.refined_iron) || 0;
-    ctx.save();
-    ctx.fillStyle = '#f6dca0';
-    ctx.font = 'bold 12px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`贰 · 随身行囊（${bag.length}件 · 精铁${ironQty}）`, rect.x + 2, y + 14);
-    ctx.restore();
-    drawButton('bulk_salvage_btn', rect.x + rect.w - 118, y + 2, 118, 24, '一键熔炼凡/灵品', {
-      bg: 'rgba(138, 52, 30, 0.94)',
-      border: '#FFD84D',
-      fontSize: 10,
-      clipRect: rect,
-      onTap: () => {
-        const res = SaveContract.bulkSalvageCommonAndMagic(save);
-        if (res.ok) AudioManager.play('hit_crit');
-        showToast(res.message);
-      }
-    });
-    y += 32;
-
-    if (bag.length === 0) {
-      ctx.save();
-      ctx.fillStyle = '#9aa8b6';
-      ctx.font = '11px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText('行囊暂无闲置器械，进山狩猎或逛军械柜即可猎获。', rect.x + 4, y + 4);
-      ctx.restore();
-      y += 26;
-    } else {
-      for (let i = 0; i < bag.length; i += 1) {
-        const it = bag[i];
-        const isLegBag = LootEngine.isLegendaryRarity(it.rarity);
-        const rowH = it.legendaryEffectDesc ? 68 : 54;
-        if (isLegBag) {
-          drawLegendaryGlowCard(ctx, rect.x, y, rect.w, rowH, 8, 'rgba(34, 24, 14, 0.94)');
-        } else {
-          fillRoundRect(
-            ctx,
-            rect.x,
-            y,
-            rect.w,
-            rowH,
-            8,
-            'rgba(24, 30, 38, 0.92)',
-            RARITY_COLORS[it.rarity] || '#E6E2D8',
-            it.rarity === 'rare' ? 1.5 : 1.1
-          );
-        }
-        ctx.save();
-        ctx.textAlign = 'left';
-        ctx.textBaseline = 'top';
-        ctx.fillStyle = RARITY_COLORS[it.rarity] || '#E6E2D8';
-        ctx.font = 'bold 12px sans-serif';
-        const rLabel = RARITY_LABELS[it.rarity] || '凡品';
-        ctx.fillText(`[${rLabel}] ${it.name}`, rect.x + 10, y + 8);
-        ctx.fillStyle = '#aeb9c4';
-        ctx.font = '10px sans-serif';
-        ctx.fillText(HuntController.formatStatsLine(it.stats), rect.x + 10, y + 27);
-        if (it.legendaryEffectDesc) {
-          ctx.fillStyle = '#F5C058';
-          ctx.fillText(`★ ${it.legendaryEffectName || '古宝特效'}：${it.legendaryEffectDesc.slice(0, 20)}`, rect.x + 10, y + 45);
-        }
-        ctx.restore();
-
-        const btnY = y + Math.floor((rowH - 26) * 0.5);
-        drawButton(`equip_bag_${it.instanceId}`, rect.x + rect.w - 116, btnY, 50, 26, '披挂', {
-          bg: 'rgba(42, 82, 64, 0.95)',
-          border: '#7bdcb5',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const res = SaveContract.equipFromBag(save, it.instanceId, false);
-            showToast(res.ok ? `已披挂【${res.item.name}】` : res.reason);
-          }
-        });
-        drawButton(`salvage_bag_${it.instanceId}`, rect.x + rect.w - 60, btnY, 50, 26, '熔炼', {
-          bg: 'rgba(126, 44, 32, 0.92)',
-          border: '#f0a070',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            const res = SaveContract.salvageBagEquipment(save, it.instanceId);
-            showToast(res.message);
-          }
-        });
-        y += rowH + 6;
-      }
-    }
-
-    const charms = save.charms || { smallEquipped: [], largeEquipped: [], stash: [] };
-    const equippedCharms = (charms.smallEquipped || []).concat(charms.largeEquipped || []);
-    ctx.save();
-    ctx.fillStyle = '#f6dca0';
-    ctx.font = 'bold 12px serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(`叁 · 护身符专袋（已佩${equippedCharms.length}枚 · 备用${(charms.stash || []).length}枚）`, rect.x + 2, y + 6);
-    ctx.restore();
-    y += 26;
-
-    for (let i = 0; i < equippedCharms.length; i += 1) {
-      const ch = equippedCharms[i];
-      fillRoundRect(ctx, rect.x, y, rect.w, 42, 8, 'rgba(26, 36, 38, 0.9)', effStats.charmsSealed ? '#808080' : '#7ef5dd', 1);
-      ctx.save();
-      ctx.fillStyle = effStats.charmsSealed ? '#9a9a9a' : '#b8fff0';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${ch.name}（寻宝率+${ch.mf || 0}%）${effStats.charmsSealed ? '·封印' : ''}`, rect.x + 10, y + 21);
-      ctx.restore();
-      drawButton(`unequip_ch_${ch.charmId}`, rect.x + rect.w - 60, y + 8, 50, 26, '收回', {
-        bg: 'rgba(64, 52, 44, 0.92)',
-        border: '#c4b090',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          if (!SaveContract.unequipCharm(save, ch.charmId)) {
-            showToast('灵符备用袋已满，请先整理灵符');
-          } else {
-            showToast('护身符已收回备用袋');
-          }
-        }
-      });
-      y += 48;
-    }
-
-    const stash = charms.stash || [];
-    for (let i = 0; i < stash.length; i += 1) {
-      const ch = stash[i];
-      fillRoundRect(ctx, rect.x, y, rect.w, 42, 8, 'rgba(24, 30, 38, 0.9)', '#ffd666', 1);
-      ctx.save();
-      ctx.fillStyle = '#ffe599';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${ch.name}（寻宝率+${ch.mf || 0}%）`, rect.x + 10, y + 21);
-      ctx.restore();
-      drawButton(`equip_ch_${ch.charmId}`, rect.x + rect.w - 60, y + 8, 50, 26, '装入', {
-        bg: 'rgba(42, 82, 64, 0.95)',
-        border: '#7bdcb5',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          const res = SaveContract.equipCharmFromStash(save, ch.charmId);
-          showToast(res.message);
-        }
-      });
-      y += 48;
-    }
-
-    return y;
-  }
-
-  function drawBestiaryModal(rect, startY) {
-    let y = startY;
-    const list = CampMinigames.getBestiaryViewList(save);
-
-    if (ui.bestiaryPuzzle && ui.bestiaryPuzzle.active) {
-      const puz = ui.bestiaryPuzzle;
-      fillRoundRect(ctx, rect.x, y, rect.w, 196, 10, 'rgba(30, 24, 38, 0.96)', '#d6a2e8', 1.4);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = '#f2d6ff';
-      ctx.font = 'bold 12px serif';
-      ctx.fillText(`九宫拓印 · ${puz.targetName}（依次轻点两格对调归位）`, rect.x + 10, y + 10);
-      ctx.restore();
-
-      const cellGap = 6;
-      const cellW = Math.floor((rect.w - 24 - cellGap * 2) / 3);
-      for (let i = 0; i < 9; i += 1) {
-        const tile = puz.tiles[i];
-        const cx = rect.x + 12 + (i % 3) * (cellW + cellGap);
-        const cy = y + 34 + Math.floor(i / 3) * 40;
-        const selected = puz.selectedIdx === i;
-        const rightSpot = tile.correctIdx === i;
-        drawButton(`puz_tile_${i}`, cx, cy, cellW, 34, tile.label, {
-          bg: selected ? 'rgba(156, 62, 34, 0.95)' : (rightSpot ? 'rgba(38, 78, 62, 0.92)' : 'rgba(42, 46, 58, 0.92)'),
-          border: selected ? '#ffd479' : (rightSpot ? '#81c995' : '#96a0b0'),
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            if (!ui.bestiaryPuzzle || !ui.bestiaryPuzzle.active) return;
-            CampMinigames.tapNineGridTile(ui.bestiaryPuzzle, i);
-            if (ui.bestiaryPuzzle && ui.bestiaryPuzzle.solved) {
-              const tid = ui.bestiaryPuzzle.targetId;
-              ui.bestiaryPuzzle = null;
-              const res = CampMinigames.unlockBestiaryEntry(save, tid, 'puzzle_solved');
-              if (res && res.ok) AudioManager.play('sky_beam');
-              if (res) showToast(res.message);
-            } else {
-              AudioManager.play('hit_meat');
-            }
-          }
-        });
-      }
-      drawButton('puz_cancel', rect.x + 12, y + 160, rect.w - 24, 26, '收起九宫格', {
-        bg: 'rgba(64, 58, 68, 0.92)',
-        border: '#c4b4cc',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          ui.bestiaryPuzzle = null;
-        }
-      });
-      y += 204;
-    }
-
-    for (let i = 0; i < list.length; i += 1) {
-      const entry = list[i];
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(26, 30, 38, 0.92)', entry.unlocked ? '#81c995' : 'rgba(180, 150, 210, 0.35)', 1);
-      drawPortraitCircle(ctx, canvas, entry.id, rect.x + 28, y + 30, 20, entry.unlocked ? '#81c995' : '#d6a2e8');
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = entry.unlocked ? '#b4ffd8' : '#f4e4c4';
-      ctx.font = 'bold 12px sans-serif';
-      const bestiarySuffix = entry.unlocked ? ' · 已看破' : `（残卷×${entry.scrollQty}）`;
-      ctx.fillText(`${entry.name}${bestiarySuffix}`, rect.x + 56, y + 10);
-      ctx.fillStyle = '#aeb8c6';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(entry.unlocked ? '要害半径+10% · 对其伤害+8%' : '猎场射中其要害可拓得兽谱残卷', rect.x + 56, y + 32);
-      ctx.restore();
-
-      if (!entry.unlocked && entry.canPuzzle) {
-        drawButton(`bestiary_puz_${entry.id}`, rect.x + rect.w - 72, y + 16, 62, 28, '拓印拼合', {
-          bg: 'rgba(92, 48, 128, 0.95)',
-          border: '#d6a2e8',
-          fontSize: 11,
-          clipRect: rect,
-          onTap: () => {
-            ui.bestiaryPuzzle = CampMinigames.createNineGridPuzzle(entry.id);
-            ui.modalScrollY = 0;
-          }
-        });
-      }
-      y += 68;
-    }
-
-    return y;
-  }
-
-  function drawSettlementModal(rect, startY) {
-    let y = startY;
-    const s = ui.settlement || { score: 0, bossDefeated: false, doubleApplied: false, materialLines: [], gearLines: [], bountyClaimed: false };
-
-    fillRoundRect(ctx, rect.x, y, rect.w, 92, 10, 'rgba(34, 28, 22, 0.95)', '#f0c478', 1.3);
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffd666';
-    ctx.font = 'bold 24px serif';
-    ctx.fillText(`本局战绩 ${s.score} 分`, rect.x + rect.w * 0.5, y + 14);
-    ctx.fillStyle = s.doubleApplied ? '#92f2c4' : '#d8cbb8';
-    ctx.font = '12px sans-serif';
-    const subTag = [
-      s.bossDefeated ? '镇关首领已震退' : '山海试炼收队',
-      s.doubleApplied ? '满三百三十分·山珍双倍丰收' : '满三百三十分可享山珍双倍'
-    ].join(' · ');
-    ctx.fillText(subTag, rect.x + rect.w * 0.5, y + 54);
-    ctx.restore();
-    y += 102;
-
-    // 战利品明细（按凡/灵/珍/古宝传奇四阶配色与边框渲染）
-    const matLines = [];
-    for (let i = 0; i < (s.materialLines || []).length; i += 1) {
-      matLines.push(`[山珍药材] ${s.materialLines[i].name} ×${s.materialLines[i].qty}`);
-    }
-    const gearRows = s.gearLines || [];
-
-    if (matLines.length > 0) {
-      const mBoxH = 18 + matLines.length * 19;
-      fillRoundRect(ctx, rect.x, y, rect.w, mBoxH, 9, 'rgba(22, 28, 36, 0.9)', 'rgba(214, 178, 114, 0.3)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.font = '12px sans-serif';
-      ctx.fillStyle = '#E6E2D8';
-      for (let i = 0; i < matLines.length; i += 1) {
-        ctx.fillText(matLines[i], rect.x + 12, y + 10 + i * 19);
-      }
-      ctx.restore();
-      y += mBoxH + 8;
-    }
-
-    for (let i = 0; i < gearRows.length; i += 1) {
-      const gl = gearRows[i];
-      const rCol = RARITY_COLORS[gl.rarity] || '#E6E2D8';
-      const isLegRow = LootEngine.isLegendaryRarity(gl.rarity);
-      if (isLegRow) {
-        drawLegendaryGlowCard(ctx, rect.x, y, rect.w, 34, 8, 'rgba(34, 24, 14, 0.94)');
-      } else {
-        fillRoundRect(ctx, rect.x, y, rect.w, 34, 8, 'rgba(22, 28, 36, 0.92)', rCol, gl.rarity === 'rare' ? 1.4 : 1);
-      }
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = isLegRow || gl.rarity === 'rare' ? 'bold 11px sans-serif' : '11px sans-serif';
-      ctx.fillStyle = rCol;
-      ctx.fillText(String(gl.label || '').slice(0, 30), rect.x + 10, y + 17);
-      ctx.restore();
-      y += 40;
-    }
-
-    if (matLines.length === 0 && gearRows.length === 0) {
-      fillRoundRect(ctx, rect.x, y, rect.w, 40, 9, 'rgba(22, 28, 36, 0.9)', 'rgba(214, 178, 114, 0.3)', 1);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      ctx.font = '12px sans-serif';
-      ctx.fillStyle = '#9ca8b4';
-      ctx.fillText('本局暂未收获猎物，不妨整备羽箭再战山海！', rect.x + 12, y + 20);
-      ctx.restore();
-      y += 48;
-    } else {
-      y += 6;
-    }
-
-    const halfW = (rect.w - 10) * 0.5;
-    if (s.isTowerSettlement) {
-      if (s.canDoubleAppraisalP3 && !s.doubleAppraisalClaimed) {
-        drawButton('settle_tower_p3_btn', rect.x, y, rect.w, 38, '太虚双倍鉴定匣（重抽四词条珍品与双倍精粹）', {
-          bg: 'rgba(128, 48, 148, 0.96)',
-          border: '#ffd479',
-          fontSize: 12,
-          clipRect: rect,
-          onTap: () => {
-            TowerController.claimP3DoubleAppraisal(save, s, {}, (res) => {
-              if (res && res.message) showToast(res.message);
-            });
-          }
-        });
-        y += 46;
-      }
-      if (s.canEarlySlipRefundP4 && !s.earlySlipRefundClaimed) {
-        drawButton('settle_tower_p4_btn', rect.x, y, rect.w, 36, '早夭折戟护符（返还一枚登塔令并清零碎料）', {
-          bg: 'rgba(138, 62, 24, 0.94)',
-          border: '#ffb84d',
-          fontSize: 12,
-          clipRect: rect,
-          onTap: () => {
-            TowerController.claimP4EarlySlipRefund(save, s, {}, (res) => {
-              if (res && res.message) showToast(res.message);
-            });
-          }
-        });
-        y += 44;
-      }
-      drawButton('settle_back_camp_btn', rect.x, y, rect.w, 38, '携带战利品归村整备', {
-        bg: 'rgba(38, 92, 68, 0.96)',
-        border: '#92f2c4',
-        fontSize: 13,
-        clipRect: rect,
-        onTap: () => closeSettlementAndRunFollowup()
-      });
-      y += 48;
-      return y;
-    }
-
-    drawButton('settle_bounty_btn', rect.x, y, halfW, 38, s.bountyClaimed ? '犒赏已领' : '侠客犒赏(+45金)', {
-      disabled: Boolean(s.bountyClaimed),
-      bg: 'rgba(138, 62, 24, 0.95)',
-      border: '#ffd479',
-      fontSize: 12,
-      clipRect: rect,
-      onTap: () => claimSettlementBounty()
-    });
-    drawButton('settle_back_camp_btn', rect.x + halfW + 10, y, halfW, 38, '归村整备', {
-      bg: 'rgba(38, 92, 68, 0.96)',
-      border: '#92f2c4',
-      fontSize: 13,
-      clipRect: rect,
-      onTap: () => closeSettlementAndRunFollowup()
-    });
-    y += 48;
-
-    return y;
-  }
-
-  function drawEncounterModal(rect, startY) {
-    let y = startY;
-    const enc = ui.activeEncounter;
-    if (!enc) return y;
-
-    fillRoundRect(ctx, rect.x, y, rect.w, 128, 10, 'rgba(30, 26, 40, 0.94)', '#d6a2e8', 1.2);
-    drawPortraitCircle(ctx, canvas, enc.speakerId, rect.x + 38, y + 46, 26, '#ffd479');
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffd666';
-    ctx.font = 'bold 14px serif';
-    ctx.fillText(enc.title, rect.x + 74, y + 12);
-    ctx.fillStyle = '#e8e0f0';
-    ctx.font = '11px sans-serif';
-    const lines = wrapChineseLines(ctx, enc.narrative, rect.w - 84, 5);
-    for (let i = 0; i < lines.length; i += 1) {
-      ctx.fillText(lines[i], rect.x + 74, y + 36 + i * 15);
-    }
-    ctx.restore();
-    y += 138;
-
-    const opts = enc.options || [];
-    for (let i = 0; i < opts.length; i += 1) {
-      const opt = opts[i];
-      drawButton(`enc_opt_${i}`, rect.x, y, rect.w, 38, opt.btnText, {
-        bg: 'rgba(54, 42, 74, 0.95)',
-        border: '#e2b8ff',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          if (opt.effectType === 'grant_charm_and_gold') {
-            const c = LootEngine.rollCharmDrop('hell', () => 0.01);
-            if (c) SaveContract.addCharmToStash(save, c);
-            save.gold += opt.gold || 60;
-          } else if (opt.effectType === 'next_round_mf') {
-            SaveContract.applyNextRoundBuff(save, { teaId: 'enc_fox_mf', teaName: '灵狐吉星（寻宝率暴涨）', mfBonus: opt.mfBonus || 50 }, { skipPersist: true });
-          } else if (opt.effectType === 'permanent_qi_cap') {
-            save.qiCap = (save.qiCap || 100) + (opt.qiBonus || 15);
-          } else if (opt.effectType === 'next_round_atk_pen') {
-            SaveContract.applyNextRoundBuff(save, { teaId: 'enc_xiao_edge', teaName: '萧寒衣剑意', atkBonus: opt.atkBonus || 20, armorPenBonus: opt.armorPenBonus || 10 }, { skipPersist: true });
-          } else if (opt.effectType === 'grant_essence_arrows') {
-            save.essence = (save.essence || 0) + (opt.essence || 4);
-            save.arrows += opt.arrows || 25;
-          } else if (opt.effectType === 'grant_gold') {
-            save.gold += opt.gold || 88;
-          }
-          SaveContract.persistSave(save);
-          AudioManager.play('sky_beam');
-          showToast(opt.toast || '已领受山海奇遇机缘！');
-          ui.activeEncounter = null;
-          closeModal();
-        }
-      });
-      y += 46;
-    }
-    return y;
-  }
-
-  function drawComfortModal(rect, startY) {
-    let y = startY;
-    const cfg = (allData.dialogues && allData.dialogues.suYueniangComfort) || {};
-    fillRoundRect(ctx, rect.x, y, rect.w, 108, 10, 'rgba(40, 26, 28, 0.94)', '#f28b82', 1.2);
-    drawPortraitCircle(ctx, canvas, 'su_yueniang', rect.x + 36, y + 48, 26, '#f28b82');
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffe2dc';
-    ctx.font = 'bold 13px serif';
-    ctx.fillText('苏月娘 · 驱寒姜汤与赠箭', rect.x + 72, y + 12);
-    ctx.fillStyle = '#f2d8d2';
-    ctx.font = '11px sans-serif';
-    const lines = wrapChineseLines(ctx, cfg.greeting || '', rect.w - 82, 4);
-    for (let i = 0; i < lines.length; i += 1) {
-      ctx.fillText(lines[i], rect.x + 72, y + 34 + i * 15);
-    }
-    ctx.restore();
-    y += 118;
-
-    const opts = cfg.options || [];
-    for (let i = 0; i < opts.length; i += 1) {
-      const opt = opts[i];
-      drawButton(`comfort_opt_${i}`, rect.x, y, rect.w, 36, opt.btnText, {
-        bg: 'rgba(132, 46, 40, 0.94)',
-        border: '#f2a89e',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          save.arrows += opt.rewardArrows || 0;
-          save.gold += opt.rewardGold || 0;
-          SaveContract.persistSave(save);
-          showToast(opt.reply || '多谢月娘赠箭！');
-          closeModal();
-        }
-      });
-      y += 44;
-    }
-    return y;
-  }
-
-  function drawBonfireModal(rect, startY) {
-    let y = startY;
-    const bf = ui.activeBonfire;
-    if (!bf) return y;
-    fillRoundRect(ctx, rect.x, y, rect.w, 118, 10, 'rgba(36, 28, 22, 0.94)', '#f0b86e', 1.2);
-    drawPortraitCircle(ctx, canvas, bf.charId, rect.x + 36, y + 48, 26, '#ffd479');
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffd479';
-    ctx.font = 'bold 13px serif';
-    ctx.fillText(`篝火夜话 · ${bf.speakerName || ''}`, rect.x + 72, y + 12);
-    ctx.fillStyle = '#e8dfd2';
-    ctx.font = '11px sans-serif';
-    const lines = wrapChineseLines(ctx, bf.prompt || bf.narrative || '', rect.w - 82, 5);
-    for (let i = 0; i < lines.length; i += 1) {
-      ctx.fillText(lines[i], rect.x + 72, y + 34 + i * 15);
-    }
-    ctx.restore();
-    y += 128;
-
-    const opts = bf.options || [];
-    for (let i = 0; i < opts.length; i += 1) {
-      const opt = opts[i];
-      drawButton(`bf_opt_${i}`, rect.x, y, rect.w, 36, opt.btnText, {
-        bg: 'rgba(128, 56, 28, 0.94)',
-        border: '#ffd479',
-        fontSize: 11,
-        clipRect: rect,
-        onTap: () => {
-          const res = StoryEngine.resolveBonfireChoice(save, bf.charId, i);
-          SaveContract.persistSave(save);
-          if (res.ok) {
-            AudioManager.play(res.condensedCharms && res.condensedCharms.length > 0 ? 'sky_beam' : 'hit_crit');
-            showToast(res.message);
-          }
-          ui.activeBonfire = null;
-          closeModal();
-        }
-      });
-      y += 44;
-    }
-    return y;
-  }
-
-  function drawNewbieGiftModal(rect, startY) {
-    let y = startY + 4;
-    const pad = 4;
-    const boxW = rect.w - pad * 2;
-
-    // 顶部朱金国风礼盒匾额
-    fillRoundRect(ctx, rect.x + pad, y, boxW, 86, 12, 'rgba(116, 26, 20, 0.94)', '#ffd479', 1.6);
-    drawPortraitCircle(ctx, canvas, 'su_yueniang', rect.x + pad + 40, y + 43, 28, '#ffe294');
-    ctx.save();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillStyle = '#ffe599';
-    ctx.font = 'bold 15px serif';
-    ctx.fillText('青松村见面厚礼', rect.x + pad + 78, y + 14);
-    ctx.fillStyle = '#f8e6c8';
-    ctx.font = '11px sans-serif';
-    const welcomeLines = wrapChineseLines(ctx, '初入山海路遥风急，青松众侠特备五重开荒厚礼，助少侠箭无虚发、满载而归！', boxW - 88, 2);
-    for (let i = 0; i < welcomeLines.length; i += 1) {
-      ctx.fillText(welcomeLines[i], rect.x + pad + 78, y + 36 + i * 16);
-    }
-    ctx.restore();
-    y += 96;
-
-    const rewards = [
-      { title: '精铁羽箭 ×50', desc: '充实箭囊，初探山海三境射猎无忧', accent: '#92f2c4' },
-      { title: '猎金 ×300', desc: '用于添置良弓、清风品茗与铁匠锻造', accent: '#ffd479' },
-      { title: '破甲灵箭 ×10', desc: '淬火破甲箭矢，猎场自动增幅破甲锋芒', accent: '#7bc6ff' },
-      { title: '初级护身灵符 ×1', desc: '收入灵符专袋，高境寻宝增运助威', accent: '#d6a2e8' },
-      { title: '晨露疗伤散 ×2', desc: '白鹤药篓服食，温养气海永增内力上限', accent: '#7bdcb5' }
-    ];
-
-    for (let i = 0; i < rewards.length; i += 1) {
-      const item = rewards[i];
-      const cardH = 52;
-      fillRoundRect(ctx, rect.x + pad, y, boxW, cardH, 9, 'rgba(28, 34, 44, 0.94)', 'rgba(230, 190, 116, 0.45)', 1.1);
-      fillRoundRect(ctx, rect.x + pad + 10, y + 12, 6, 28, 3, item.accent, null, 0);
-      ctx.save();
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillStyle = item.accent;
-      ctx.font = 'bold 13px sans-serif';
-      ctx.fillText(item.title, rect.x + pad + 24, y + 8);
-      ctx.fillStyle = '#c8d2de';
-      ctx.font = '11px sans-serif';
-      ctx.fillText(item.desc, rect.x + pad + 24, y + 29);
-      ctx.restore();
-      y += cardH + 8;
-    }
-
-    y += 4;
-    const claimed = save.newbieGiftClaimed === true;
-    drawButton(
-      'newbie_gift_claim_btn',
-      rect.x + pad,
-      y,
-      boxW,
-      44,
-      claimed ? '已收入行囊' : '一键收入行囊',
-      {
-        bg: claimed ? 'rgba(62, 66, 74, 0.88)' : 'rgba(182, 54, 28, 0.96)',
-        border: claimed ? '#9098a4' : '#ffe28a',
-        textColor: '#fff8e2',
-        fontSize: 15,
-        radius: 10,
-        clipRect: rect,
-        disabled: claimed,
-        onTap: () => {
-          const res = SaveContract.claimNewbieGift(save);
-          if (res.ok) {
-            AudioManager.play('sky_beam');
-          }
-          showToast(res.message);
-          closeModal();
-        }
-      }
-    );
-    y += 54;
-
-    ctx.save();
-    ctx.fillStyle = '#9aa8b8';
-    ctx.font = '11px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    ctx.fillText('单存档限领一次 · 领取后即时入账并永久保存', rect.x + rect.w * 0.5, y);
-    ctx.restore();
-    return y + 24;
-  }
-
-  // ==================== 猎场实时界面叠加层（严格避让胶囊与不阻断拉弓） ====================
   function renderHuntView() {
     const st = huntController.combat;
     if (!st) return;
 
-    huntController.renderWorld(ctx);
+    huntController.renderWorld(ctx, { deferMeleeOverlay: true });
 
     const w = metrics.windowWidth;
     const h = metrics.windowHeight;
@@ -3945,9 +2357,8 @@ function createGameApp() {
     const safeBottom = metrics.safeBottom;
     const bossActive = Boolean(st.boss && st.boss.active);
     const hasBanner = Boolean(st.bannerText);
-    const hud = PlatformAdapter.computeHuntHudLayout(safeTop, safeBottom, bossActive, hasBanner);
+    const hud = PlatformAdapter.computeHuntHudLayout(safeTop, safeBottom, bossActive, hasBanner, h);
 
-    // 1. 顶部胶囊左侧控制按钮（严格位于 menuRect.left - 10 之前）
     const backRect = { x: 10, y: menuRect.top + 2, w: 54, h: menuRect.height - 4 };
     const muteRect = { x: 70, y: menuRect.top + 2, w: 42, h: menuRect.height - 4 };
     ui.huntButtons.back = backRect;
@@ -3977,7 +2388,6 @@ function createGameApp() {
     ctx.fillText(huntMuted ? '静' : '乐', muteRect.x + muteRect.w * 0.5, muteRect.y + muteRect.h * 0.5);
     ctx.restore();
 
-    // 顶部关卡/塔层印记（同样严格位于 menuRect.left - 10 左侧）
     if (menuRect.left > 192) {
       const stageBadge = { x: 118, y: menuRect.top + 4, w: 68, h: menuRect.height - 8 };
       fillRoundRect(ctx, stageBadge.x, stageBadge.y, stageBadge.w, stageBadge.h, 11, 'rgba(18, 24, 32, 0.78)', 'rgba(230, 190, 116, 0.55)', 1);
@@ -3986,12 +2396,16 @@ function createGameApp() {
       ctx.font = 'bold 11px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      const badgeLabel = st.isTowerMode && st.tower ? `通天第${st.tower.floor}层` : `第${st.stageLevel || 1}关`;
+      const badgeLabel = st.isGodBowPrologue
+        ? '射日序章'
+        : (st.isTutorial
+          ? '初猎引导'
+          : (st.isTowerMode && st.tower ? `通天第${st.tower.floor}层` : `第${st.stageLevel || 1}关`));
       ctx.fillText(badgeLabel, stageBadge.x + stageBadge.w * 0.5, stageBadge.y + stageBadge.h * 0.5);
       ctx.restore();
     }
 
-    // 2. 顶部核心战报条（位于 safeTop，与风向标 safeTop+48 零重叠；通天塔基础羽箭显示纯中文「无限」）
+    const combatUnlocks = st.combatUnlocks || { activeReload: true, arrowSkills: true, ultimateSkill: true };
     const statY = safeTop;
     const statH = 26;
     fillRoundRect(ctx, 10, statY, w - 20, statH, 13, 'rgba(12, 16, 22, 0.78)', 'rgba(230, 190, 116, 0.45)', 1);
@@ -4016,11 +2430,17 @@ function createGameApp() {
       ctx.fillText(`余时 ${st.timeLeft.toFixed(1)}秒`, w * 0.5, cy);
     }
     ctx.textAlign = 'right';
-    ctx.fillStyle = st.infiniteBaseArrows ? '#92f2c4' : (st.arrowsLeft <= 6 ? '#ff7b6b' : '#92f2c4');
-    ctx.fillText(st.infiniteBaseArrows ? '羽箭 无限' : `羽箭 ${st.arrowsLeft}`, w - 22, cy);
+    if (combatUnlocks.activeReload === false) {
+      ctx.fillStyle = '#92f2c4';
+      const arrowLabel = st.infiniteBaseArrows ? '羽箭 无限' : `羽箭 ${st.arrowsLeft}`;
+      ctx.fillText(arrowLabel, w - 22, cy);
+    } else {
+      ctx.fillStyle = st.reloading ? '#ffd84d' : (st.magAmmo <= 2 ? '#ff7b6b' : '#92f2c4');
+      const magDisplay = st.reloading ? '换箭中' : `连珠 ${st.magAmmo}/${st.magMax || 6}`;
+      ctx.fillText(magDisplay, w - 22, cy);
+    }
     ctx.restore();
 
-    // 2B. 顶部「侠气贯弓」金色倒计时条（观看激励视频军需补给后 15 秒生效）
     if (st.heroBuffTimer > 0) {
       const buffY = statY + statH + 4;
       const buffH = 18;
@@ -4036,7 +2456,6 @@ function createGameApp() {
       ctx.restore();
     }
 
-    // 3. 镇关首领（含第40重三阶段吞天饕餮）状态条
     if (bossActive) {
       const b = st.boss;
       const by = hud.bossOrBannerTop;
@@ -4068,7 +2487,6 @@ function createGameApp() {
       ctx.restore();
     }
 
-    // 4. 战况提示条（非阻断）
     if (hasBanner) {
       const banY = bossActive ? hud.bossOrBannerTop + 54 : hud.bossOrBannerTop;
       fillRoundRect(ctx, 16, banY, w - 32, 30, 15, 'rgba(16, 22, 30, 0.82)', 'rgba(240, 200, 120, 0.5)', 1);
@@ -4081,7 +2499,6 @@ function createGameApp() {
       ctx.restore();
     }
 
-    // 5. 顶部非阻断「侠客仗义援手」横幅（含 64×64 圆印头像，绝不拦截瞄准）
     if (huntController.assistBanner.visible) {
       const ab = huntController.assistBanner;
       const ay = hud.assistBannerTop;
@@ -4105,116 +2522,168 @@ function createGameApp() {
       ctx.restore();
     }
 
-    // 6. 底部左侧猎手气血与丹田内力条 + 低箭/耗尽非阻断补箭与结算入口
-    const bottomY = h - hud.bottomHudPx - 44;
-    const panelH = 44;
-    fillRoundRect(ctx, 12, bottomY, 126, panelH, 10, 'rgba(12, 20, 28, 0.84)', st.playerInvulnTimer > 0 ? '#FFD84D' : 'rgba(116, 232, 214, 0.45)', st.playerInvulnTimer > 0 ? 1.6 : 1);
+    HuntingRenderer.renderPlayerSurvivalDock(ctx, st, w, h, hud);
+    if (combatUnlocks.activeReload !== false && typeof HuntingRenderer.renderReloadProgressBar === 'function') {
+      HuntingRenderer.renderReloadProgressBar(ctx, st, w, h, hud);
+    }
+
+    const safeFloorY = hud.safeFloorY || (h - hud.bottomHudPx);
+    const panelH = 46;
+    const bottomY = safeFloorY - panelH;
+    const desperateVisible = Boolean(st.desperateModal && st.desperateModal.visible);
+
+    const heroPortraitRect = { x: 10, y: safeFloorY - 68, w: 60, h: 68 };
+
+    const qiBoxX = heroPortraitRect.x + heroPortraitRect.w + 6;
+    const qiBoxW = 86;
+    const qiBoxH = 38;
+    const qiBoxY = safeFloorY - qiBoxH;
+    const qiBoxRect = { x: qiBoxX, y: qiBoxY, w: qiBoxW, h: qiBoxH };
+    fillRoundRect(ctx, qiBoxX, qiBoxY, qiBoxW, qiBoxH, 9, 'rgba(12, 20, 28, 0.86)', 'rgba(116, 232, 214, 0.48)', 1);
     ctx.save();
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.font = '10px sans-serif';
-    ctx.fillStyle = st.playerHp <= 35 ? '#ff7b6b' : '#ffb8a8';
-    const invTag = st.playerInvulnTimer > 0 ? '·无敌' : '';
-    ctx.fillText(`气血 ${Math.round(st.playerHp)}/${st.playerMaxHp}${invTag}`, 20, bottomY + 4);
-    fillRoundRect(ctx, 20, bottomY + 16, 110, 5, 2.5, 'rgba(10, 14, 18, 0.9)', null, 0);
-    const playerHpPct = clamp(st.playerHp / Math.max(1, st.playerMaxHp || 100), 0, 1);
-    fillRoundRect(ctx, 20, bottomY + 16, 110 * playerHpPct, 5, 2.5, st.playerInvulnTimer > 0 ? '#FFD84D' : '#e65545', null, 0);
-
+    ctx.font = 'bold 9px sans-serif';
     ctx.fillStyle = '#92f2e4';
-    const apTag = st.armorPierceArrows > 0 ? ` · 破甲${st.armorPierceArrows}` : '';
-    ctx.fillText(`内力 ${Math.round(st.qi)}${apTag}`, 20, bottomY + 23);
-    fillRoundRect(ctx, 20, bottomY + 35, 110, 5, 2.5, 'rgba(10, 14, 18, 0.9)', null, 0);
-    const qiPct = clamp(st.qi / Math.max(1, st.playerStats.qiCap), 0, 1);
-    fillRoundRect(ctx, 20, bottomY + 35, 110 * qiPct, 5, 2.5, '#6cf0e2', null, 0);
+    const qiCap = Math.max(1, Math.round(st.playerStats.qiCap || 100));
+    ctx.fillText(`内力 ${Math.round(st.qi)}/${qiCap}`, qiBoxX + 6, qiBoxY + 4, qiBoxW - 12);
+    fillRoundRect(ctx, qiBoxX + 6, qiBoxY + 16, qiBoxW - 12, 5, 2.5, 'rgba(10, 14, 18, 0.92)', null, 0);
+    const qiPct = clamp(st.qi / qiCap, 0, 1);
+    fillRoundRect(ctx, qiBoxX + 6, qiBoxY + 16, (qiBoxW - 12) * qiPct, 5, 2.5, '#6cf0e2', null, 0);
+
+    ctx.font = '9px sans-serif';
+    const apNow = Math.max(0, Math.floor(Number(st.armorPierceArrows) || 0));
+    ctx.fillStyle = apNow > 0 ? '#ffd86b' : '#b8c4d2';
+    const qiSubText = apNow > 0
+      ? `破甲灵箭 ${apNow}支`
+      : (combatUnlocks.activeReload === false ? '长按拖动瞄准' : '长按连珠续射');
+    ctx.fillText(qiSubText, qiBoxX + 6, qiBoxY + 24, qiBoxW - 12);
     ctx.restore();
 
-    // 6A-2. 腰带栏【太乙紫金丹】瞬回按钮与元素涂矢状态徽标
-    ui.huntButtons.elixir = null;
+    const mpHud = (st.playerStats && st.playerStats.martialProfile) || {};
+    const actSlots = Array.isArray(mpHud.activeSlots) ? mpHud.activeSlots : ['', ''];
+    ui.huntButtons.skillNormal = null;
+    ui.huntButtons.skillSlot0 = null;
+    ui.huntButtons.skillSlot1 = null;
+    ui.huntButtons.quiverReload = null;
+    ui.huntButtons.autoPatrol = null;
+    let leftStackTopY = heroPortraitRect.y - 4;
+    let skillRowY = null;
+    if (!desperateVisible) {
+      if (combatUnlocks.arrowSkills !== false) {
+        const skH = 26;
+        const skY = leftStackTopY - skH;
+        skillRowY = skY;
+        leftStackTopY = skY - 4;
+        const normalRect = { x: 10, y: skY, w: 34, h: skH };
+        const slot0Rect = { x: 47, y: skY, w: 35, h: skH };
+        const showSlot1 = Boolean(actSlots[1]) || isMvpFeatureOn('ENABLE_MARTIAL_TREE');
+        const slot1Rect = showSlot1 ? { x: 85, y: skY, w: 35, h: skH } : null;
+        ui.huntButtons.skillNormal = normalRect;
+        ui.huntButtons.skillSlot0 = slot0Rect;
+        ui.huntButtons.skillSlot1 = slot1Rect;
+
+        const skDefs = [
+          { rect: normalRect, id: 'normal', label: '平射', active: (st.selectedArrowSkill || 'normal') === 'normal', enabled: true },
+          {
+            rect: slot0Rect,
+            id: actSlots[0] || '',
+            label: actSlots[0] ? (MartialArts.getSkillMeta(actSlots[0]) ? MartialArts.getSkillMeta(actSlots[0]).shortName : '技一') : '技一',
+            active: Boolean(actSlots[0] && st.selectedArrowSkill === actSlots[0]),
+            enabled: Boolean(actSlots[0])
+          }
+        ];
+        if (slot1Rect) {
+          skDefs.push({
+            rect: slot1Rect,
+            id: actSlots[1] || '',
+            label: actSlots[1] ? (MartialArts.getSkillMeta(actSlots[1]) ? MartialArts.getSkillMeta(actSlots[1]).shortName : '技二') : '技二',
+            active: Boolean(actSlots[1] && st.selectedArrowSkill === actSlots[1]),
+            enabled: Boolean(actSlots[1])
+          });
+        }
+        for (let si = 0; si < skDefs.length; si += 1) {
+          const sd = skDefs[si];
+          fillRoundRect(
+            ctx,
+            sd.rect.x,
+            sd.rect.y,
+            sd.rect.w,
+            sd.rect.h,
+            7,
+            sd.active ? 'rgba(156, 56, 28, 0.96)' : (sd.enabled ? 'rgba(20, 28, 38, 0.88)' : 'rgba(16, 20, 26, 0.65)'),
+            sd.active ? '#ffd84d' : (sd.enabled ? 'rgba(218, 184, 118, 0.58)' : 'rgba(120, 128, 138, 0.35)'),
+            sd.active ? 1.4 : 1
+          );
+          ctx.save();
+          ctx.fillStyle = sd.active ? '#fff5cc' : (sd.enabled ? '#e0d6c2' : '#7a8490');
+          ctx.font = 'bold 10px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(sd.label, sd.rect.x + sd.rect.w * 0.5, sd.rect.y + sd.rect.h * 0.5);
+          ctx.restore();
+        }
+      }
+
+      if (combatUnlocks.activeReload !== false) {
+        const relRect = { x: qiBoxX, y: heroPortraitRect.y, w: 44, h: 24 };
+        ui.huntButtons.quiverReload = relRect;
+        fillRoundRect(
+          ctx,
+          relRect.x,
+          relRect.y,
+          relRect.w,
+          relRect.h,
+          7,
+          st.reloading ? 'rgba(164, 112, 24, 0.96)' : 'rgba(24, 34, 46, 0.88)',
+          st.reloading ? '#ffe066' : 'rgba(218, 184, 118, 0.55)',
+          1.1
+        );
+        ctx.save();
+        ctx.fillStyle = st.reloading ? '#fff8d4' : '#f2dfc0';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(st.reloading ? '妙手' : '换箭', relRect.x + relRect.w * 0.5, relRect.y + relRect.h * 0.5);
+        ctx.restore();
+      }
+
+      if (st.autoPatrolUnlocked) {
+        const patRect = { x: w - 166, y: bottomY + 18, w: 64, h: 26 };
+        ui.huntButtons.autoPatrol = patRect;
+        fillRoundRect(
+          ctx,
+          patRect.x,
+          patRect.y,
+          patRect.w,
+          patRect.h,
+          8,
+          st.autoPatrolEnabled ? 'rgba(34, 108, 72, 0.95)' : 'rgba(22, 30, 40, 0.88)',
+          st.autoPatrolEnabled ? '#7bdcb5' : 'rgba(168, 180, 194, 0.5)',
+          1.1
+        );
+        ctx.save();
+        ctx.fillStyle = st.autoPatrolEnabled ? '#e0ffec' : '#c8d2dc';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(st.autoPatrolEnabled ? '托管:开' : '托管:关', patRect.x + patRect.w * 0.5, patRect.y + patRect.h * 0.5);
+        ctx.restore();
+      }
+    }
+
     const elixirQty = Math.floor(Number(save.materials && save.materials.item_taixu_elixir) || 0);
-    const activeCoatNow = (save.professions && save.professions.alchemy && save.professions.alchemy.activeCoating) || null;
-    if (elixirQty > 0 && !(st.desperateModal && st.desperateModal.visible)) {
-      const elRect = { x: 144, y: bottomY + 4, w: 72, h: 36 };
-      ui.huntButtons.elixir = elRect;
-      fillRoundRect(ctx, elRect.x, elRect.y, elRect.w, elRect.h, 9, 'rgba(112, 34, 86, 0.92)', '#ffd479', 1.2);
-      ctx.save();
-      ctx.fillStyle = '#fff3cf';
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`紫金丹(${elixirQty})`, elRect.x + elRect.w * 0.5, elRect.y + elRect.h * 0.5);
-      ctx.restore();
-    } else if (activeCoatNow && activeCoatNow.charges > 0) {
-      fillRoundRect(ctx, 144, bottomY + 8, 92, 28, 8, 'rgba(54, 28, 22, 0.88)', '#ff9f43', 1);
-      ctx.save();
-      ctx.fillStyle = '#ffd8a8';
-      ctx.font = 'bold 10px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(`${activeCoatNow.name.slice(0, 4)}余${activeCoatNow.charges}`, 190, bottomY + 22);
-      ctx.restore();
-    }
-
-    // 6B. 入口 A：首领战侧边安全区主动按钮，或通天塔 P1 神坛紧急整备（亮起8秒，拉弓自动收起）
-    ui.huntButtons.bossSupply = null;
-    ui.huntButtons.towerP1 = null;
-    const desperateVisible = Boolean(st.desperateModal && st.desperateModal.visible);
-    if (st.isTowerMode && st.tower && st.tower.p1Banner && st.tower.p1Banner.visible && !desperateVisible) {
-      const p1W = 132;
-      const p1H = 46;
-      const p1Rect = { x: w - p1W - 10, y: bottomY - p1H - 12, w: p1W, h: p1H };
-      ui.huntButtons.towerP1 = p1Rect;
-      fillRoundRect(ctx, p1Rect.x, p1Rect.y, p1Rect.w, p1Rect.h, 12, 'rgba(128, 38, 122, 0.95)', '#ffd479', 1.5);
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#fff5d6';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.fillText('神坛紧急整备', p1Rect.x + p1Rect.w * 0.5, p1Rect.y + 15);
-      ctx.fillStyle = '#ffd479';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`满血+破甲箭18 (${Math.ceil(st.tower.p1Banner.timer)}秒)`, p1Rect.x + p1Rect.w * 0.5, p1Rect.y + 33);
-      ctx.restore();
-    } else if (!st.isTowerMode && bossActive && !desperateVisible) {
-      const supplyRemain = huntController.getBossSupplyRemaining(st);
-      const supplyMax = st.bossSupplyMax || 2;
-      const supW = 124;
-      const supH = 44;
-      const supRect = { x: w - supW - 10, y: bottomY - supH - 12, w: supW, h: supH };
-      ui.huntButtons.bossSupply = supRect;
-      fillRoundRect(
-        ctx,
-        supRect.x,
-        supRect.y,
-        supRect.w,
-        supRect.h,
-        12,
-        supplyRemain > 0 ? 'rgba(148, 52, 22, 0.94)' : 'rgba(42, 46, 54, 0.84)',
-        supplyRemain > 0 ? '#FFD84D' : '#7b8490',
-        1.4
-      );
-      ctx.save();
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = supplyRemain > 0 ? '#FFF6DA' : '#9aa4b0';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.fillText('侠客急援·补给包', supRect.x + supRect.w * 0.5, supRect.y + 15);
-      ctx.fillStyle = supplyRemain > 0 ? '#FFD84D' : '#808892';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(
-        supplyRemain > 0 ? `补给 ${supplyRemain}/${supplyMax}` : `补给 0/${supplyMax}（已尽）`,
-        supRect.x + supRect.w * 0.5,
-        supRect.y + 32
-      );
-      ctx.restore();
-    }
-
     ui.huntButtons.refill = null;
     ui.huntButtons.settle = null;
-    if (!desperateVisible && (st.arrowsLeft <= 6 || huntController.outOfArrowsPrompt)) {
-      const dockY = h - hud.refillBottomPx - 32;
-      const refillRect = { x: 12, y: dockY, w: 112, h: 32 };
+    ui.huntButtons.elixir = null;
+    const showRefillNow = Boolean(!desperateVisible && !st.infiniteBaseArrows && (st.arrowsLeft <= 6 || huntController.outOfArrowsPrompt));
+    if (showRefillNow) {
+      const rfH = 26;
+      const rfY = leftStackTopY - rfH;
+      leftStackTopY = rfY - 4;
+      const refillRect = { x: 10, y: rfY, w: 104, h: rfH };
       ui.huntButtons.refill = refillRect;
-      fillRoundRect(ctx, refillRect.x, refillRect.y, refillRect.w, refillRect.h, 16, 'rgba(156, 52, 26, 0.94)', '#ffd479', 1.3);
+      fillRoundRect(ctx, refillRect.x, refillRect.y, refillRect.w, refillRect.h, 13, 'rgba(156, 52, 26, 0.95)', '#ffd479', 1.3);
       ctx.save();
       ctx.fillStyle = '#fff5d8';
       ctx.font = 'bold 11px sans-serif';
@@ -4224,9 +2693,9 @@ function createGameApp() {
       ctx.restore();
 
       if (huntController.outOfArrowsPrompt) {
-        const settleRect = { x: 132, y: dockY, w: 86, h: 32 };
+        const settleRect = { x: refillRect.x + refillRect.w + 6, y: rfY, w: 72, h: rfH };
         ui.huntButtons.settle = settleRect;
-        fillRoundRect(ctx, settleRect.x, settleRect.y, settleRect.w, settleRect.h, 16, 'rgba(34, 48, 58, 0.94)', '#b4c8d8', 1.2);
+        fillRoundRect(ctx, settleRect.x, settleRect.y, settleRect.w, settleRect.h, 13, 'rgba(34, 48, 58, 0.95)', '#b4c8d8', 1.2);
         ctx.save();
         ctx.fillStyle = '#e8f0f6';
         ctx.font = 'bold 11px sans-serif';
@@ -4237,8 +2706,134 @@ function createGameApp() {
       }
     }
 
-    // 7. 底部右侧「凝神屏息」多指协同触控钮
-    const focusRect = { x: w - 98, y: bottomY, w: 86, h: 44 };
+    if (elixirQty > 0 && !desperateVisible) {
+      const elH = 26;
+      let elRect;
+      if (!showRefillNow) {
+        elRect = { x: 10, y: leftStackTopY - elH, w: 84, h: elH };
+        leftStackTopY = elRect.y - 4;
+      } else if (!ui.huntButtons.settle) {
+        elRect = { x: ui.huntButtons.refill.x + ui.huntButtons.refill.w + 6, y: ui.huntButtons.refill.y, w: 74, h: elH };
+      } else if (skillRowY !== null) {
+        elRect = { x: 124, y: skillRowY, w: 72, h: elH };
+      } else {
+        elRect = { x: qiBoxX + 48, y: heroPortraitRect.y, w: 72, h: 24 };
+      }
+      ui.huntButtons.elixir = elRect;
+      fillRoundRect(ctx, elRect.x, elRect.y, elRect.w, elRect.h, 9, 'rgba(112, 34, 86, 0.92)', '#ffd479', 1.2);
+      ctx.save();
+      ctx.fillStyle = '#fff3cf';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`紫金丹(${elixirQty})`, elRect.x + elRect.w * 0.5, elRect.y + elRect.h * 0.5, elRect.w - 8);
+      ctx.restore();
+    }
+
+    const warcryTopY = Math.max((hud.bossOrBannerTop || 96) + 48, leftStackTopY - 28);
+    portraitSystem.renderHeroCombatPortrait(ctx, canvas, heroPortraitRect, st, { warcryTopY });
+    const dockWNow = Math.min(220, Math.max(186, w - 130));
+    const dockXNow = (w - dockWNow) * 0.5;
+    const dockYNow = hud.survivalDockY || Math.max(112, (hud.bowY || (safeFloorY - 76)) - 62 - (hud.survivalDockH || 58));
+    ui.huntHudLayoutDebug = {
+      warcryBubble: { x: 10, y: warcryTopY, w: 104, h: 24 },
+      heroPortrait: heroPortraitRect,
+      qiBox: qiBoxRect,
+      skillNormal: ui.huntButtons.skillNormal,
+      skillSlot0: ui.huntButtons.skillSlot0,
+      skillSlot1: ui.huntButtons.skillSlot1,
+      quiverReload: ui.huntButtons.quiverReload,
+      refill: ui.huntButtons.refill,
+      settle: ui.huntButtons.settle,
+      elixir: ui.huntButtons.elixir,
+      survivalDock: { x: dockXNow, y: dockYNow, w: dockWNow, h: hud.survivalDockH || 58 },
+      leftOrb: { x: dockXNow - 24 - 18, y: dockYNow + (hud.survivalDockH || 58) * 0.5 - 18, w: 36, h: 36 },
+      rightOrb: { x: dockXNow + dockWNow + 24 - 18, y: dockYNow + (hud.survivalDockH || 58) * 0.5 - 18, w: 36, h: 36 }
+    };
+
+    ui.huntButtons.ultSkill = null;
+    if (!desperateVisible && combatUnlocks.ultimateSkill !== false) {
+      const ultId = mpHud.ultSlot || '';
+      const ultMeta = MartialArts.getSkillMeta(ultId);
+      const ultReady = Boolean(ultMeta && st.ultCooldown <= 0 && (st.qi || 0) >= ultMeta.qiCost);
+      const ultRect = { x: w - 96, y: bottomY - 40, w: 86, h: 34 };
+      ui.huntButtons.ultSkill = ultRect;
+      fillRoundRect(
+        ctx,
+        ultRect.x,
+        ultRect.y,
+        ultRect.w,
+        ultRect.h,
+        10,
+        ultReady ? 'rgba(132, 46, 138, 0.94)' : 'rgba(22, 26, 36, 0.84)',
+        ultReady ? '#ffd84d' : 'rgba(166, 144, 198, 0.45)',
+        ultReady ? 1.5 : 1
+      );
+      ctx.save();
+      ctx.fillStyle = ultReady ? '#fff5cc' : '#a8b0be';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const ultLabel = !ultMeta
+        ? '大招(20级)'
+        : (st.ultCooldown > 0 ? `${ultMeta.shortName}(${Math.ceil(st.ultCooldown)}秒)` : `大招·${ultMeta.shortName}`);
+      ctx.fillText(ultLabel, ultRect.x + ultRect.w * 0.5, ultRect.y + ultRect.h * 0.5);
+      ctx.restore();
+    }
+
+    ui.huntButtons.bossSupply = null;
+    ui.huntButtons.towerP1 = null;
+    if (st.isTowerMode && st.tower && st.tower.p1Banner && st.tower.p1Banner.visible && !desperateVisible) {
+      const p1W = 114;
+      const p1H = 42;
+      const p1Rect = { x: w - p1W - 10, y: bottomY - p1H - 48, w: p1W, h: p1H };
+      ui.huntButtons.towerP1 = p1Rect;
+      fillRoundRect(ctx, p1Rect.x, p1Rect.y, p1Rect.w, p1Rect.h, 11, 'rgba(128, 38, 122, 0.95)', '#ffd479', 1.4);
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff5d6';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText('神坛紧急整备', p1Rect.x + p1Rect.w * 0.5, p1Rect.y + 14);
+      ctx.fillStyle = '#ffd479';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`满血破甲18(${Math.ceil(st.tower.p1Banner.timer)}秒)`, p1Rect.x + p1Rect.w * 0.5, p1Rect.y + 30);
+      ctx.restore();
+    } else if (!st.isTowerMode && bossActive && !desperateVisible) {
+      const supplyRemain = huntController.getBossSupplyRemaining(st);
+      const supplyMax = st.bossSupplyMax || 2;
+      const supW = 112;
+      const supH = 42;
+      const supRect = { x: w - supW - 10, y: bottomY - supH - 48, w: supW, h: supH };
+      ui.huntButtons.bossSupply = supRect;
+      fillRoundRect(
+        ctx,
+        supRect.x,
+        supRect.y,
+        supRect.w,
+        supRect.h,
+        11,
+        supplyRemain > 0 ? 'rgba(148, 52, 22, 0.94)' : 'rgba(42, 46, 54, 0.84)',
+        supplyRemain > 0 ? '#FFD84D' : '#7b8490',
+        1.4
+      );
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = supplyRemain > 0 ? '#FFF6DA' : '#9aa4b0';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('侠客急援·补给包', supRect.x + supRect.w * 0.5, supRect.y + 14);
+      ctx.fillStyle = supplyRemain > 0 ? '#FFD84D' : '#808892';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(
+        supplyRemain > 0 ? `补给 ${supplyRemain}/${supplyMax}` : `补给 0/${supplyMax}(已尽)`,
+        supRect.x + supRect.w * 0.5,
+        supRect.y + 30
+      );
+      ctx.restore();
+    }
+
+    const focusRect = { x: w - 96, y: bottomY, w: 86, h: panelH };
     ui.huntButtons.focus = focusRect;
     fillRoundRect(
       ctx,
@@ -4259,56 +2854,110 @@ function createGameApp() {
     ctx.fillText(st.aim.focusHeld ? '凝神中' : '凝神屏息', focusRect.x + focusRect.w * 0.5, focusRect.y + focusRect.h * 0.5);
     ctx.restore();
 
-    // 8. 入口 B：绝境续战弹窗（首领战箭矢耗尽或气血归零且本场仍有补给次数时暂停弹出）
     ui.huntButtons.desperateWatch = null;
     ui.huntButtons.desperateRetreat = null;
+    ui.huntButtons.desperateAskSu = null;
+    ui.huntButtons.desperateOptions = null;
     if (desperateVisible) {
       const remainNow = huntController.getBossSupplyRemaining(st);
       const maxNow = st.bossSupplyMax || 2;
+      const isTowerP2 = st.desperateModal.reason === 'tower_p2_revive';
+      const voucherLeft = SaveContract.getRescueVoucherCount(save);
+      const fallbackMode = AdManager.getNoAdFallbackMode ? AdManager.getNoAdFallbackMode({ saveState: save }) : 'free';
       ctx.save();
-      ctx.fillStyle = 'rgba(6, 8, 12, 0.72)';
+      ctx.fillStyle = 'rgba(6, 8, 12, 0.78)';
       ctx.fillRect(0, 0, w, h);
 
-      const cardW = Math.min(w - 32, 336);
-      const cardH = 248;
+      const cardW = Math.min(w - 24, 348);
+      const cardH = isTowerP2 ? 252 : 306;
       const cardX = (w - cardW) * 0.5;
-      const cardY = Math.max(safeTop + 36, (h - cardH) * 0.5);
+      const cardY = Math.max(safeTop + 20, (h - cardH) * 0.5);
       drawLegendaryGlowCard(ctx, cardX, cardY, cardW, cardH, 14, 'rgba(22, 18, 16, 0.97)');
 
+      const askSuRect = { x: cardX + cardW - 92, y: cardY + 10, w: 82, h: 24 };
+      ui.huntButtons.desperateAskSu = askSuRect;
+      fillRoundRect(ctx, askSuRect.x, askSuRect.y, askSuRect.w, askSuRect.h, 12, 'rgba(20, 74, 78, 0.96)', '#6cf0e2', 1.2);
+      ctx.fillStyle = '#e8fffb';
+      ctx.font = 'bold 10px sans-serif';
       ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('问灵使破招', askSuRect.x + askSuRect.w * 0.5, askSuRect.y + askSuRect.h * 0.5);
+
+      ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
       ctx.fillStyle = '#FFD84D';
-      ctx.font = 'bold 17px serif';
-      const isTowerP2 = st.desperateModal.reason === 'tower_p2_revive';
-      ctx.fillText(isTowerP2 ? '塔内聚魂续战' : '绝境急援 · 军需补给', w * 0.5, cardY + 18);
+      ctx.font = 'bold 16px serif';
+      ctx.fillText(isTowerP2 ? '塔内聚魂续战' : '绝境急援 · 对症后悔药', cardX + 14, cardY + 14, cardW - 114);
 
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#ffb4a2';
-      ctx.font = '12px sans-serif';
+      ctx.font = '11px sans-serif';
       const reasonLine = isTowerP2
         ? '通天塔气血归零！撤离全额带走战利品，或聚魂续战！'
         : (st.desperateModal.reason === 'hp_zero'
-          ? '首领凶威重创，气血已归零！'
-          : '首领步步紧逼，随身羽箭已耗尽！');
-      ctx.fillText(reasonLine, w * 0.5, cardY + 46);
+          ? '首领凶威重创致气血归零！请选择对症救援良方：'
+          : '随身羽箭告罄难破重甲！请选择对症救援良方：');
+      ctx.fillText(reasonLine, w * 0.5, cardY + 42, cardW - 24);
 
-      fillRoundRect(ctx, cardX + 16, cardY + 72, cardW - 32, 56, 8, 'rgba(38, 28, 18, 0.92)', 'rgba(212, 155, 56, 0.65)', 1);
-      ctx.fillStyle = '#FFF4D4';
-      ctx.font = 'bold 11px sans-serif';
-      ctx.fillText(
-        isTowerP2 ? '恢复六成气血 · 两秒无敌 · 清弹幕碎触须 · 破甲箭+10' : '破甲灵箭 ×15 · 精铁羽箭 ×20 · 回气血50%',
-        w * 0.5,
-        cardY + 84
-      );
-      ctx.fillStyle = '#FFD84D';
-      ctx.font = '11px sans-serif';
-      ctx.fillText(
-        isTowerP2 ? '每局通天塔限触发一次，撤离绝不扣押战利品' : `附赠15秒侠气贯弓（伤+30% 蓄+25%） · 补给 ${remainNow}/${maxNow}`,
-        w * 0.5,
-        cardY + 104
-      );
+      if (isTowerP2) {
+        fillRoundRect(ctx, cardX + 16, cardY + 70, cardW - 32, 58, 8, 'rgba(38, 28, 18, 0.92)', 'rgba(212, 155, 56, 0.65)', 1);
+        ctx.fillStyle = '#FFF4D4';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText('恢复六成气血 · 两秒无敌 · 清弹幕碎触须 · 破甲箭+10', w * 0.5, cardY + 82);
+        ctx.fillStyle = '#FFD84D';
+        ctx.font = '11px sans-serif';
+        ctx.fillText('每局通天塔限触发一次，撤离绝不扣押战利品', w * 0.5, cardY + 102);
+      } else {
+        const rxKeys = ['survive_bell', 'boss_finisher', 'quiver_pierce'];
+        const selRx = st.desperateModal.selectedPrescription || 'survive_bell';
+        const optGap = 6;
+        const optW = Math.floor((cardW - 28 - optGap * 2) / 3);
+        const optY = cardY + 64;
+        const optH = 54;
+        ui.huntButtons.desperateOptions = {};
+        for (let ri = 0; ri < rxKeys.length; ri += 1) {
+          const rk = rxKeys[ri];
+          const spec = HuntController.RESCUE_PRESCRIPTIONS[rk];
+          const ox = cardX + 14 + ri * (optW + optGap);
+          const isSel = selRx === rk;
+          const oRect = { x: ox, y: optY, w: optW, h: optH };
+          ui.huntButtons.desperateOptions[rk] = oRect;
+          fillRoundRect(
+            ctx,
+            ox,
+            optY,
+            optW,
+            optH,
+            8,
+            isSel ? 'rgba(138, 54, 20, 0.96)' : 'rgba(28, 32, 40, 0.92)',
+            isSel ? '#ffe074' : 'rgba(176, 186, 198, 0.45)',
+            isSel ? 1.6 : 1.0
+          );
+          ctx.fillStyle = isSel ? '#fff6d8' : '#dce4ee';
+          ctx.font = 'bold 11px serif';
+          ctx.fillText(spec.shortTitle, ox + optW * 0.5, optY + 9, optW - 8);
+          ctx.fillStyle = isSel ? '#ffd86b' : '#9eb0c2';
+          ctx.font = '10px sans-serif';
+          ctx.fillText(`对症:${spec.symptom}`, ox + optW * 0.5, optY + 30, optW - 8);
+        }
 
-      const watchRect = { x: cardX + 18, y: cardY + 142, w: cardW - 36, h: 42 };
-      const retreatRect = { x: cardX + 18, y: cardY + 194, w: cardW - 36, h: 36 };
+        const curSpec = HuntController.RESCUE_PRESCRIPTIONS[selRx] || HuntController.RESCUE_PRESCRIPTIONS.survive_bell;
+        fillRoundRect(ctx, cardX + 14, cardY + 126, cardW - 28, 52, 8, 'rgba(38, 28, 18, 0.92)', 'rgba(212, 155, 56, 0.65)', 1);
+        ctx.fillStyle = '#FFF4D4';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(curSpec.desc, w * 0.5, cardY + 136, cardW - 40);
+        ctx.fillStyle = voucherLeft > 0 ? '#92f2c4' : '#FFD84D';
+        ctx.font = '10px sans-serif';
+        const quotaTag = voucherLeft > 0
+          ? `新号唯一免费救急券可用（余 ${voucherLeft} 张 · 永不自动恢复）`
+          : `本场剩余救援 ${remainNow}/${maxNow} · ${fallbackMode === 'free' ? '限时免费救援生效中' : '驿报核验通道'}`;
+        ctx.fillText(quotaTag, w * 0.5, cardY + 157, cardW - 40);
+      }
+
+      const watchY = isTowerP2 ? (cardY + 144) : (cardY + 190);
+      const retreatY = isTowerP2 ? (cardY + 196) : (cardY + 244);
+      const watchRect = { x: cardX + 16, y: watchY, w: cardW - 32, h: 42 };
+      const retreatRect = { x: cardX + 16, y: retreatY, w: cardW - 32, h: 36 };
       ui.huntButtons.desperateWatch = watchRect;
       ui.huntButtons.desperateRetreat = retreatRect;
 
@@ -4316,26 +2965,40 @@ function createGameApp() {
       ctx.fillStyle = '#FFF8DC';
       ctx.font = 'bold 13px sans-serif';
       ctx.textBaseline = 'middle';
-      const hasRewardedChannel = AdManager.isPreviewRewardedAdAvailable();
-      ctx.fillText(
-        isTowerP2
-          ? (hasRewardedChannel ? '观驿报聚魂续战（每局限一次）' : '侠客聚魂续战（每局限一次）')
-          : (hasRewardedChannel ? '观驿报领急救补给（免费续战）' : '侠客急援补给（免费续战）'),
-        watchRect.x + watchRect.w * 0.5,
-        watchRect.y + watchRect.h * 0.5
-      );
+      const selName = (!isTowerP2 && HuntController.RESCUE_PRESCRIPTIONS[st.desperateModal.selectedPrescription || 'survive_bell'])
+        ? HuntController.RESCUE_PRESCRIPTIONS[st.desperateModal.selectedPrescription || 'survive_bell'].shortTitle
+        : '急救补给';
+      let watchLabel;
+      if (isTowerP2) {
+        watchLabel = fallbackMode === 'free' ? '限时免费救援 · 聚魂续战' : '观驿报聚魂续战（每局限一次）';
+      } else if (voucherLeft > 0) {
+        watchLabel = `凭救急券免费施展【${selName}】(余1张)`;
+      } else if (fallbackMode === 'free') {
+        watchLabel = `限时免费救援 · 施展【${selName}】`;
+      } else {
+        watchLabel = `观驿报施展【${selName}】续战`;
+      }
+      ctx.fillText(watchLabel, watchRect.x + watchRect.w * 0.5, watchRect.y + watchRect.h * 0.5, watchRect.w - 16);
 
       fillRoundRect(ctx, retreatRect.x, retreatRect.y, retreatRect.w, retreatRect.h, 10, 'rgba(38, 46, 56, 0.92)', '#9aa8b6', 1.1);
       ctx.fillStyle = '#dce4ec';
       ctx.font = '12px sans-serif';
-      ctx.fillText(isTowerP2 ? '全额带走战利品撤离' : '暂且撤回营地', retreatRect.x + retreatRect.w * 0.5, retreatRect.y + retreatRect.h * 0.5);
+      ctx.fillText(isTowerP2 ? '全额带走战利品撤离' : '放弃本局 · 暂且撤回营地', retreatRect.x + retreatRect.w * 0.5, retreatRect.y + retreatRect.h * 0.5);
       ctx.restore();
     }
+
+    huntController.renderMeleeOverlay(ctx);
   }
 
   function renderToastOverlay() {
     if (!ui.toast.text || ui.toast.timer <= 0) return;
     const w = metrics.windowWidth;
+    const h = metrics.windowHeight;
+    const safeTop = Math.max(20, Number(metrics.safeTop) || 47);
+    const safeBottom = Math.max(34, Number(metrics.safeBottom) || 0);
+    const menuBottom = (metrics.menuRect && typeof metrics.menuRect.bottom === 'number')
+      ? metrics.menuRect.bottom
+      : (safeTop + 32);
     const alpha = Math.min(1, ui.toast.timer * 2.2);
     ctx.save();
     ctx.globalAlpha = alpha;
@@ -4344,7 +3007,14 @@ function createGameApp() {
     const boxW = Math.min(w - 28, Math.max(160, ...lines.map((l) => ctx.measureText(l).width + 28)));
     const boxH = 16 + lines.length * 16;
     const bx = (w - boxW) * 0.5;
-    const by = metrics.safeTop + 34;
+    let by;
+    if (ui.modalType) {
+      by = Math.max(safeTop + 72, h - safeBottom - boxH - 16);
+    } else if (ui.viewMode === 'hunt') {
+      by = Math.round(clamp(h * 0.43, Math.max(safeTop + 52, menuBottom + 20) + 64, h - safeBottom - 220));
+    } else {
+      by = Math.max(safeTop + 52, menuBottom + 20);
+    }
     fillRoundRect(ctx, bx, by, boxW, boxH, 10, 'rgba(14, 18, 24, 0.94)', '#e8c47a', 1.2);
     ctx.fillStyle = '#fff2d2';
     ctx.textAlign = 'center';
@@ -4355,20 +3025,58 @@ function createGameApp() {
     ctx.restore();
   }
 
-  // ==================== 帧循环推进与实时小游戏定时 ====================
   function updateTimers(dtSec) {
     AudioManager.tickMix(Date.now());
+    if (ui.viewMode !== 'hunt') {
+      DiabloVfx.getShared().clearScene(ui.modalType === 'tavern' ? 'tavern' : 'camp');
+    }
+    narrativeDirector.update(dtSec);
+    portraitSystem.update(dtSec);
+    if (ui.herbHealFx) {
+      ui.herbHealFx.elapsed += dtSec;
+      const pts = ui.herbHealFx.particles || [];
+      for (let i = 0; i < pts.length; i += 1) {
+        const pt = pts[i];
+        pt.life += dtSec;
+        pt.x += pt.vx * dtSec;
+        pt.y += pt.vy * dtSec;
+        pt.vy += 18 * dtSec;
+      }
+      if (ui.herbHealFx.elapsed >= ui.herbHealFx.duration) {
+        ui.herbHealFx = null;
+      }
+    }
     if (ui.toast.timer > 0) {
       ui.toast.timer = Math.max(0, ui.toast.timer - dtSec);
       if (ui.toast.timer <= 0) ui.toast.text = '';
+    }
+    if (ui.claimOrbFlight) {
+      ui.claimOrbFlight.elapsed += dtSec;
+      const dur = ui.claimOrbFlight.duration || 0.52;
+      const list = ui.claimOrbFlight.orbs || [];
+      for (let i = 0; i < list.length; i += 1) {
+        const orb = list[i];
+        const lp = clamp((ui.claimOrbFlight.elapsed - orb.delay) / Math.max(0.18, dur - orb.delay), 0, 1);
+        const ease = 1 - Math.pow(1 - lp, 3);
+        const inv = 1 - ease;
+        orb.x = inv * inv * orb.sx + 2 * inv * ease * orb.cx + ease * ease * orb.tx;
+        orb.y = inv * inv * orb.sy + 2 * inv * ease * orb.cy + ease * ease * orb.ty;
+        orb.alpha = lp >= 1 ? 0 : (1 - lp * 0.25);
+      }
+      if (ui.claimOrbFlight.elapsed >= dur) {
+        ui.claimOrbFlight = null;
+      }
     }
 
     if (ui.viewMode === 'hunt') {
       huntController.update(dtSec);
       return;
     }
+    if ((ui.modalType === 'settlement' || ui.modalType === 'lootLocker') && ui.lootLockerSession) {
+      const lockerMod = getLootLockerModule();
+      if (lockerMod) lockerMod.stepLockerSession(ui.lootLockerSession, dtSec);
+    }
 
-    // 营地茶馆 15 秒斗茶倒计时
     if (ui.modalType === 'teahouse' && ui.teaQuiz.active) {
       ui.teaQuiz.timeLeft = Math.max(0, ui.teaQuiz.timeLeft - dtSec);
       if (ui.teaQuiz.timeLeft <= 0) {
@@ -4377,7 +3085,6 @@ function createGameApp() {
       }
     }
 
-    // 文武煎茶实时升温
     if (ui.modalType === 'teahouse' && ui.teaBrew && ui.teaBrew.active) {
       CampMinigames.stepTeaBrewGame(ui.teaBrew, dtSec);
       if (ui.teaBrew.completed) {
@@ -4388,12 +3095,17 @@ function createGameApp() {
       }
     }
 
-    // 炉火百炼实时游标
+    if (ui.autoEquipGlow && ui.autoEquipGlow.timer > 0) {
+      ui.autoEquipGlow.timer = Math.max(0, ui.autoEquipGlow.timer - dtSec);
+    }
+    if (ui.modalType === 'tavern' && ui.tavernSession) {
+      const TavernSys = AssetLoader.getSubpackageExport('pkg_tavern');
+      if (TavernSys) TavernSys.stepTavernSession(save, ui.tavernSession, dtSec);
+    }
     if (ui.modalType === 'smith' && ui.forgeGame && ui.forgeGame.active) {
       CampMinigames.stepForgeGame(ui.forgeGame, dtSec);
     }
 
-    // 庖丁解兽 5 秒倒计时
     if (ui.modalType === 'shop' && ui.dissectGame && ui.dissectGame.active) {
       CampMinigames.stepDissectGame(ui.dissectGame, dtSec);
       if (ui.dissectGame.completed) {
@@ -4403,7 +3115,6 @@ function createGameApp() {
       }
     }
 
-    // v2.0 四大副业与射柳戏真实时间戳推进（Date.now() 驱动）
     const nowTs = Date.now();
     if (ui.modalType === 'fishery' && ui.fishingSession && ui.fishingSession.active) {
       CampProfessions.stepFishingSession(ui.fishingSession, nowTs);
@@ -4454,19 +3165,46 @@ function createGameApp() {
     }
   }
 
+  function renderClaimOrbFlightOverlay() {
+    if (!ui.claimOrbFlight || !Array.isArray(ui.claimOrbFlight.orbs)) return;
+    ctx.save();
+    const list = ui.claimOrbFlight.orbs;
+    for (let i = 0; i < list.length; i += 1) {
+      const orb = list[i];
+      if (!orb || orb.alpha <= 0.02) continue;
+      ctx.globalAlpha = Number(orb.alpha.toFixed(3));
+      ctx.fillStyle = orb.color || '#ff8c24';
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, 7.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fff8e2';
+      ctx.beginPath();
+      ctx.arc(orb.x, orb.y, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   function renderFrame() {
     if (!ctx) return;
     ui.hitTargets.length = 0;
 
     if (ui.viewMode === 'hunt' && huntController.isActive()) {
       renderHuntView();
+      narrativeDirector.render(ctx, metrics);
+      portraitSystem.renderGuideCombatWhisper(ctx, canvas, metrics);
+      portraitSystem.renderCombatCutin(ctx, canvas, metrics);
     } else {
       renderCampView();
       if (ui.modalType) {
         renderActiveModal();
+      } else {
+        narrativeDirector.render(ctx, metrics);
       }
+      portraitSystem.renderCombatCutin(ctx, canvas, metrics);
     }
 
+    renderClaimOrbFlightOverlay();
     renderToastOverlay();
   }
 
@@ -4486,7 +3224,6 @@ function createGameApp() {
     rafHandle = PlatformAdapter.requestFrame(canvas, loop);
   }
 
-  // ==================== 微信原生多指触控路由 ====================
   function extractChangedTouches(evt) {
     if (!evt) return [];
     if (Array.isArray(evt.changedTouches) && evt.changedTouches.length > 0) {
@@ -4510,6 +3247,33 @@ function createGameApp() {
         const y = Number(t.clientY !== undefined ? t.clientY : t.y) || 0;
 
         if (huntController.combat && huntController.combat.desperateModal && huntController.combat.desperateModal.visible) {
+          const dOpts = ui.huntButtons.desperateOptions || null;
+          let pickedOpt = false;
+          if (dOpts) {
+            const oKeys = Object.keys(dOpts);
+            for (let oi = 0; oi < oKeys.length; oi += 1) {
+              const ok = oKeys[oi];
+              if (pointInRect(x, y, dOpts[ok])) {
+                activeHuntTouches[tid] = 'ui';
+                huntController.selectDesperatePrescription(ok);
+                AudioManager.play('ui_click');
+                renderFrame();
+                pickedOpt = true;
+                break;
+              }
+            }
+          }
+          if (pickedOpt) continue;
+          if (pointInRect(x, y, ui.huntButtons.desperateAskSu)) {
+            activeHuntTouches[tid] = 'ui';
+            const curSt = huntController.combat;
+            const bossId = (curSt && curSt.boss && curSt.boss.id) || (curSt && curSt.actCfg && curSt.actCfg.bossId) || 'iron_bear_king';
+            const reason = (curSt && curSt.desperateModal && curSt.desperateModal.reason) || '';
+            concludeHuntIfActive();
+            openSuGuideForTarget(bossId, reason);
+            renderFrame();
+            continue;
+          }
           if (pointInRect(x, y, ui.huntButtons.desperateWatch)) {
             activeHuntTouches[tid] = 'ui';
             if (huntController.combat.desperateModal.reason === 'tower_p2_revive') {
@@ -4566,6 +3330,40 @@ function createGameApp() {
           huntController.useBeltTaixuElixir();
           continue;
         }
+        if (pointInRect(x, y, ui.huntButtons.skillNormal)) {
+          activeHuntTouches[tid] = 'ui';
+          huntController.selectArrowSkill('normal');
+          continue;
+        }
+        if (pointInRect(x, y, ui.huntButtons.skillSlot0)) {
+          activeHuntTouches[tid] = 'ui';
+          const mp0 = (huntController.combat && huntController.combat.playerStats && huntController.combat.playerStats.martialProfile) || {};
+          const sid0 = Array.isArray(mp0.activeSlots) ? mp0.activeSlots[0] : '';
+          huntController.selectArrowSkill(sid0 || 'normal');
+          continue;
+        }
+        if (pointInRect(x, y, ui.huntButtons.skillSlot1)) {
+          activeHuntTouches[tid] = 'ui';
+          const mp1 = (huntController.combat && huntController.combat.playerStats && huntController.combat.playerStats.martialProfile) || {};
+          const sid1 = Array.isArray(mp1.activeSlots) ? mp1.activeSlots[1] : '';
+          huntController.selectArrowSkill(sid1 || 'normal');
+          continue;
+        }
+        if (pointInRect(x, y, ui.huntButtons.ultSkill)) {
+          activeHuntTouches[tid] = 'ui';
+          huntController.castUltimateSkill();
+          continue;
+        }
+        if (pointInRect(x, y, ui.huntButtons.quiverReload)) {
+          activeHuntTouches[tid] = 'ui';
+          huntController.triggerManualReload();
+          continue;
+        }
+        if (pointInRect(x, y, ui.huntButtons.autoPatrol)) {
+          activeHuntTouches[tid] = 'ui';
+          huntController.toggleAutoPatrol();
+          continue;
+        }
         if (pointInRect(x, y, ui.huntButtons.focus)) {
           activeHuntTouches[tid] = 'focus';
           huntController.handleFocusStart(tid);
@@ -4577,7 +3375,6 @@ function createGameApp() {
       return;
     }
 
-    // 营地或弹窗单指点击与纵滑（严格绑定首个触点 ID，忽略并发副指）
     if (pointerState.active) return;
     const first = list[0];
     const x = Number(first.clientX !== undefined ? first.clientX : first.x) || 0;
@@ -4667,7 +3464,6 @@ function createGameApp() {
 
     if (wasMoved) return;
 
-    // 逆序命中顶层按钮（后绘优先），同时尊重裁剪区；触发后同步重绘刷新 hitTargets 杜绝同帧二次误触
     for (let i = ui.hitTargets.length - 1; i >= 0; i -= 1) {
       const target = ui.hitTargets[i];
       if (target.clipRect && !pointInRect(x, y, target.clipRect)) {
@@ -4719,6 +3515,7 @@ function createGameApp() {
     if (huntController.isActive()) {
       huntController.resize(metrics.windowWidth, metrics.windowHeight);
     }
+    syncGameClubVisibility();
     renderFrame();
   }
 
@@ -4764,25 +3561,52 @@ function createGameApp() {
     }
   }
 
+  const bootPrologue = new GodBowTrialPrologue(save);
+  if (bootPrologue.shouldTriggerOnBoot()) {
+    ui.modalType = '';
+    startHuntAct('forest_mist', { stageLevel: 1, isFirstShotTutorial: true, isGodBowPrologue: true });
+  } else {
+    const isFreshMvpPlayer = Boolean(
+      isMvpFeatureOn('FIRST_SHOT_TUTORIAL') &&
+      Number((save.statsRecord && save.statsRecord.roundsPlayed) || 0) === 0
+    );
+    if (isFreshMvpPlayer) {
+      startHuntAct('forest_mist', { stageLevel: 1, isFirstShotTutorial: true });
+    } else {
+      syncGameClubVisibility();
+    }
+  }
+
   renderFrame();
   rafHandle = PlatformAdapter.requestFrame(canvas, loop);
 
   function startTowerHunt(opts) {
-    closeModal();
+    if (!isMvpFeatureOn('ENABLE_TOWER') && !(opts && opts.bypassMvpSeal)) {
+      showToast('通天塔·不周试炼将在后续版本开放，敬请期待');
+      return { ok: false, message: '通天塔暂未开放' };
+    }
+    resetModalSubGames();
+    cancelUnclaimedLootLocker();
+    ui.modalType = '';
+    ui.modalScrollY = 0;
+    gameClubManager.hideForBattleOrModal();
     const res = huntController.startTower(opts || {});
     if (res && res.ok) {
       ui.viewMode = 'hunt';
       ui.settlement = null;
+      gameClubManager.hideForBattleOrModal();
       renderFrame();
+    } else {
+      syncGameClubVisibility();
     }
     return res;
   }
 
-  // 导出纯 JS 运行时句柄（供本地隔离测试与联调面板直接驱动真实核心代码）
   return {
     getSave: () => save,
     getMetrics: () => metrics,
     getHuntController: () => huntController,
+    getGameClubState: () => gameClubManager.getState(),
     resizeViewport,
     openModal,
     closeModal,
@@ -4870,6 +3694,7 @@ function createGameApp() {
       renderFrame();
       return huntController.assistBanner;
     },
+    enterAct1Stage2Boss: () => { SaveContract.setDifficulty(save, 'normal'); if ((save.arrows || 0) < 36) { save.arrows = 36; SaveContract.persistSave(save); } const r = startHuntAct('forest_mist', { stageLevel: 2, directBoss: true }); if (!r.ok) return r; renderFrame(); return { ok: true, boss: huntController.combat && huntController.combat.boss }; },
     enterAct1Stage3Boss: () => {
       SaveContract.setDifficulty(save, 'normal');
       if ((save.arrows || 0) < 36) {
@@ -4982,12 +3807,25 @@ function createGameApp() {
         huntController.combat = null;
         ui.viewMode = 'camp';
       }
-      closeModal();
+      resetModalSubGames();
+      cancelUnclaimedLootLocker();
+      ui.modalType = '';
+      ui.modalScrollY = 0;
       save = SaveContract.createDefaultSave();
       SaveContract.persistSave(save);
-      AudioManager.playBgm('camp');
-      ui.modalType = 'newbieGift';
-      showToast('已重置为初入山海新手存档');
+      const resetPrologue = new GodBowTrialPrologue(save);
+      if (resetPrologue.shouldTriggerOnBoot()) {
+        startHuntAct('forest_mist', { stageLevel: 1, isFirstShotTutorial: true, isGodBowPrologue: true });
+        showToast('已重置为新号，直入二十五秒射日神弓爽射首关');
+      } else if (isMvpFeatureOn('FIRST_SHOT_TUTORIAL')) {
+        startHuntAct('forest_mist', { stageLevel: 1, isFirstShotTutorial: true });
+        showToast('已重置为新号，直入三十秒首射引导');
+      } else {
+        AudioManager.playBgm('camp');
+        ui.modalType = isMvpFeatureOn('SKIP_NEWBIE_GIFT_POPUP') ? '' : 'newbieGift';
+        syncGameClubVisibility();
+        showToast('已重置为初入山海新手存档');
+      }
       renderFrame();
     },
     testSfx: (sfxId) => {
@@ -4998,6 +3836,143 @@ function createGameApp() {
       AudioManager.playBgm(trackKey || 'camp', null, true);
       return AudioManager.getDebugStatus();
     },
+    autoEquipBest: () => { const r = AutoEquipSystem.applyAutoBestEquip(save); if (r.changed) { ui.autoEquipGlow = { slots: r.changedSlots.slice(), timer: 0.45, duration: 0.45 }; AudioManager.play('quiver_pickup'); } showToast(r.message); renderFrame(); return r; },
+    openTavernForPreview: () => { concludeHuntIfActive(); ui.viewMode = 'camp'; openModal('tavern'); renderFrame(); return { ok: true, modalType: ui.modalType, gameClub: gameClubManager.getState() }; },
+    openTavernStage5ForPreview: () => { concludeHuntIfActive(); ui.viewMode = 'camp'; const ts = SaveContract.ensureTavernState(save); if (ts.tickets < 2) ts.tickets = 3; SaveContract.persistSave(save); openModal('tavern', { startStage: 5, freePreviewStart: true }); renderFrame(); return { ok: true, modalType: ui.modalType, stage: ui.tavernSession ? ui.tavernSession.stage : 5 }; },
+    openDiabloChestLockerForPreview: (opts) => {
+      concludeHuntIfActive();
+      const o = opts || {};
+      const demoItems = Array.isArray(o.items) ? o.items : [
+        { id: 'leg_houyi_sun_bow', uniqueId: 'leg_houyi_sun_bow', name: '后羿落日弓', qty: 1, rarity: 'unique', kind: 'gear', firstClearStatus: 'first_clear' },
+        { id: 'leg_qingqiu_nine_tail_pendant', uniqueId: 'leg_qingqiu_nine_tail_pendant', name: '青丘九尾佩', qty: 1, rarity: 'unique', kind: 'gear' },
+        { id: 'bp_twin_star_hxbow', blueprintId: 'bp_twin_star_hxbow', name: '《双星连珠轻弩图》', qty: 1, rarity: 'rare', kind: 'blueprint' },
+        { id: 'small_charm', charmId: 'small_charm', name: '山海小符', qty: 1, rarity: 'epic', kind: 'charm' },
+        { id: 'herb_snake_gall', materialId: 'herb_snake_gall', name: '蛇胆', qty: 3, rarity: 'magic', kind: 'material' },
+        { id: 'meat_boss_prime', materialId: 'meat_boss_prime', name: '首领异兽肉', qty: 2, rarity: 'rare', kind: 'material' },
+        { id: 'meat_boar', materialId: 'meat_boar', name: '山猪肉', qty: 6, rarity: 'magic', kind: 'material' },
+        { id: 'u_kuafu_armor', uniqueId: 'u_kuafu_armor', name: '夸父逐日猎装', qty: 1, rarity: 'unique', kind: 'gear', firstClearStatus: 'already_claimed', alreadyClaimed: true }
+      ];
+      openLootLockerOverlay(
+        { score: 520, bossDefeated: true, isFirstClear: Boolean(o.isFirstClear) },
+        { cols: o.cols || 4, badgeText: o.badgeText || '甲等大捷', items: demoItems }
+      );
+      const previewLockerMod = getLootLockerModule();
+      if (ui.lootLockerSession && previewLockerMod) {
+        previewLockerMod.stepLockerSession(ui.lootLockerSession, 0.85);
+      }
+      renderFrame();
+      return {
+        ok: true,
+        modalType: ui.modalType,
+        cols: ui.lootLockerSession ? ui.lootLockerSession.cols : 0,
+        itemCount: ui.lootLockerSession ? ui.lootLockerSession.items.length : 0,
+        totalCount: ui.lootLockerSession ? ui.lootLockerSession.totalCount : 0,
+        layout: ui.lootLockerSession ? ui.lootLockerSession.lastLayout : null,
+        gameClub: gameClubManager.getState()
+      };
+    },
+    getLootLockerSnapshot: () => ({
+      modalType: ui.modalType,
+      session: ui.lootLockerSession ? clonePlainSnapshot(ui.lootLockerSession) : null,
+      claimOrbFlight: ui.claimOrbFlight ? { active: true, count: (ui.claimOrbFlight.orbs || []).length } : null,
+      gameClub: gameClubManager.getState()
+    }),
+    triggerNarrativeWhisperForPreview: (cfg) => {
+      narrativeDirector.triggerWhisper(cfg || { speakerId: 'shen_qingming', speakerName: '沈清茗', roleTitle: '主线传音', text: '荒神将醒，且看乾坤秘匣启封！' });
+      narrativeDirector.update(0.35);
+      renderFrame();
+      return narrativeDirector.getState();
+    },
+    triggerDefeatSettlementForPreview: (opts) => {
+      const o = opts || {};
+      startHuntAct('forest_mist', { stageLevel: 3, directBoss: true });
+      const st = huntController.combat;
+      if (st && st.boss) {
+        const removedPct = typeof o.removedPct === 'number' ? clamp(o.removedPct, 5, 96) : 78;
+        st.boss.hp = Math.max(1, Math.round(st.boss.maxHp * (1 - removedPct / 100)));
+        st.bossSupplyUsed = st.bossSupplyMax || 2;
+      }
+      if (st) {
+        st.playerHp = 0;
+        st.killsCount = Math.max(3, st.killsCount || 0);
+        st.score = Math.max(185, st.score || 0);
+      }
+      const res = huntController.concludeRound();
+      renderFrame();
+      return {
+        ok: true,
+        modalType: ui.modalType,
+        settlement: clonePlainSnapshot(res && res.settlement),
+        campHealth: SaveContract.getCampHealthSnapshot(save)
+      };
+    },
+    triggerCombatSituationsForPreview: (mode) => {
+      AssetLoader.loadSingleSubpackage('pkg_loot', canvas);
+      portraitSystem.preload(canvas);
+      if (ui.viewMode !== 'hunt' || !huntController.isActive()) {
+        startHuntAct('forest_mist', { stageLevel: 3, directBoss: true });
+      }
+      const st = huntController.combat;
+      if (st) {
+        st.infiniteBaseArrows = false;
+        st.arrowsLeft = 4;
+        if (!save.materials) save.materials = {};
+        if (!save.materials.item_taixu_elixir) save.materials.item_taixu_elixir = 2;
+        if (mode === 'focus') {
+          st.playerHp = Math.round(st.playerMaxHp * 0.85);
+          st.aim.isAiming = true;
+          st.aim.chargeRatio = 0.96;
+          st.aim.focusHeld = true;
+          portraitSystem.setHeroState('focus', 0);
+        } else if (mode === 'grit') {
+          st.playerHp = Math.round(st.playerMaxHp * 0.24);
+          st.aim.isAiming = false;
+          st.aim.focusHeld = false;
+          portraitSystem.setHeroState('grit', 0);
+          portraitSystem.triggerHeroGrit(0.80);
+          portraitSystem.triggerGuideCombatWhisper('low_hp', '气血跌破三成！速用凝神缓时避其锋芒！', 1.5);
+        } else if (mode === 'warcry') {
+          st.playerHp = Math.round(st.playerMaxHp * 0.78);
+          st.aim.isAiming = false;
+          st.aim.focusHeld = false;
+          portraitSystem.triggerHeroWarcry('重甲粉碎！', 1.2);
+          portraitSystem.triggerGuideCombatWhisper('boss_telegraph', '【玄铁黑熊王】蓄力大招！速射红圈破招！', 1.5);
+        } else if (mode === 'shen_telegraph') {
+          st.playerHp = Math.round(st.playerMaxHp * 0.75);
+          portraitSystem.triggerGuideCombatWhisper('boss_telegraph', '【玄铁黑熊王】蓄力大招！速射红圈破招！', 1.5);
+        }
+        portraitSystem.update(0.22);
+      }
+      renderFrame();
+      return {
+        ok: true,
+        portrait: portraitSystem.getState(),
+        huntHudLayout: clonePlainSnapshot(ui.huntHudLayoutDebug)
+      };
+    },
+    getCampHealthSnapshot: (explicitNowMs) => SaveContract.getCampHealthSnapshot(save, explicitNowMs),
+    getHuntHudLayoutDebug: () => clonePlainSnapshot(ui.huntHudLayoutDebug),
+    triggerCombatEyeCutinForPreview: (reason, label, stepSec) => {
+      AssetLoader.loadSingleSubpackage('pkg_loot', canvas);
+      portraitSystem.preload(canvas);
+      portraitSystem.triggerCombatCutin(reason || 'preview_cutin', label || '凝神破敌');
+      if (typeof stepSec === 'number' && stepSec > 0) {
+        portraitSystem.update(stepSec);
+      }
+      renderFrame();
+      return { portrait: portraitSystem.getState(), audio: AudioManager.getDebugStatus() };
+    },
+    getPortraitSystemState: () => portraitSystem.getState(),
+    playLayeredSfxForPreview: (preset) => AudioManager.playLayeredSfx(preset || 'break_shatter'),
+    grantTavernTestPack: () => { const ts = SaveContract.ensureTavernState(save); ts.tickets = Math.min(30, ts.tickets + 5); [['bp_tavern_magic',2],['bp_tavern_rare_shard',2],['bp_tavern_rare_master',1],['forge_quench_essence',12],['refined_iron',60]].forEach(([k,n]) => { save.materials[k] = (save.materials[k] || 0) + n; }); SaveContract.persistSave(save); showToast('已注入酒肆竹牌×5、图纸、淬火精华×12与精铁×60！'); renderFrame(); return { ok: true, tavern: Object.assign({}, ts) }; },
+    getTavernSnapshot: () => ({ state: clonePlainSnapshot(SaveContract.ensureTavernState(save)), session: ui.tavernSession ? clonePlainSnapshot(ui.tavernSession) : null }),
+    openSuGuideForPreview: (bossId, reason) => {
+      concludeHuntIfActive();
+      openSuGuideForTarget(bossId || 'iron_bear_king', reason || '');
+      renderFrame();
+      return { ok: true, modalType: ui.modalType, category: ui.suGuideCategory, selectedId: ui.suGuideSelectedId };
+    },
+    startDailyAffixChallenge,
     openModalForPreview: (modalName, extra) => {
       openModal(modalName, extra);
       renderFrame();
@@ -5013,7 +3988,14 @@ function createGameApp() {
       const st = huntController.combat;
       const aim = st ? st.aim : null;
       const bowX = st ? st.width * 0.5 : metrics.windowWidth * 0.5;
-      const bowY = st ? st.height - 54 : metrics.windowHeight - 54;
+      const fallbackBowY = PlatformAdapter.computeHuntHudLayout(
+        metrics.safeTop,
+        metrics.safeBottom,
+        false,
+        false,
+        st ? st.height : metrics.windowHeight
+      ).bowY;
+      const bowY = (st && typeof st.bowY === 'number' && st.bowY > 0) ? st.bowY : fallbackBowY;
       const aimAngle = (aim && aim.isAiming)
         ? Math.atan2(aim.crosshairY - bowY, aim.crosshairX - bowX)
         : -Math.PI / 2;
@@ -5032,6 +4014,15 @@ function createGameApp() {
         uid: m.uid,
         id: m.id,
         name: m.name,
+        combatTier: m.combatTier || 'rusher',
+        mountType: m.mountType || 'ground',
+        meleePhase: m.meleePhase || 'IDLE',
+        meleeRenderScale: m.meleeRenderScale || 1.0,
+        depthZ: typeof m.depthZ === 'number' ? m.depthZ : 0.4,
+        attackPhase: m.attackPhase || 'advance',
+        armorHp: m.armorHp || 0,
+        armorMaxHp: m.armorMaxHp || 0,
+        freezeTimer: m.freezeTimer || 0,
         x: m.x,
         y: m.y,
         hp: m.hp,
@@ -5049,6 +4040,8 @@ function createGameApp() {
       return {
         viewMode: ui.viewMode,
         modalType: ui.modalType,
+        mvpMode: Boolean(ReleaseConfig.MVP_MODE),
+        mvpFeatures: clonePlainSnapshot(ReleaseConfig.MVP_FEATURES || {}),
         shopTab: ui.shopTab,
         difficulty: save.difficulty,
         gold: save.gold,
@@ -5056,7 +4049,18 @@ function createGameApp() {
         essence: save.essence || 0,
         refinedIron: Number(save.materials && save.materials.refined_iron) || 0,
         newbieGiftClaimed: save.newbieGiftClaimed === true,
+        prologueCompleted: save.prologueCompleted === true,
+        rescueVoucher: clonePlainSnapshot(SaveContract.ensureRescueVoucherState(save)),
+        recallHooks: clonePlainSnapshot(SaveContract.ensureRecallHooksState(save)),
+        dailyAffixChallenge: clonePlainSnapshot(SaveContract.getDailyFixedAffixChallenge(save)),
+        gameClub: gameClubManager.getState(),
+        tavern: clonePlainSnapshot(SaveContract.ensureTavernState(save)),
+        tavernSession: ui.tavernSession ? clonePlainSnapshot({ phase: ui.tavernSession.phase, stage: ui.tavernSession.stage, activeRun: Boolean(ui.tavernSession.activeRun), npcFrames: ui.tavernSession.npcFrames, bubbles: ui.tavernSession.bubbles, lastResult: ui.tavernSession.lastResult }) : null,
         progression: clonePlainSnapshot(CharacterProgression.ensureProgressionState(save)),
+        martial: clonePlainSnapshot(MartialArts.ensureMartialState(save)),
+        martialSummary: clonePlainSnapshot(MartialArts.computeMartialCombatProfile(save, SaveContract.computeEffectiveStats(save).allMartialLevel || 0)),
+        campfirePatrol: clonePlainSnapshot(SaveContract.computeCampfirePatrolPreview(save)),
+        autoSmeltCommon: Boolean(save.settings && save.settings.autoSmeltCommon),
         quests: clonePlainSnapshot(QuestEngine.getCurrentQuestView(save)),
         dailyLots: clonePlainSnapshot(CampProfessions.getDailyThreeLotsView(save)),
         weeklySync: clonePlainSnapshot(OnlineSeedSync.getCachedWeeklyConfig()),
@@ -5077,12 +4081,18 @@ function createGameApp() {
         subpackages: AssetLoader.getSubpackageStatusSnapshot(),
         assetLoader: AssetLoader.getCacheStats(),
         materials: clonePlainSnapshot(save.materials || {}),
+        equipped: clonePlainSnapshot(save.equipped || {}),
+        qiankunStash: Object.assign(
+          SaveContract.getQiankunStashSummary(save),
+          clonePlainSnapshot(SaveContract.ensureQiankunStashState(save))
+        ),
         bagEquipment: (save.bagEquipment || []).map((it) => ({
           instanceId: it.instanceId,
           templateId: it.templateId,
           name: it.name,
           slot: it.slot,
           rarity: it.rarity,
+          locked: Boolean(it.locked),
           rarityTier: it.rarityTier || LootEngine.getRarityMeta(it.rarity).id,
           qualityLabel: it.qualityLabel || LootEngine.getRarityMeta(it.rarity).label,
           affixes: Array.isArray(it.affixes) ? clonePlainSnapshot(it.affixes) : [],
@@ -5095,12 +4105,27 @@ function createGameApp() {
         audio: clonePlainSnapshot(AudioManager.getDebugStatus()),
         questLastReply: ui.questLastReply || '',
         questOutroCard: clonePlainSnapshot(ui.questOutroCard),
+        campLayout: clonePlainSnapshot(ui.campLayoutDebug),
+        diabloSlate: clonePlainSnapshot(ui.diabloSlateDebug),
+        stashTab: ui.stashTab,
+        stashSelected: clonePlainSnapshot(ui.stashSelected),
+        potentialTab: ui.potentialTab,
         metrics: clonePlainSnapshot(metrics),
+        toast: { text: ui.toast.text || '', timer: ui.toast.timer || 0 },
         hitTargets: ui.hitTargets.map((t) => ({ id: t.id, x: t.x, y: t.y, w: t.w, h: t.h })),
         huntButtons: clonePlainSnapshot(ui.huntButtons),
         combat: st ? {
           actId: st.actCfg.id,
+          stageLevel: st.stageLevel || 1,
+          isTutorial: Boolean(st.isTutorial),
           isTowerMode: Boolean(st.isTowerMode),
+          combatUnlocks: st.combatUnlocks ? clonePlainSnapshot(st.combatUnlocks) : null,
+          playerHitbox: st.playerHitbox ? clonePlainSnapshot(st.playerHitbox) : null,
+          isGodBowPrologue: Boolean(st.isGodBowPrologue),
+          trialBuff: st.trialBuff ? clonePlainSnapshot(st.trialBuff) : null,
+          prologueBeamsSpawned: st.prologueBeamsSpawned || 0,
+          meleeStatusLabel: st.meleeStatusLabel || '状态安宁',
+          activeClawFxCount: (st.meleeSystem && Array.isArray(st.meleeSystem.activeClawFx)) ? st.meleeSystem.activeClawFx.length : 0,
           infiniteBaseArrows: Boolean(st.infiniteBaseArrows),
           arrowsDisplayText: st.infiniteBaseArrows ? '无限' : String(st.arrowsLeft),
           towerFloor: (st.tower && st.tower.floor) || 0,
@@ -5129,6 +4154,21 @@ function createGameApp() {
           arrowsLeft: st.arrowsLeft,
           arrowsFired: st.arrowsFired || 0,
           arrowsGainedInCombat: st.arrowsGainedInCombat || 0,
+          magMax: st.magMax || 6,
+          magAmmo: st.magAmmo || 0,
+          reloading: Boolean(st.reloading),
+          reloadProgress: st.reloadProgress || 0,
+          reloadDuration: st.reloadDuration || 1.15,
+          perfectReloadBuffShots: st.perfectReloadBuffShots || 0,
+          selectedArrowSkill: st.selectedArrowSkill || 'normal',
+          ultCooldown: st.ultCooldown || 0,
+          warSoul: st.warSoul ? Object.assign({}, st.warSoul) : null,
+          autoPatrolUnlocked: Boolean(st.autoPatrolUnlocked),
+          autoPatrolEnabled: Boolean(st.autoPatrolEnabled),
+          enemyProjectilesCount: (st.enemyProjectiles || []).filter((p) => p && p.active).length,
+          screenFxTypes: (st.screenFxList || []).map((f) => f.type),
+          combatBalance: st.combatBalance ? clonePlainSnapshot(st.combatBalance) : null,
+          telemetry: st.telemetry ? clonePlainSnapshot(st.telemetry) : {},
           armorPierceArrows: st.armorPierceArrows || 0,
           playerHp: st.playerHp,
           playerMaxHp: st.playerMaxHp,
@@ -5194,11 +4234,16 @@ function createGameApp() {
           assistBanner: Object.assign({}, huntController.assistBanner)
         } : null,
         settlement: clonePlainSnapshot(ui.settlement),
+        campHealth: SaveContract.getCampHealthSnapshot(save),
+        huntHudLayout: clonePlainSnapshot(ui.huntHudLayoutDebug),
+        portraitState: portraitSystem.getState(),
         matrixSave: clonePlainSnapshot(SaveContract.loadMatrixIceCellar())
       };
     },
     destroy: () => {
       running = false;
+      cancelUnclaimedLootLocker();
+      gameClubManager.dispose();
       PlatformAdapter.cancelFrame(canvas, rafHandle);
       AudioManager.stopAll();
     }

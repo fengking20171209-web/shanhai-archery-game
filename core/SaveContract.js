@@ -5,10 +5,30 @@ const StoryEngine = require('./StoryEngine');
 const CharacterProgression = require('./CharacterProgression');
 const QuestEngine = require('./QuestEngine');
 const CampProfessions = require('./CampProfessions');
+const MartialArts = require('./MartialArts');
 
-const EQUIPMENT_SLOTS = ['mainHand', 'offHand', 'armor', 'helm', 'ring'];
+const CAMPFIRE_PATROL_MAX_HOURS = 12;
+const CAMPFIRE_PATROL_MAX_MINUTES = CAMPFIRE_PATROL_MAX_HOURS * 60;
+
+const EQUIPMENT_SLOTS = [
+  'mainHand', 'offHand', 'helm', 'amulet', 'armor', 'belt', 'ringLeft', 'ringRight', 'legs', 'boots'
+];
+const SLOT_CN_NAMES = Object.freeze({
+  mainHand: '正手',
+  offHand: '副手',
+  helm: '头部',
+  amulet: '项链',
+  armor: '胸部',
+  belt: '腰带',
+  ringLeft: '左戒',
+  ringRight: '右戒',
+  legs: '腿部',
+  boots: '脚部'
+});
 const MAX_BAG_EQUIPMENT = 40;
 const MAX_CHARM_STASH = 30;
+const QIANKUN_TAB_CAPACITY = 60;
+const MAX_QIANKUN_STASH = 240;
 const PERSIST_WARN_COOLDOWN_MS = 4000;
 const TOWER_DAILY_LIMIT = 3;
 const CLOCK_BACKWARD_TOLERANCE_MS = 60 * 1000;
@@ -130,9 +150,6 @@ function canonicalizePendingDrops(drops) {
   return `${rows.length}:${rows.join(';')}`;
 }
 
-/**
- * 确定性 32 位 Mulberry32 伪随机数生成器（通天塔锁种防 S/L 核心，附带步进状态追踪）
- */
 function createMulberry32(seed, initialStep) {
   let a = (Number(seed) >>> 0) || 1;
   let step = 0;
@@ -264,9 +281,6 @@ function createDefaultTowerState(nowMs) {
   };
 }
 
-/**
- * 兼容旧版 v1 8位 FNV 哈希（仅用于 v1.0.2 / 早期 RC 平滑升级迁移校验，不用于新签名）
- */
 function computeLegacyTowerIntegrityHash(towerState) {
   if (!towerState || typeof towerState !== 'object') return '';
   const ad = towerState.dailyAdCounts || {};
@@ -303,10 +317,6 @@ function computeLegacyTowerIntegrityHash(towerState) {
   return fnv1aHash32(payload);
 }
 
-/**
- * 显式字段白名单 + 固定键序（canonical key order）+ 整数/定点归一化签名载体
- * 严禁对未排序对象、浮点抖动或临时引用直接 JSON.stringify
- */
 function buildCanonicalTowerSigPayload(towerState) {
   if (!towerState || typeof towerState !== 'object') return '';
   const ad = (towerState.dailyAdCounts && typeof towerState.dailyAdCounts === 'object') ? towerState.dailyAdCounts : {};
@@ -445,19 +455,128 @@ function prepareTowerSignature(towerState) {
   return sig;
 }
 
-function writeTowerShadow(towerState, progState) {
+function getSaveBakKey() {
+  return ReleaseConfig.LOCAL_SAVE_BAK_KEY || 'shanhai_archery_save_v1_bak';
+}
+
+const LEGACY_BOSS_STAGE_MAP = Object.freeze({
+  iron_bear_king: 'forest_mist_s3',
+  sky_eagle_king: 'snow_peak_s3',
+  flame_yeti_king: 'shennong_gorge_s3'
+});
+
+function normalizeClearedStageKeys(rawKeys, statsRecord, towerState, shadowFirstClear) {
+  const out = {};
+  let migrated = false;
+  if (rawKeys && typeof rawKeys === 'object' && !Array.isArray(rawKeys)) {
+    const keys = Object.keys(rawKeys);
+    for (let i = 0; i < keys.length; i += 1) {
+      const k = String(keys[i] || '').trim();
+      if (rawKeys[k] === true && /^[a-z0-9_]{2,48}$/.test(k)) {
+        out[k] = true;
+      }
+    }
+  }
+  const addKey = (k) => {
+    if (k && !out[k]) {
+      out[k] = true;
+      migrated = true;
+    }
+  };
+  if (statsRecord && statsRecord.act1Stage3FirstCleared === true) {
+    addKey('forest_mist_s3');
+  }
+  if (towerState && towerState.floor10FirstCleared === true) {
+    addKey('tower_f10');
+  }
+  const defeated = statsRecord && Array.isArray(statsRecord.defeatedBossIds) ? statsRecord.defeatedBossIds : [];
+  for (let i = 0; i < defeated.length; i += 1) {
+    const mapped = LEGACY_BOSS_STAGE_MAP[defeated[i]];
+    if (mapped) addKey(mapped);
+  }
+  if (shadowFirstClear && typeof shadowFirstClear === 'object') {
+    if (shadowFirstClear.act1Stage3FirstCleared === true) addKey('forest_mist_s3');
+    const sk = shadowFirstClear.clearedStageKeys;
+    if (sk && typeof sk === 'object') {
+      const skList = Object.keys(sk);
+      for (let i = 0; i < skList.length; i += 1) {
+        const k = String(skList[i] || '').trim();
+        if (sk[k] === true && /^[a-z0-9_]{2,48}$/.test(k)) addKey(k);
+      }
+    }
+  }
+  return { keys: out, migrated };
+}
+
+function getSaveRev(saveObj) {
+  if (!saveObj || typeof saveObj !== 'object' || !saveObj._saveMeta) return 0;
+  return normNonNegInt(saveObj._saveMeta.rev);
+}
+
+function stampSaveMeta(saveObj, nowMs) {
+  if (!saveObj || typeof saveObj !== 'object') return;
+  const prevRev = getSaveRev(saveObj);
+  saveObj._saveMeta = {
+    rev: prevRev + 1,
+    savedAtMs: typeof nowMs === 'number' && Number.isFinite(nowMs) ? Math.floor(nowMs) : Date.now(),
+    schemaVersion: String(saveObj.schemaVersion || '2.0.0')
+  };
+}
+
+function writeTowerShadow(towerState, progState, extraShadow) {
   if (!towerState || typeof towerState !== 'object') return false;
   const sig = prepareTowerSignature(towerState);
+  const prevRaw = PlatformAdapter.getStorage(ReleaseConfig.SHADOW_SAVE_KEY || 'shanhai_save_shadow_v1', null);
   let progShadow = null;
   if (progState && typeof progState === 'object') {
     const pCopy = JSON.parse(JSON.stringify(progState));
     pCopy.integritySig = CharacterProgression.computeProgressionIntegritySig(pCopy);
     progShadow = pCopy;
-  } else {
-    const prevRaw = PlatformAdapter.getStorage(ReleaseConfig.SHADOW_SAVE_KEY || 'shanhai_save_shadow_v1', null);
-    if (prevRaw && prevRaw.progShadow && typeof prevRaw.progShadow === 'object') {
-      progShadow = prevRaw.progShadow;
-    }
+  } else if (prevRaw && prevRaw.progShadow && typeof prevRaw.progShadow === 'object') {
+    progShadow = prevRaw.progShadow;
+  }
+  const ext = extraShadow || {};
+  let martialShadow = (prevRaw && prevRaw.martialShadow) ? prevRaw.martialShadow : null;
+  if (ext.martial && typeof ext.martial === 'object') {
+    martialShadow = JSON.parse(JSON.stringify(ext.martial));
+  }
+  let campfireShadow = (prevRaw && prevRaw.campfireShadow) ? prevRaw.campfireShadow : null;
+  if (ext.campfirePatrol && typeof ext.campfirePatrol === 'object') {
+    campfireShadow = {
+      lastClaimMs: normNonNegInt(ext.campfirePatrol.lastClaimMs),
+      maxObservedMs: normNonNegInt(ext.campfirePatrol.maxObservedMs)
+    };
+  }
+  let firstClearShadow = (prevRaw && prevRaw.firstClearShadow && typeof prevRaw.firstClearShadow === 'object')
+    ? prevRaw.firstClearShadow
+    : null;
+  if (ext.statsRecord && typeof ext.statsRecord === 'object') {
+    const normFc = normalizeClearedStageKeys(ext.statsRecord.clearedStageKeys, ext.statsRecord, towerState, firstClearShadow);
+    firstClearShadow = {
+      act1Stage3FirstCleared: Boolean(ext.statsRecord.act1Stage3FirstCleared || normFc.keys.forest_mist_s3),
+      clearedStageKeys: normFc.keys
+    };
+  }
+  let voucherShadow = (prevRaw && prevRaw.voucherShadow && typeof prevRaw.voucherShadow === 'object')
+    ? prevRaw.voucherShadow
+    : null;
+  if (ext.rescueVoucher && typeof ext.rescueVoucher === 'object') {
+    voucherShadow = {
+      remaining: Math.min(1, normNonNegInt(ext.rescueVoucher.remaining)),
+      totalConsumed: normNonNegInt(ext.rescueVoucher.totalConsumed)
+    };
+  }
+  let recallShadow = (prevRaw && prevRaw.recallShadow && typeof prevRaw.recallShadow === 'object')
+    ? prevRaw.recallShadow
+    : null;
+  if (ext.recallHooks && typeof ext.recallHooks === 'object') {
+    recallShadow = {
+      myMiniappClaimed: Boolean(ext.recallHooks.myMiniappClaimed),
+      dailyChallengeDateKey: String(ext.recallHooks.dailyChallengeDateKey || ''),
+      dailyChallengeCleared: Boolean(ext.recallHooks.dailyChallengeCleared),
+      realAdErrorDateKey: String(ext.recallHooks.realAdErrorDateKey || ''),
+      realAdErrorUsed: normNonNegInt(ext.recallHooks.realAdErrorUsed)
+    };
   }
   const shadowPayload = {
     version: ReleaseConfig.VERSION || '2.0.0',
@@ -489,6 +608,11 @@ function writeTowerShadow(towerState, progState) {
       towerState.dailyAdCounts || {}
     ),
     progShadow,
+    martialShadow,
+    campfireShadow,
+    firstClearShadow,
+    voucherShadow,
+    recallShadow,
     integritySig: sig,
     integrityHash: sig
   };
@@ -505,7 +629,6 @@ function readTowerShadow() {
     }
     return raw;
   }
-  // 兼容早期 RC 8位 FNV-1a 影子存档平滑升级
   if (raw.integrityHash && raw.integrityHash === computeLegacyTowerIntegrityHash(raw)) {
     return Object.assign({}, raw, { _legacyV1Shadow: true });
   }
@@ -628,6 +751,249 @@ function getEquipmentRank(item) {
   return RARITY_RANK[item && item.rarity] || 1;
 }
 
+function getEquipmentEvictScore(item) {
+  return getEquipmentRank(item) + (item && item.locked ? 100 : 0);
+}
+
+const TAVERN_DAILY_FREE_TICKETS = 3, TAVERN_DAILY_HUNT_DROP_MAX = 2, TAVERN_DAILY_AD_REFILL_MAX = 2, TAVERN_TICKET_MAX = 30;
+const TAVERN_MATERIAL_META = {
+  relic_sunbow_shard_1: { name: '射日神弓残片·壹', rarity: 'unique', category: 'relic', desc: '射日神弓残片' },
+  relic_sunbow_shard_2: { name: '射日神弓残片·贰', rarity: 'unique', category: 'relic', desc: '收藏我的小程序所赠射日神弓残片' },
+  bp_tavern_magic: { name: '灵品器械图纸', rarity: 'magic', category: 'blueprint', desc: '铁匠铺灵品图纸' },
+  bp_tavern_rare_shard: { name: '珍品器械残图', rarity: 'rare', category: 'blueprint', desc: '铁匠铺珍品残图' },
+  bp_tavern_rare_master: { name: '宗师珍品器械整图', rarity: 'rare', category: 'blueprint', desc: '酒肆五重宗师整图' },
+  forge_quench_essence: { name: '淬火锻造精华', rarity: 'rare', category: 'material', desc: '铁匠铺淬火秘料' },
+  meat_roast_feast: { name: '山珍烤肉', rarity: 'common', category: 'meat', desc: '酒肆热炭山珍烤肉' }
+};
+const TAVERN_FORGE_RECIPES = [
+  { id: 'tavern_forge_magic', name: '百炼灵品器械', desc: '图×1·精华×1·铁×8', rarity: 'magic', blueprintId: 'bp_tavern_magic', blueprintCost: 1, quenchCost: 1, ironCost: 8, bonusAtk: 10, bonusArmorPen: 4 },
+  { id: 'tavern_forge_rare_shard', name: '残图熔铸珍品', desc: '残图×1·精华×3·铁×18', rarity: 'rare', blueprintId: 'bp_tavern_rare_shard', blueprintCost: 1, quenchCost: 3, ironCost: 18, bonusAtk: 22, bonusArmorPen: 8 },
+  { id: 'tavern_forge_rare_master', name: '宗师整图百炼', desc: '整图×1·精华×5·铁×25', rarity: 'rare', blueprintId: 'bp_tavern_rare_master', blueprintCost: 1, quenchCost: 5, ironCost: 25, bonusAtk: 38, bonusArmorPen: 12, masterCraft: true }
+];
+
+function getMaterialMeta(itemId) {
+  if (TAVERN_MATERIAL_META[itemId]) return Object.assign({ itemId }, TAVERN_MATERIAL_META[itemId]);
+  const seed = DataRegistry.getEquipmentSeed() || {};
+  const lp = (seed.lootPrices && seed.lootPrices[itemId]) || null;
+  if (lp) {
+    return {
+      itemId,
+      name: lp.name || '山海灵材',
+      rarity: lp.rarity || 'common',
+      category: lp.category || 'material',
+      desc: lp.desc || '山海灵材'
+    };
+  }
+  return {
+    itemId,
+    name: '山海灵材',
+    rarity: 'common',
+    category: 'material',
+    desc: '山海行囊灵材'
+  };
+}
+
+function isRingLikeItem(it) {
+  if (!it || typeof it !== 'object') return false;
+  const sub = String(it.subType || '').toLowerCase();
+  if (sub === 'amulet' || sub === 'talisman' || sub === 'necklace') return false;
+  return sub === 'ring' || it.slot === 'ringLeft' || it.slot === 'ringRight' || it.slot === 'ring';
+}
+
+function isAmuletLikeItem(it) {
+  if (!it || typeof it !== 'object') return false;
+  const sub = String(it.subType || '').toLowerCase();
+  if (sub === 'amulet' || sub === 'talisman' || sub === 'necklace') return true;
+  if (it.slot === 'amulet') return true;
+  if (it.slot === 'ring' && /[佩链坠璜璎]/.test(String(it.name || ''))) return true;
+  return false;
+}
+
+function normalizeEquipmentObject(it) {
+  if (!it || typeof it !== 'object') return null;
+  if (typeof it.name === 'string' && /^(百炼·){2,}/.test(it.name)) {
+    it.name = it.name.replace(/^(百炼·)+/, '百炼·');
+  }
+  if (!it.uid) {
+    it.uid = String(it.instanceId || `uid_${fnv1aUint32(JSON.stringify([it.templateId, it.name, it.slot]))}`);
+  }
+  if (it.slot === 'weapon') it.slot = 'mainHand';
+  else if (it.slot === 'chest') it.slot = 'armor';
+  else if (it.slot === 'head') it.slot = 'helm';
+  else if (it.slot === 'ring') {
+    if (isAmuletLikeItem(it)) {
+      it.slot = 'amulet';
+      if (!it.subType || it.subType === 'talisman') it.subType = 'amulet';
+    } else {
+      it.slot = 'ringLeft';
+      if (!it.subType) it.subType = 'ring';
+    }
+  }
+  if (it.reqLevel !== undefined && Number(it.reqLevel) > 28) {
+    it.reqLevel = 28;
+  }
+  return it;
+}
+
+function migrateEquipped5To10(saveState) {
+  if (!saveState || typeof saveState !== 'object') return { migrated: false };
+  let migrated = false;
+  if (!saveState.equipped || typeof saveState.equipped !== 'object') {
+    saveState.equipped = {};
+    migrated = true;
+  }
+  const rawEq = saveState.equipped;
+  if (Object.prototype.hasOwnProperty.call(rawEq, 'weapon')) {
+    if (rawEq.weapon && (!rawEq.mainHand || rawEq.mainHand.instanceId === 'starter_pine_bow')) rawEq.mainHand = rawEq.weapon;
+    delete rawEq.weapon;
+    migrated = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rawEq, 'chest')) {
+    if (rawEq.chest && !rawEq.armor) rawEq.armor = rawEq.chest;
+    delete rawEq.chest;
+    migrated = true;
+  }
+  if (Object.prototype.hasOwnProperty.call(rawEq, 'head')) {
+    if (rawEq.head && !rawEq.helm) rawEq.helm = rawEq.head;
+    delete rawEq.head;
+    migrated = true;
+  }
+
+  for (let i = 0; i < EQUIPMENT_SLOTS.length; i += 1) {
+    const sl = EQUIPMENT_SLOTS[i];
+    if (rawEq[sl] && typeof rawEq[sl] === 'object') {
+      rawEq[sl] = normalizeEquipmentObject(rawEq[sl]);
+    } else if (rawEq[sl] !== null) {
+      rawEq[sl] = null;
+    }
+  }
+
+  if (Object.prototype.hasOwnProperty.call(rawEq, 'ring')) {
+    migrated = true;
+    const legacyRing = rawEq.ring;
+    delete rawEq.ring;
+    if (legacyRing && typeof legacyRing === 'object') {
+      normalizeEquipmentObject(legacyRing);
+      if (isAmuletLikeItem(legacyRing)) {
+        legacyRing.slot = 'amulet';
+        if (!rawEq.amulet) rawEq.amulet = legacyRing;
+        else if (Array.isArray(saveState.bagEquipment)) saveState.bagEquipment.unshift(legacyRing);
+      } else {
+        legacyRing.slot = 'ringLeft';
+        if (!rawEq.ringLeft) rawEq.ringLeft = legacyRing;
+        else if (!rawEq.ringRight && (!rawEq.ringLeft || rawEq.ringLeft.uid !== legacyRing.uid)) rawEq.ringRight = legacyRing;
+        else if (Array.isArray(saveState.bagEquipment)) saveState.bagEquipment.unshift(legacyRing);
+      }
+    }
+  }
+
+  if (rawEq.ringLeft && rawEq.ringRight && rawEq.ringLeft.uid === rawEq.ringRight.uid) {
+    rawEq.ringRight = null;
+    migrated = true;
+  }
+
+  if (Array.isArray(saveState.bagEquipment)) {
+    for (let bi = 0; bi < saveState.bagEquipment.length; bi += 1) {
+      normalizeEquipmentObject(saveState.bagEquipment[bi]);
+    }
+  }
+
+  return { migrated };
+}
+
+function createDefaultQiankunStash() {
+  return {
+    capacity: MAX_QIANKUN_STASH,
+    tabCapacity: QIANKUN_TAB_CAPACITY,
+    equipment: [],
+    materials: [],
+    treasures: [],
+    charms: [],
+    scrolls: []
+  };
+}
+
+function ensureQiankunStashState(saveState) {
+  if (!saveState || typeof saveState !== 'object') {
+    return createDefaultQiankunStash();
+  }
+  if (!saveState.qiankunStash || typeof saveState.qiankunStash !== 'object') {
+    saveState.qiankunStash = createDefaultQiankunStash();
+  }
+  const st = saveState.qiankunStash;
+  st.capacity = MAX_QIANKUN_STASH;
+  st.tabCapacity = QIANKUN_TAB_CAPACITY;
+  const cleanEquipment = Array.isArray(st.equipment)
+    ? st.equipment.filter((it) => it && typeof it === 'object' && it.instanceId).map((it) => normalizeEquipmentObject(Object.assign({}, it, {
+      locked: Boolean(it.locked),
+      stashKind: 'equipment'
+    })))
+    : [];
+  const cleanMaterials = Array.isArray(st.materials)
+    ? st.materials
+      .filter((it) => it && typeof it === 'object' && it.itemId && normNonNegInt(it.qty) > 0)
+      .map((it) => {
+        const meta = getMaterialMeta(it.itemId);
+        return {
+          itemId: String(it.itemId),
+          name: it.name || meta.name,
+          qty: normNonNegInt(it.qty),
+          rarity: it.rarity || meta.rarity,
+          category: it.category || meta.category,
+          stashKind: 'material'
+        };
+      })
+    : [];
+  const cleanTreasures = Array.isArray(st.treasures)
+    ? st.treasures
+      .filter((it) => it && typeof it === 'object' && (it.instanceId || it.charmId))
+      .map((it) => {
+        const kind = it.stashKind === 'charm' || (!it.instanceId && it.charmId) ? 'charm' : 'equipment';
+        const copy = Object.assign({}, it, { locked: Boolean(it.locked), stashKind: kind });
+        return kind === 'equipment' ? normalizeEquipmentObject(copy) : copy;
+      })
+    : [];
+  const cleanCharms = Array.isArray(st.charms)
+    ? st.charms.filter((it) => it && typeof it === 'object' && it.charmId)
+    : [];
+  const cleanScrolls = Array.isArray(st.scrolls)
+    ? st.scrolls.filter((it) => it && typeof it === 'object' && (it.itemId || it.blueprintId || it.targetId))
+    : [];
+
+  let overflow = (cleanEquipment.length + cleanMaterials.length + cleanTreasures.length + cleanCharms.length + cleanScrolls.length) - MAX_QIANKUN_STASH;
+  while (overflow > 0 && cleanEquipment.length > 0) { cleanEquipment.pop(); overflow -= 1; }
+  while (overflow > 0 && cleanMaterials.length > 0) { cleanMaterials.pop(); overflow -= 1; }
+  while (overflow > 0 && cleanTreasures.length > 0) { cleanTreasures.pop(); overflow -= 1; }
+
+  st.equipment = cleanEquipment;
+  st.materials = cleanMaterials;
+  st.treasures = cleanTreasures;
+  st.charms = cleanCharms;
+  st.scrolls = cleanScrolls;
+  return st;
+}
+
+function getQiankunStashSummary(saveState) {
+  const st = ensureQiankunStashState(saveState);
+  const equipmentCount = st.equipment.length;
+  const materialsCount = st.materials.length;
+  const treasuresCount = st.treasures.length;
+  const charmsCount = st.charms.length;
+  const scrollsCount = st.scrolls.length;
+  const used = equipmentCount + materialsCount + treasuresCount + charmsCount + scrollsCount;
+  return {
+    capacity: MAX_QIANKUN_STASH,
+    tabCapacity: QIANKUN_TAB_CAPACITY,
+    used,
+    remaining: Math.max(0, MAX_QIANKUN_STASH - used),
+    equipmentCount,
+    materialsCount,
+    treasuresCount,
+    charmsCount,
+    scrollsCount
+  };
+}
+
 function getEffectiveBagCap(saveState) {
   const bonus = (saveState && saveState.progression && Number(saveState.progression.bagCapBonus)) || 0;
   return MAX_BAG_EQUIPMENT + Math.max(0, Math.floor(bonus));
@@ -651,8 +1017,8 @@ function addEquipmentToBag(saveState, newItem) {
     return { added: true, overflowConverted: null, goldGain: 0, essenceGain: 0, notice: '' };
   }
 
-  const { victimIdx, minVal } = findLowestOldestIndex(saveState.bagEquipment, getEquipmentRank);
-  if (getEquipmentRank(newItem) < minVal) {
+  const { victimIdx, minVal } = findLowestOldestIndex(saveState.bagEquipment, getEquipmentEvictScore);
+  if (getEquipmentEvictScore(newItem) < minVal) {
     const conv = getEquipmentConvertValue(newItem);
     saveState.gold = (Number(saveState.gold) || 0) + conv.gold;
     saveState.essence = (Number(saveState.essence) || 0) + conv.essence;
@@ -730,7 +1096,7 @@ function enforceInventoryCaps(saveState) {
   const stashCap = getEffectiveCharmStashCap(saveState);
   if (Array.isArray(saveState.bagEquipment)) {
     while (saveState.bagEquipment.length > bagCap) {
-      const { victimIdx } = findLowestOldestIndex(saveState.bagEquipment, getEquipmentRank);
+      const { victimIdx } = findLowestOldestIndex(saveState.bagEquipment, getEquipmentEvictScore);
       const evicted = saveState.bagEquipment.splice(victimIdx, 1)[0];
       const conv = getEquipmentConvertValue(evicted);
       saveState.gold = (Number(saveState.gold) || 0) + conv.gold;
@@ -756,6 +1122,83 @@ function enforceInventoryCaps(saveState) {
   return { convertedCount, totalGoldGain, notice };
 }
 
+function createDefaultCampfirePatrolState(nowMs) {
+  const ts = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  return {
+    lastClaimMs: Math.max(0, ts - 30 * 60 * 1000),
+    maxObservedMs: ts,
+    totalGoldClaimed: 0,
+    totalEssenceClaimed: 0,
+    clockFrozen: false
+  };
+}
+
+function ensureCampfirePatrolState(saveState, nowMs) {
+  const ts = typeof nowMs === 'number' && Number.isFinite(nowMs) ? nowMs : Date.now();
+  if (!saveState || typeof saveState !== 'object') {
+    return createDefaultCampfirePatrolState(ts);
+  }
+  const def = createDefaultCampfirePatrolState(ts);
+  if (!saveState.campfirePatrol || typeof saveState.campfirePatrol !== 'object') {
+    saveState.campfirePatrol = def;
+  }
+  const cp = saveState.campfirePatrol;
+  cp.lastClaimMs = normNonNegInt(cp.lastClaimMs !== undefined ? cp.lastClaimMs : def.lastClaimMs);
+  cp.maxObservedMs = Math.max(normNonNegInt(cp.maxObservedMs), cp.lastClaimMs);
+  cp.totalGoldClaimed = normNonNegInt(cp.totalGoldClaimed);
+  cp.totalEssenceClaimed = normNonNegInt(cp.totalEssenceClaimed);
+  cp.clockFrozen = Boolean(cp.clockFrozen);
+  return cp;
+}
+
+function createDefaultTavernState(ms) {
+  const ts = typeof ms === 'number' && Number.isFinite(ms) ? ms : Date.now();
+  return { dateKey: getBeijingDateKeyFromMs(ts), tickets: TAVERN_DAILY_FREE_TICKETS, dailyHuntDrops: 0, dailyAdRefills: 0, dailyGrandPrizeClaimed: false, totalRoundsPlayed: 0, totalStage5Clears: 0 };
+}
+function ensureTavernState(sv, ms) {
+  const ts = typeof ms === 'number' && Number.isFinite(ms) ? ms : Date.now(), today = getBeijingDateKeyFromMs(ts);
+  if (!sv || typeof sv !== 'object') return createDefaultTavernState(ts);
+  const d = createDefaultTavernState(ts), r = (sv.tavern && typeof sv.tavern === 'object') ? sv.tavern : {};
+  const cl = (v, mx) => Math.max(0, Math.min(mx, Math.floor(Number(v) || 0)));
+  const st = { dateKey: (typeof r.dateKey === 'string' && r.dateKey.length >= 10) ? r.dateKey.slice(0, 10) : d.dateKey, tickets: cl(r.tickets !== undefined ? r.tickets : d.tickets, TAVERN_TICKET_MAX), dailyHuntDrops: cl(r.dailyHuntDrops, TAVERN_DAILY_HUNT_DROP_MAX), dailyAdRefills: cl(r.dailyAdRefills, TAVERN_DAILY_AD_REFILL_MAX), dailyGrandPrizeClaimed: r.dailyGrandPrizeClaimed === true, totalRoundsPlayed: Math.max(0, Math.floor(Number(r.totalRoundsPlayed) || 0)), totalStage5Clears: Math.max(0, Math.floor(Number(r.totalStage5Clears) || 0)) };
+  if (!(sv.tower && sv.tower.clockFrozen) && today > st.dateKey) { st.dateKey = today; st.tickets = Math.max(TAVERN_DAILY_FREE_TICKETS, st.tickets); st.dailyHuntDrops = st.dailyAdRefills = 0; st.dailyGrandPrizeClaimed = false; }
+  sv.tavern = st; return st;
+}
+function tryAwardBossTavernTicket(sv, rng, ms) {
+  const st = ensureTavernState(sv, ms);
+  if (st.dailyHuntDrops >= TAVERN_DAILY_HUNT_DROP_MAX) return { awarded: false, reason: 'daily_cap', tickets: st.tickets };
+  if ((typeof rng === 'function' ? rng() : Math.random()) >= 0.35) return { awarded: false, reason: 'miss', tickets: st.tickets };
+  st.dailyHuntDrops += 1; st.tickets = Math.min(TAVERN_TICKET_MAX, st.tickets + 1); persistSave(sv);
+  return { awarded: true, tickets: st.tickets, dailyHuntDrops: st.dailyHuntDrops, message: `获赠【酒肆竹牌×1】（${st.tickets}枚）` };
+}
+function refillTavernTicketViaAd(sv, o0, cb0) {
+  const o = o0 || {}, cb = typeof cb0 === 'function' ? cb0 : (() => {}), st = ensureTavernState(sv, o.nowMs);
+  if (st.dailyAdRefills >= TAVERN_DAILY_AD_REFILL_MAX) { const f = { ok: false, reason: 'daily_ad_limit', tickets: st.tickets, message: '今日添酒已达上限' }; cb(f); return f; }
+  require('./AdManager').showRewardedPlacement('tavern_refill_ticket', Object.assign({ saveState: sv, reasonLabel: '请掌柜添酒' }, o), (r) => {
+    if (!r || r.rewarded !== true) { cb({ ok: false, reason: (r && r.reason) || 'ad_not_rewarded', tickets: st.tickets, message: (r && r.message) || '未发放竹牌' }); return; }
+    st.dailyAdRefills = Math.min(TAVERN_DAILY_AD_REFILL_MAX, st.dailyAdRefills + 1); st.tickets = Math.min(TAVERN_TICKET_MAX, st.tickets + 1); persistSave(sv);
+    cb({ ok: true, mode: r.mode || 'audit_safe_assist', noAdFallbackMode: Boolean(r.noAdFallbackMode), tickets: st.tickets, dailyAdRefills: st.dailyAdRefills, message: `掌柜添酒赠竹牌×1（${st.tickets}枚）` });
+  });
+  return true;
+}
+function craftFromTavernBlueprint(sv, rid, rng) {
+  const rec = TAVERN_FORGE_RECIPES.find((r) => r.id === rid);
+  if (!rec) return { ok: false, message: '配方不存在' };
+  const m = sv.materials || (sv.materials = {}), bp = Math.floor(Number(m[rec.blueprintId]) || 0), q = Math.floor(Number(m.forge_quench_essence) || 0), fe = Math.floor(Number(m.refined_iron) || 0);
+  if (bp < rec.blueprintCost || q < rec.quenchCost || fe < rec.ironCost) return { ok: false, message: '图纸、淬火精华或精铁不足' };
+  const dec = (k, n) => { m[k] = (Math.floor(Number(m[k]) || 0)) - n; if (m[k] <= 0) delete m[k]; };
+  dec(rec.blueprintId, rec.blueprintCost); dec('forge_quench_essence', rec.quenchCost); dec('refined_iron', rec.ironCost);
+  const rty = rec.rarity === 'rare' ? 'rare' : 'magic', it = require('./LootEngine').generateEquipmentByRarity(rty, rty === 'rare' ? 'nightmare' : 'normal', null, rng);
+  it.rarity = it.rarityTier = rty; it.qualityLabel = rty === 'rare' ? '珍品' : '灵品';
+  delete it.legendaryEffectId; delete it.legendaryEffectName; delete it.legendaryEffectDesc;
+  const s = it.stats = Object.assign({}, it.stats || {});
+  s.atk = Math.round((Number(s.atk) || 0) + rec.bonusAtk); s.armorPen = Math.round((Number(s.armorPen) || 0) + rec.bonusArmorPen);
+  if (rec.masterCraft) { it.name = `百炼宗师·${it.name}`; s.critBonus = Math.round(((Number(s.critBonus) || 0) + 0.14) * 100) / 100; s.bossDmgBonus = Math.round(((Number(s.bossDmgBonus) || 0) + 0.18) * 100) / 100; s.allMartialLevel = (Number(s.allMartialLevel) || 0) + 1; } else it.name = `酒肆秘锻·${it.name}`;
+  const b = addEquipmentToBag(sv, it); persistSave(sv);
+  const nt = b.notice ? '（' + b.notice + '）' : '';
+  return { ok: true, crafted: it, recipeId: rec.id, message: `百炼成器：【${it.name}】入囊！${nt}` };
+}
+
 function createDefaultSave() {
   const nowMs = Date.now();
   const starterBow = {
@@ -765,7 +1208,7 @@ function createDefaultSave() {
     slot: 'mainHand',
     subType: 'two_hand_bow',
     rarity: 'white',
-    stats: { atk: 16 }
+    stats: { atk: 18 }
   };
   const starterQuiver = {
     instanceId: 'starter_willow_quiver',
@@ -783,22 +1226,31 @@ function createDefaultSave() {
     difficulty: 'normal',
     onboardingSeen: false,
     newbieGiftClaimed: false,
+    prologueCompleted: false,
     gold: 85,
     arrows: 30,
     inFlightArrows: 0,
     essence: 2,
     qiCap: 100,
     progression: CharacterProgression.createDefaultProgressionState(),
+    martial: MartialArts.createDefaultMartialState(),
     quests: QuestEngine.createDefaultQuestState(),
     professions: CampProfessions.createDefaultProfessionsState(nowMs),
+    campfirePatrol: createDefaultCampfirePatrolState(nowMs),
     equipped: {
-      mainHand: starterBow,
-      offHand: starterQuiver,
-      armor: null,
+      mainHand: normalizeEquipmentObject(starterBow),
+      offHand: normalizeEquipmentObject(starterQuiver),
       helm: null,
-      ring: null
+      amulet: null,
+      armor: null,
+      belt: null,
+      ringLeft: null,
+      ringRight: null,
+      legs: null,
+      boots: null
     },
     bagEquipment: [],
+    qiankunStash: createDefaultQiankunStash(),
     materials: {
       meat_hare: 2,
       herb_snake_gall: 1
@@ -827,7 +1279,14 @@ function createDefaultSave() {
       extraArrows: 0,
       resistBonus: 0,
       tempMaxHpBonus: 0,
+      tempMaxHpPct: 0,
+      soupBuffName: '',
       remainingRounds: 0
+    },
+    campHealth: {
+      hp: null,
+      wounded: false,
+      lastRegenAtMs: nowMs
     },
     herbGarden: {
       lastClaimMs: nowMs - 25 * 60 * 1000,
@@ -840,26 +1299,25 @@ function createDefaultSave() {
       highestScore: 0,
       encountersMet: 0,
       bossKillsSinceLegendary: 0,
-      act1Stage3FirstCleared: false
+      act1Stage3FirstCleared: false,
+      clearedStageKeys: {}
     },
     dailyAssist: {
       dateKey: PlatformAdapter.getBeijingIsoNow().slice(0, 10),
       usedCount: 0,
       maxCount: ReleaseConfig.DAILY_FREE_ASSIST_MAX
     },
+    tavern: createDefaultTavernState(nowMs),
     tower: createDefaultTowerState(nowMs),
+    rescueVoucher: createDefaultRescueVoucherState(),
+    recallHooks: createDefaultRecallHooksState(nowMs),
     settings: {
-      muted: false
+      muted: false,
+      autoSmeltCommon: false
     }
   };
 }
 
-/**
- * 五层防刷核心校验：
- * 1. 比对主存档与 shanhai_save_shadow_v1 影子存档，检测外部篡改 dailyUsed / 时钟水位 / 广告次数，自动回滚 tower 字段且保留主线进度
- * 2. 单调时钟水位线 maxObservedEpochMs 校验：若系统时间回拨超过 60 秒（如回拨 1 小时），触发「天机时序异常」冻结
- * 3. 自然日跨日安全重置（仅在未回拨时钟且 dateKey 严格递增时清零 dailyUsed）
- */
 function verifyTowerIntegrity(saveState, explicitNowMs, options) {
   const opts = options || {};
   const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
@@ -938,7 +1396,6 @@ function verifyTowerIntegrity(saveState, explicitNowMs, options) {
         activeRunPresenceMismatch ||
         activeRunAdTampered
       ) {
-        // 5C-2 影子整包深拷贝彻底还原：以 shanhai_save_shadow_v1 为准，shadow.activeRun 为空时强制置 null
         tampered = true;
         rolledBack = true;
         t.sigVersion = 2;
@@ -971,12 +1428,10 @@ function verifyTowerIntegrity(saveState, explicitNowMs, options) {
       }
     }
   } else if (!t.integritySig) {
-    // v1.0.2 旧存档首次升级迁移：尚无影子档，平滑补签且绝不误触发防篡改回滚
     migrated = true;
     towerMutated = true;
   }
 
-  // 单调时钟水位线检测（防回拨时钟刷次）
   const watermark = normNonNegInt(t.maxObservedEpochMs);
   if (watermark > 0 && nowMs + CLOCK_BACKWARD_TOLERANCE_MS < watermark) {
     t.clockFrozen = true;
@@ -994,7 +1449,6 @@ function verifyTowerIntegrity(saveState, explicitNowMs, options) {
     };
   }
 
-  // 正常时间前进：推进单调水位线，若时钟恢复至水位线之上自动解除冻结
   if (nowMs > watermark) {
     t.maxObservedEpochMs = nowMs;
     towerMutated = true;
@@ -1005,7 +1459,6 @@ function verifyTowerIntegrity(saveState, explicitNowMs, options) {
     towerMutated = true;
   }
 
-  // 仅当自然日严格前移时刷新每日限额（含 1004 分享兜底计数）
   const todayKey = getBeijingDateKeyFromMs(nowMs);
   if (todayKey > String(t.dateKey || '')) {
     t.dateKey = todayKey;
@@ -1064,17 +1517,16 @@ function getTowerRemainingRuns(saveState, explicitNowMs) {
 }
 
 function isTowerUnlocked(saveState) {
+  const progLevel = saveState && saveState.progression ? (Number(saveState.progression.level) || 1) : 1;
   return Boolean(
-    saveState &&
-    saveState.statsRecord &&
-    (saveState.statsRecord.act1Stage3FirstCleared === true ||
-      (Array.isArray(saveState.statsRecord.defeatedBossIds) && saveState.statsRecord.defeatedBossIds.includes('iron_bear_king')))
+    progLevel >= 15 ||
+    (saveState &&
+      saveState.statsRecord &&
+      (saveState.statsRecord.act1Stage3FirstCleared === true ||
+        (Array.isArray(saveState.statsRecord.defeatedBossIds) && saveState.statsRecord.defeatedBossIds.includes('iron_bear_king'))))
   );
 }
 
-/**
- * 开局原子扣次与 32 位 runSeed 锁种（点击入塔第 1 秒立即扣减 dailyUsed += 1，绝不售卖第 4 次）
- */
 function beginTowerRun(saveState, options) {
   const opts = options || {};
   const nowMs = typeof opts.nowMs === 'number' && Number.isFinite(opts.nowMs) ? opts.nowMs : Date.now();
@@ -1097,7 +1549,6 @@ function beginTowerRun(saveState, options) {
   }
 
   const t = saveState.tower;
-  // 若存在未结算的对局（强退恢复），直接复用原 runSeed，绝不重掷种子防 S/L
   if (t.activeRun && !t.activeRun.settled && !opts.forceNewRun) {
     persistSave(saveState);
     return {
@@ -1120,7 +1571,6 @@ function beginTowerRun(saveState, options) {
     };
   }
 
-  // 原子扣减次数 + 生成 32 位确定性种子
   t.dailyUsed = Math.min(TOWER_DAILY_LIMIT, (Number(t.dailyUsed) || 0) + 1);
   const startFloor = Math.max(1, Math.min(10, Math.floor(Number(opts.startFloor) || 1)));
   const seedVal = (opts.fixedSeed !== undefined && opts.fixedSeed !== null)
@@ -1200,12 +1650,6 @@ function finishTowerRun(saveState, summary) {
   return true;
 }
 
-/**
- * 5C-3 P4 早夭折戟护符单事务原子退票：
- * 校验 1-3 层失败、p4DailyUsed < 1 及 L1 激励视频有效关闭（nonce + performance.now() >= 4500ms）后，
- * 在同一次内存变更中完成退票、p4DailyUsed += 1、扣回前 3 层暂存金币与精粹、activeRun = null，
- * 最后仅执行一次重算签名与主档/影子档落盘。
- */
 function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   const opts = (typeof optionsOrNowMs === 'object' && optionsOrNowMs !== null)
     ? optionsOrNowMs
@@ -1231,7 +1675,6 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
     return { ok: false, code: 'p4_daily_limit', message: '今日早夭折戟护符已使用，明日重置' };
   }
 
-  // L1 强制激励凭证核验：严格查验 AdManager 内部权威签发注册表，严禁信任调用方伪造 isPreview / mode / errCode
   const adProof = opts.adProof || null;
   if (!adProof || adProof.rewarded !== true) {
     return { ok: false, code: 'ad_not_rewarded', message: '未完成激励驿报观影，未触发折戟护符' };
@@ -1278,7 +1721,6 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
       return { ok: false, code: 'share_fallback_exhausted', message: '今日无广告分享兜底次数已用尽' };
     }
   } else if (isAuditSafeAssist) {
-    // 提审纯净模式且未配置流量主广告位时，允许经由 AdManager 权威签发的一次性 audit_safe_assist 凭证生效
   } else if (issuedProof.isPreview !== true) {
     if (issuedProof.mode !== 'rewarded_video') {
       return { ok: false, code: 'invalid_ad_mode', message: '非法的激励核验通道，未触发折戟护符' };
@@ -1292,14 +1734,12 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   const goldDeduct = normNonNegInt(opts.goldToDeduct);
   const essenceDeduct = normNonNegInt(opts.essenceToDeduct);
 
-  // 落盘前快照：未发生回滚时取校验前落盘态，确保主档或影档任一写入失败时双档完整回滚零漂移
   const prevTowerSnapshot = (check.rolledBack || !preVerifyTower)
     ? JSON.parse(JSON.stringify(t))
     : preVerifyTower;
   const prevGold = saveState.gold;
   const prevEssence = saveState.essence;
 
-  // 同一次原子内存变更：退还登塔令 + p4DailyUsed += 1 + 1004 分享兜底计数（如有）+ 扣回前 3 层暂存金币与精粹 + 清空 activeRun
   t.dailyUsed = Math.max(0, normNonNegInt(t.dailyUsed) - 1);
   if (!t.dailyAdCounts || typeof t.dailyAdCounts !== 'object') {
     t.dailyAdCounts = {
@@ -1320,7 +1760,6 @@ function applyTowerEarlySlipRefund(saveState, failedFloor, optionsOrNowMs) {
   saveState.essence = Math.max(0, normNonNegInt(saveState.essence) - essenceDeduct);
   t.activeRun = null;
 
-  // 单事务双档原子落盘：先写主档再写影档，任一失败均补偿回滚内存与磁盘主档，且绝不核销 nonce
   enforceInventoryCaps(saveState);
   prepareTowerSignature(saveState.tower);
   const mainWriteOk = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
@@ -1411,7 +1850,6 @@ function verifyProgressionIntegrity(saveState) {
     pShadow.integritySig === CharacterProgression.computeProgressionIntegritySig(pShadow)
   );
 
-  // 首次升级迁移（旧档无 integritySig 且影子无 progShadow）：平滑补齐签名不误报篡改
   if (!p.integritySig && !pShadowValid && inv.valid) {
     p.integritySig = expectedSig;
     return { ok: true, tampered: false, rolledBack: false, migrated: true };
@@ -1425,7 +1863,6 @@ function verifyProgressionIntegrity(saveState) {
       CharacterProgression.prepareProgressionSignature(saveState);
       return { ok: true, tampered: true, rolledBack: true };
     }
-    // 无有效影子时强制恢复潜能守恒不变量，防止负点或越界加点
     const totalExpected = (p.level - 1) * CharacterProgression.POINTS_PER_LEVEL + p.permanentQuestPoints;
     p.attrs = { bili: 15, shenfa: 15, gengu: 15, shenshi: 15 };
     p.unspentPoints = Math.min(CharacterProgression.MAX_TOTAL_ALLOCATABLE, totalExpected);
@@ -1435,17 +1872,184 @@ function verifyProgressionIntegrity(saveState) {
   return { ok: true, tampered: false, rolledBack: false };
 }
 
+function verifyMartialAndCampfireIntegrity(saveState, nowMs, options) {
+  if (!saveState || typeof saveState !== 'object') {
+    return { ok: false, rolledBack: false };
+  }
+  const opts = options || {};
+  const m = MartialArts.ensureMartialState(saveState);
+  const cp = ensureCampfirePatrolState(saveState, nowMs);
+  const shadow = readTowerShadow();
+  let rolledBack = false;
+
+  if (!opts.skipMartialRollback) {
+    const inv = MartialArts.validateMartialInvariant(saveState);
+    if (!inv.valid) {
+      if (shadow && shadow.martialShadow && typeof shadow.martialShadow === 'object') {
+        saveState.martial = JSON.parse(JSON.stringify(shadow.martialShadow));
+        MartialArts.ensureMartialState(saveState);
+      } else {
+        saveState.martial = MartialArts.createDefaultMartialState();
+      }
+      rolledBack = true;
+    } else if (shadow && shadow.martialShadow && typeof shadow.martialShadow === 'object') {
+      const curPayload = MartialArts.buildCanonicalMartialPayload(saveState);
+      const shPayload = MartialArts.buildCanonicalMartialPayload({ martial: shadow.martialShadow });
+      if (curPayload !== shPayload) {
+        saveState.martial = JSON.parse(JSON.stringify(shadow.martialShadow));
+        MartialArts.ensureMartialState(saveState);
+        rolledBack = true;
+      }
+    }
+  }
+
+  if (shadow && shadow.campfireShadow && typeof shadow.campfireShadow === 'object') {
+    const shClaim = normNonNegInt(shadow.campfireShadow.lastClaimMs);
+    const shMax = normNonNegInt(shadow.campfireShadow.maxObservedMs);
+    if (cp.lastClaimMs < shClaim) {
+      cp.lastClaimMs = shClaim;
+      rolledBack = true;
+    }
+    if (cp.maxObservedMs < shMax) {
+      cp.maxObservedMs = shMax;
+      rolledBack = true;
+    }
+  }
+
+  const watermark = Math.max(
+    normNonNegInt(saveState.tower && saveState.tower.maxObservedEpochMs),
+    normNonNegInt(cp.maxObservedMs)
+  );
+  if (watermark > 0 && nowMs + CLOCK_BACKWARD_TOLERANCE_MS < watermark) {
+    cp.clockFrozen = true;
+  } else {
+    cp.clockFrozen = Boolean(saveState.tower && saveState.tower.clockFrozen);
+    if (nowMs > cp.maxObservedMs) {
+      cp.maxObservedMs = nowMs;
+    }
+  }
+  const rawRvRem = normNonNegInt(saveState.rescueVoucher && saveState.rescueVoucher.remaining);
+  const rv = ensureRescueVoucherState(saveState);
+  if (rawRvRem > rv.remaining) {
+    rolledBack = true;
+  }
+  if (shadow && shadow.voucherShadow && typeof shadow.voucherShadow === 'object') {
+    const shRem = Math.min(1, normNonNegInt(shadow.voucherShadow.remaining));
+    const shCons = normNonNegInt(shadow.voucherShadow.totalConsumed);
+    if (rv.remaining > shRem || rv.totalConsumed < shCons) {
+      rv.remaining = shRem;
+      rv.totalConsumed = Math.max(rv.totalConsumed, shCons);
+      rolledBack = true;
+    }
+  }
+  const rh = ensureRecallHooksState(saveState, nowMs);
+  if (shadow && shadow.recallShadow && typeof shadow.recallShadow === 'object') {
+    if (shadow.recallShadow.myMiniappClaimed && !rh.myMiniappClaimed) {
+      rh.myMiniappClaimed = true;
+      rolledBack = true;
+    }
+    if (
+      shadow.recallShadow.dailyChallengeCleared
+      && shadow.recallShadow.dailyChallengeDateKey
+      && rh.dailyChallengeDateKey === shadow.recallShadow.dailyChallengeDateKey
+      && !rh.dailyChallengeCleared
+    ) {
+      rh.dailyChallengeCleared = true;
+      rolledBack = true;
+    }
+    if (shadow.recallShadow.realAdErrorDateKey && rh.realAdErrorDateKey === shadow.recallShadow.realAdErrorDateKey) {
+      const shErrUsed = normNonNegInt(shadow.recallShadow.realAdErrorUsed);
+      if (rh.realAdErrorUsed < shErrUsed) {
+        rh.realAdErrorUsed = shErrUsed;
+        rolledBack = true;
+      }
+    }
+  }
+  return { ok: true, rolledBack, martial: m, campfirePatrol: cp };
+}
+
+function isValidSavePayload(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  return (
+    typeof v.schemaVersion === 'string'
+    || typeof v.gold === 'number'
+    || Boolean(v.statsRecord && typeof v.statsRecord === 'object' && !Array.isArray(v.statsRecord))
+    || Boolean(v.equipped && typeof v.equipped === 'object' && !Array.isArray(v.equipped))
+    || Boolean(v.tower && typeof v.tower === 'object' && !Array.isArray(v.tower))
+  );
+}
+
 function loadSave(explicitNowMs) {
-  const saved = PlatformAdapter.getStorage(ReleaseConfig.LOCAL_SAVE_KEY, null);
+  const bakKey = getSaveBakKey();
+  const primaryRes = typeof PlatformAdapter.getStorageResult === 'function'
+    ? PlatformAdapter.getStorageResult(ReleaseConfig.LOCAL_SAVE_KEY)
+    : { status: 'missing', value: PlatformAdapter.getStorage(ReleaseConfig.LOCAL_SAVE_KEY, null) };
+  const bakRes = typeof PlatformAdapter.getStorageResult === 'function'
+    ? PlatformAdapter.getStorageResult(bakKey)
+    : { status: 'missing', value: PlatformAdapter.getStorage(bakKey, null) };
   const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
   const def = createDefaultSave();
+
+  const primaryValid = primaryRes.status === 'valid' && isValidSavePayload(primaryRes.value);
+  const bakValid = bakRes.status === 'valid' && isValidSavePayload(bakRes.value);
+  const primaryMalformed = primaryRes.status === 'valid' && !primaryValid;
+  const bakMalformed = bakRes.status === 'valid' && !bakValid;
+
+  let saved = null;
+  let recoveredFromBak = false;
+  if (primaryValid && bakValid) {
+    const pRev = getSaveRev(primaryRes.value);
+    const bRev = getSaveRev(bakRes.value);
+    if (pRev > 0 && bRev > pRev) {
+      saved = bakRes.value;
+      recoveredFromBak = true;
+    } else {
+      saved = primaryRes.value;
+    }
+  } else if (primaryValid) {
+    saved = primaryRes.value;
+  } else if (bakValid) {
+    saved = bakRes.value;
+    recoveredFromBak = true;
+  }
+
   if (!saved || typeof saved !== 'object') {
+    const hasCorruptOrIo = (
+      primaryRes.status === 'corrupt'
+      || primaryRes.status === 'io_error'
+      || bakRes.status === 'corrupt'
+      || bakRes.status === 'io_error'
+      || primaryMalformed
+      || bakMalformed
+    );
     def.tower = createDefaultTowerState(nowMs);
+    def.campfirePatrol = createDefaultCampfirePatrolState(nowMs);
     CharacterProgression.prepareProgressionSignature(def);
-    writeTowerShadow(def.tower, def.progression);
-    PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, def);
+    if (hasCorruptOrIo) {
+      def._corruptRecoveryBlocked = true;
+      def._storageLoadStatus = primaryRes.status;
+      return def;
+    }
+    stampSaveMeta(def, nowMs);
+    const mainOk = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, def);
+    if (mainOk) {
+      const bakOk = PlatformAdapter.setStorage(bakKey, def);
+      const shadowOk = writeTowerShadow(def.tower, def.progression, {
+        martial: def.martial,
+        campfirePatrol: def.campfirePatrol,
+        statsRecord: def.statsRecord,
+        rescueVoucher: def.rescueVoucher,
+        recallHooks: def.recallHooks
+      });
+      if (!bakOk || !shadowOk) {
+        console.error('Warning: Initial save backup or shadow sync failed.');
+      }
+    }
     return def;
   }
+
+  const shadowNow = readTowerShadow();
+  const shadowFirstClear = shadowNow && shadowNow.firstClearShadow ? shadowNow.firstClearShadow : null;
   const hadProgression = Boolean(saved.progression && typeof saved.progression === 'object');
   const mergedStats = Object.assign(def.statsRecord, saved.statsRecord || {});
   if (!Array.isArray(mergedStats.defeatedBossIds)) {
@@ -1453,6 +2057,16 @@ function loadSave(explicitNowMs) {
   }
   mergedStats.bossKillsSinceLegendary = Math.max(0, Math.floor(Number(mergedStats.bossKillsSinceLegendary) || 0));
   mergedStats.act1Stage3FirstCleared = mergedStats.act1Stage3FirstCleared === true;
+  const fcNorm = normalizeClearedStageKeys(
+    saved.statsRecord && saved.statsRecord.clearedStageKeys,
+    mergedStats,
+    saved.tower,
+    shadowFirstClear
+  );
+  mergedStats.clearedStageKeys = fcNorm.keys;
+  if (fcNorm.keys.forest_mist_s3 === true) {
+    mergedStats.act1Stage3FirstCleared = true;
+  }
   const mergedBestiary = Object.assign(
     { scrolls: {}, unlocked: {} },
     saved.bestiary || {},
@@ -1461,29 +2075,67 @@ function loadSave(explicitNowMs) {
       unlocked: Object.assign({}, (saved.bestiary && saved.bestiary.unlocked) || {})
     }
   );
+  const rawSavedEq = (saved.equipped && typeof saved.equipped === 'object')
+    ? Object.assign({}, saved.equipped)
+    : {};
+  if (Object.prototype.hasOwnProperty.call(rawSavedEq, 'weapon') && !Object.prototype.hasOwnProperty.call(rawSavedEq, 'mainHand')) {
+    rawSavedEq.mainHand = rawSavedEq.weapon;
+  }
   const outSave = Object.assign(def, saved, {
     schemaVersion: '2.0.0',
-    equipped: Object.assign(def.equipped, saved.equipped || {}),
+    equipped: Object.assign(def.equipped, rawSavedEq),
     materials: Object.assign({}, saved.materials || {}),
     charms: Object.assign(def.charms, saved.charms || {}),
     bonds: Object.assign({}, saved.bonds || {}),
     bestiary: mergedBestiary,
     nextRoundBuff: Object.assign(def.nextRoundBuff, saved.nextRoundBuff || {}),
+    campHealth: Object.assign(def.campHealth, saved.campHealth || {}),
     herbGarden: Object.assign(def.herbGarden, saved.herbGarden || {}),
+    campfirePatrol: Object.assign(createDefaultCampfirePatrolState(nowMs), saved.campfirePatrol || {}),
     statsRecord: mergedStats,
+    tavern: Object.assign(createDefaultTavernState(nowMs), saved.tavern || {}),
     tower: Object.assign(createDefaultTowerState(nowMs), saved.tower || {}),
+    rescueVoucher: Object.assign(createDefaultRescueVoucherState(), saved.rescueVoucher || {}),
+    recallHooks: Object.assign(createDefaultRecallHooksState(nowMs), saved.recallHooks || {}),
     settings: Object.assign(def.settings, saved.settings || {})
   });
+  outSave._recoveredFromBak = recoveredFromBak;
   outSave.newbieGiftClaimed = saved.newbieGiftClaimed === true;
+  outSave.prologueCompleted = saved.prologueCompleted !== undefined
+    ? saved.prologueCompleted === true
+    : (Number(mergedStats && mergedStats.roundsPlayed) || 0) > 0;
   outSave.inFlightArrows = Math.max(0, Math.floor(Number(saved.inFlightArrows) || 0));
+  const rawProgressionSnapshot = hadProgression ? JSON.parse(JSON.stringify(saved.progression)) : null;
   StoryEngine.ensureBondSaveState(outSave);
+  const legacyDowngrade = CharacterProgression.downgradeLegacyProgressionIfNeeded(outSave, rawProgressionSnapshot);
   CharacterProgression.ensureProgressionState(outSave);
+  MartialArts.ensureMartialState(outSave);
+  if (legacyDowngrade.migrated && !MartialArts.validateMartialInvariant(outSave).valid) {
+    outSave.martial = MartialArts.createDefaultMartialState();
+  }
   QuestEngine.ensureQuestState(outSave);
   CampProfessions.ensureProfessionsState(outSave, nowMs);
+  const slotMigration = migrateEquipped5To10(outSave);
+  ensureQiankunStashState(outSave);
+  ensureCampfirePatrolState(outSave, nowMs);
+  ensureTavernState(outSave, nowMs);
+  ensureRescueVoucherState(outSave);
+  ensureRecallHooksState(outSave, nowMs);
 
-  // 旧版 v1.0.2 / v1.1.0 存档平滑迁移：保留旧难度进度并自动补齐 v2.0 签名，不触发误报回滚
-  let v2Migrated = !hadProgression;
-  if (v2Migrated) {
+  const shadowForBackfill = readTowerShadow();
+  let backfillMigrated = false;
+  if (
+    !shadowForBackfill
+    || !shadowForBackfill.progShadow
+    || (Number(shadowForBackfill.progShadow.level) || 1) < (Number(outSave.progression.level) || 1)
+    || (!hadProgression)
+  ) {
+    const bf = CharacterProgression.backfillLegacyUnspentPoints(outSave);
+    if (bf && bf.backfilled) backfillMigrated = true;
+  }
+
+  let v2Migrated = !hadProgression || legacyDowngrade.migrated || backfillMigrated;
+  if (!hadProgression) {
     if (outSave.difficulty === 'nightmare') {
       outSave.progression.unlockedRealms.nightmare = true;
     } else if (outSave.difficulty === 'hell') {
@@ -1497,24 +2149,67 @@ function loadSave(explicitNowMs) {
     : verifyProgressionIntegrity(outSave);
 
   const integrityRes = verifyTowerIntegrity(outSave, nowMs);
+  const extraIntegrity = verifyMartialAndCampfireIntegrity(outSave, nowMs, {
+    skipMartialRollback: legacyDowngrade.migrated
+  });
   const refundedArrows = refundInFlightArrows(outSave, { skipPersist: true });
   const capSweep = enforceInventoryCaps(outSave);
   if (
+    recoveredFromBak ||
+    fcNorm.migrated ||
+    slotMigration.migrated ||
+    backfillMigrated ||
     refundedArrows > 0 ||
     capSweep.convertedCount > 0 ||
     integrityRes.rolledBack ||
     integrityRes.migrated ||
     progCheck.rolledBack ||
     progCheck.migrated ||
-    !outSave.tower.integritySig
+    extraIntegrity.rolledBack ||
+    !outSave.tower.integritySig ||
+    !bakValid
   ) {
-    writeTowerShadow(outSave.tower, outSave.progression);
-    PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, outSave);
+    stampSaveMeta(outSave, nowMs);
+    const healedMain = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, outSave);
+    if (healedMain) {
+      PlatformAdapter.setStorage(bakKey, outSave);
+      writeTowerShadow(outSave.tower, outSave.progression, {
+        martial: outSave.martial,
+        campfirePatrol: outSave.campfirePatrol,
+        statsRecord: outSave.statsRecord,
+        rescueVoucher: outSave.rescueVoucher,
+        recallHooks: outSave.recallHooks
+      });
+    }
   }
   return outSave;
 }
 
-function persistSave(saveState) {
+function persistSave(saveState, opts) {
+  if (saveState && saveState._corruptRecoveryBlocked && !(opts && opts.forceOverwriteCorrupt)) {
+    console.error('Blocked persistSave: corrupt-recovery read-only mode active!');
+    showThrottledStorageToast('本地存档异常保护中，已暂停覆写以防丢失历史记录');
+    return false;
+  }
+  migrateEquipped5To10(saveState);
+  ensureQiankunStashState(saveState);
+  MartialArts.ensureMartialState(saveState);
+  ensureCampfirePatrolState(saveState);
+  ensureTavernState(saveState);
+  ensureRescueVoucherState(saveState);
+  ensureRecallHooksState(saveState);
+  if (saveState && saveState.statsRecord) {
+    const fcNorm = normalizeClearedStageKeys(
+      saveState.statsRecord.clearedStageKeys,
+      saveState.statsRecord,
+      saveState.tower,
+      null
+    );
+    saveState.statsRecord.clearedStageKeys = fcNorm.keys;
+    if (fcNorm.keys.forest_mist_s3 === true) {
+      saveState.statsRecord.act1Stage3FirstCleared = true;
+    }
+  }
   const capSweep = enforceInventoryCaps(saveState);
   if (saveState && saveState.tower) {
     prepareTowerSignature(saveState.tower);
@@ -1522,6 +2217,7 @@ function persistSave(saveState) {
   if (saveState) {
     CharacterProgression.ensureProgressionState(saveState);
     CharacterProgression.prepareProgressionSignature(saveState);
+    stampSaveMeta(saveState, Date.now());
   }
   const success = PlatformAdapter.setStorage(ReleaseConfig.LOCAL_SAVE_KEY, saveState);
   if (!success) {
@@ -1529,8 +2225,36 @@ function persistSave(saveState) {
     showThrottledStorageToast('本地存储空间已满，存档写入失败，请清理闲置缓存');
     return false;
   }
+  let readBackOk = true;
+  if (typeof PlatformAdapter.getStorageResult === 'function') {
+    const rb = PlatformAdapter.getStorageResult(ReleaseConfig.LOCAL_SAVE_KEY);
+    readBackOk = Boolean(
+      rb
+      && rb.status === 'valid'
+      && isValidSavePayload(rb.value)
+      && getSaveRev(rb.value) === getSaveRev(saveState)
+      && Number(rb.value.gold) === Number(saveState.gold)
+    );
+  }
+  if (!readBackOk) {
+    console.error('Critical: Primary save read-back verification failed; preserving .bak and shadow!');
+    showThrottledStorageToast('存档校验异常，已保留备份槽以防数据损坏');
+    return false;
+  }
+  const bakOk = PlatformAdapter.setStorage(getSaveBakKey(), saveState);
+  if (!bakOk) {
+    console.error('Critical: Failed to persist save backup (.bak)!');
+    showThrottledStorageToast('本地存储空间已满，备份存档写入失败，请清理闲置缓存');
+    return false;
+  }
   if (saveState && saveState.tower) {
-    const shadowOk = writeTowerShadow(saveState.tower, saveState.progression);
+    const shadowOk = writeTowerShadow(saveState.tower, saveState.progression, {
+      martial: saveState.martial,
+      campfirePatrol: saveState.campfirePatrol,
+      statsRecord: saveState.statsRecord,
+      rescueVoucher: saveState.rescueVoucher,
+      recallHooks: saveState.recallHooks
+    });
     if (!shadowOk) {
       console.error('Critical: Failed to persist tower shadow!');
       showThrottledStorageToast('本地存储空间已满，影档同步失败，请清理闲置缓存');
@@ -1541,7 +2265,6 @@ function persistSave(saveState) {
     try {
       wx.showToast({ title: capSweep.notice, icon: 'none', duration: 2200 });
     } catch (err) {
-      // Ignore toast failure
     }
   }
   return true;
@@ -1592,9 +2315,6 @@ function addInFlightArrows(saveState, count) {
   return saveState.inFlightArrows;
 }
 
-/**
- * 难度切换：普通难度自动封印魔法/精品/暗金词缀与护身符但保留不丢失；切回恶魔/地狱立即恢复
- */
 function setDifficulty(saveState, nextDiff) {
   if (['normal', 'nightmare', 'hell'].includes(nextDiff)) {
     saveState.difficulty = nextDiff;
@@ -1603,11 +2323,6 @@ function setDifficulty(saveState, nextDiff) {
   return saveState.difficulty;
 }
 
-/**
- * 暗黑3猎魔人式主副手槽位规则校验：
- * - 主手装 two_hand_bow（双手弓）或 heavy_crossbow（重弩）：副手仍可装 quiver（箭囊），不可装 hand_crossbow
- * - 主手装 hand_crossbow（单手轻弩）：副手可双持第二把 hand_crossbow，也可装 quiver
- */
 function validateSlotCompatibility(mainItem, offItem) {
   if (!offItem) return true;
   if (offItem.subType === 'quiver') {
@@ -1619,13 +2334,73 @@ function validateSlotCompatibility(mainItem, offItem) {
   return false;
 }
 
+function resolveEquipSlotChoice(saveState, item, slotHintOrHandbowFlag) {
+  normalizeEquipmentObject(item);
+  const explicitSlot = typeof slotHintOrHandbowFlag === 'string'
+    ? slotHintOrHandbowFlag
+    : (slotHintOrHandbowFlag && typeof slotHintOrHandbowFlag === 'object' ? slotHintOrHandbowFlag.targetSlot : '');
+  const preferOffHandForHandbow = slotHintOrHandbowFlag === true
+    || Boolean(slotHintOrHandbowFlag && typeof slotHintOrHandbowFlag === 'object' && slotHintOrHandbowFlag.preferOffHand);
+
+  if (item.subType === 'hand_crossbow') {
+    const curMain = saveState.equipped.mainHand;
+    if (explicitSlot === 'offHand' && curMain && curMain.subType === 'hand_crossbow') {
+      return { ok: true, targetSlot: 'offHand' };
+    }
+    if (preferOffHandForHandbow && curMain && curMain.subType === 'hand_crossbow') {
+      return { ok: true, targetSlot: 'offHand' };
+    }
+    if (!preferOffHandForHandbow && curMain && curMain.subType === 'hand_crossbow' && !saveState.equipped.offHand) {
+      return { ok: true, targetSlot: 'offHand' };
+    }
+    return { ok: true, targetSlot: 'mainHand' };
+  }
+  if (item.subType === 'quiver') {
+    return { ok: true, targetSlot: 'offHand' };
+  }
+  if (isAmuletLikeItem(item)) {
+    return { ok: true, targetSlot: 'amulet' };
+  }
+  if (isRingLikeItem(item)) {
+    let targetRing = 'ringLeft';
+    if (explicitSlot === 'ringLeft' || explicitSlot === 'ringRight') {
+      targetRing = explicitSlot;
+    } else if (!saveState.equipped.ringLeft) {
+      targetRing = 'ringLeft';
+    } else if (!saveState.equipped.ringRight) {
+      targetRing = 'ringRight';
+    } else {
+      targetRing = 'ringLeft';
+    }
+    const otherSlot = targetRing === 'ringLeft' ? 'ringRight' : 'ringLeft';
+    const otherRing = saveState.equipped[otherSlot];
+    const itemUid = String(item.uid || item.instanceId || '');
+    if (otherRing && itemUid && String(otherRing.uid || otherRing.instanceId || '') === itemUid) {
+      return { ok: false, duplicateRingUid: true, reason: '同一枚灵戒不可左右双手重复披挂' };
+    }
+    return { ok: true, targetSlot: targetRing };
+  }
+  const slot = EQUIPMENT_SLOTS.includes(item.slot) ? item.slot : 'mainHand';
+  return { ok: true, targetSlot: slot };
+}
+
 function equipFromBag(saveState, instanceId, preferOffHandForHandbow) {
-  const idx = saveState.bagEquipment.findIndex((it) => it.instanceId === instanceId);
+  migrateEquipped5To10(saveState);
+  const preHpSnap = getCampHealthSnapshot(saveState);
+  const idx = saveState.bagEquipment.findIndex((it) => it && (it.instanceId === instanceId || it.uid === instanceId));
   if (idx === -1) {
     return { ok: false, reason: '未在行囊中找到该装备' };
   }
-  const item = saveState.bagEquipment[idx];
-  const reqCheck = CharacterProgression.checkItemRequirements(saveState, item);
+  const item = normalizeEquipmentObject(saveState.bagEquipment[idx]);
+  const slotChoice = resolveEquipSlotChoice(saveState, item, preferOffHandForHandbow);
+  if (!slotChoice.ok) {
+    return { ok: false, duplicateRingUid: Boolean(slotChoice.duplicateRingUid), reason: slotChoice.reason };
+  }
+  const targetSlot = slotChoice.targetSlot;
+  const willDropOff = targetSlot === 'mainHand' && Boolean(saveState.equipped.offHand) && !validateSlotCompatibility(item, saveState.equipped.offHand);
+  const reqCheck = CharacterProgression.checkItemRequirements(saveState, item, {
+    excludeSlots: willDropOff ? ['mainHand', 'offHand'] : [targetSlot]
+  });
   if (!reqCheck.met) {
     return {
       ok: false,
@@ -1634,30 +2409,19 @@ function equipFromBag(saveState, instanceId, preferOffHandForHandbow) {
       reason: reqCheck.message
     };
   }
-  let targetSlot = item.slot;
 
-  // 单手轻弩支持主副手双持：若主手已有单手轻弩且要求挂副手（或主手已满且副手为空/非轻弩）
-  if (item.subType === 'hand_crossbow') {
-    const curMain = saveState.equipped.mainHand;
-    if (preferOffHandForHandbow && curMain && curMain.subType === 'hand_crossbow') {
-      targetSlot = 'offHand';
-    } else if (!preferOffHandForHandbow && curMain && curMain.subType === 'hand_crossbow' && !saveState.equipped.offHand) {
-      targetSlot = 'offHand';
-    } else {
-      targetSlot = 'mainHand';
-    }
-  } else if (item.subType === 'quiver') {
-    targetSlot = 'offHand';
+  const replaced = saveState.equipped[targetSlot];
+  const bagCap = getEffectiveBagCap(saveState);
+  if (replaced && willDropOff && saveState.bagEquipment.length >= bagCap) {
+    return { ok: false, bagFull: true, reason: '随身行囊已满，请先腾出一格空位再换双手兵器' };
   }
 
   saveState.bagEquipment.splice(idx, 1);
-  const replaced = saveState.equipped[targetSlot];
   if (replaced) {
     saveState.bagEquipment.push(replaced);
   }
   saveState.equipped[targetSlot] = item;
 
-  // 若主手换成了双手弓或重弩，检查副手是否装着单手轻弩（若是则自动卸回行囊；若是箭囊则保留生效！）
   if (targetSlot === 'mainHand' && !validateSlotCompatibility(saveState.equipped.mainHand, saveState.equipped.offHand)) {
     const incompatibleOff = saveState.equipped.offHand;
     saveState.equipped.offHand = null;
@@ -1666,34 +2430,31 @@ function equipFromBag(saveState, instanceId, preferOffHandForHandbow) {
     }
   }
 
+  syncProportionalHpOnMaxHpChange(saveState, preHpSnap, Date.now(), { skipPersist: true });
   persistSave(saveState);
   return { ok: true, slot: targetSlot, item };
 }
 
 function unequipSlot(saveState, slotName) {
+  migrateEquipped5To10(saveState);
   if (!EQUIPMENT_SLOTS.includes(slotName)) return false;
   const cur = saveState.equipped[slotName];
   if (!cur) return false;
-  if (Array.isArray(saveState.bagEquipment) && saveState.bagEquipment.length >= MAX_BAG_EQUIPMENT) {
+  if (Array.isArray(saveState.bagEquipment) && saveState.bagEquipment.length >= getEffectiveBagCap(saveState)) {
     return false;
   }
+  const preHpSnap = getCampHealthSnapshot(saveState);
   saveState.equipped[slotName] = null;
   saveState.bagEquipment.push(cur);
-  // 若卸下主手单手轻弩，而副手还挂着第二把单手轻弩，则将副手轻弩自动移至主手
   if (slotName === 'mainHand' && saveState.equipped.offHand && saveState.equipped.offHand.subType === 'hand_crossbow') {
     saveState.equipped.mainHand = saveState.equipped.offHand;
     saveState.equipped.offHand = null;
   }
+  syncProportionalHpOnMaxHpChange(saveState, preHpSnap, Date.now(), { skipPersist: true });
   persistSave(saveState);
   return true;
 }
 
-/**
- * 汇总玩家当前真实生效战斗与寻宝面板
- * 严格遵守：
- * 1. 难度本身绝不白送 MF，全靠生效装备词缀 + 生效护身符 + 单局茶馆/奇遇临时 Buff
- * 2. 普通难度下，非白装（magic/rare/unique）全部标记封印不生效（仅给保底木弓攻击防止卡死，随机词缀与MF归零），护身符全部封印不生效，但原物完好保留
- */
 function applyNextRoundBuff(saveState, buffPayload, options) {
   const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
   const defaultRounds = 1 + (bondTotals.teaBuffExtraRounds || 0);
@@ -1718,7 +2479,9 @@ function applyNextRoundBuff(saveState, buffPayload, options) {
       armorPenBonus: 0,
       extraArrows: 0,
       resistBonus: 0,
-      tempMaxHpBonus: 0
+      tempMaxHpBonus: 0,
+      tempMaxHpPct: Number(prev.tempMaxHpPct) || 0,
+      soupBuffName: String(prev.soupBuffName || '')
     },
     buffPayload || {},
     {
@@ -1734,7 +2497,7 @@ function applyNextRoundBuff(saveState, buffPayload, options) {
 
 function consumeRoundBuffAfterHunt(saveState) {
   const cur = saveState.nextRoundBuff;
-  if (!cur || !cur.teaName) return;
+  if (!cur || (!cur.teaName && !cur.soupBuffName && !(Number(cur.tempMaxHpPct) > 0))) return;
   const rem = (Number(cur.remainingRounds) || 1) - 1;
   if (rem > 0) {
     cur.remainingRounds = rem;
@@ -1751,6 +2514,8 @@ function consumeRoundBuffAfterHunt(saveState) {
       extraArrows: 0,
       resistBonus: 0,
       tempMaxHpBonus: 0,
+      tempMaxHpPct: 0,
+      soupBuffName: '',
       remainingRounds: 0
     };
   }
@@ -1758,6 +2523,7 @@ function consumeRoundBuffAfterHunt(saveState) {
 }
 
 function computeEffectiveStats(saveState) {
+  migrateEquipped5To10(saveState);
   StoryEngine.ensureBondSaveState(saveState);
   CharacterProgression.ensureProgressionState(saveState);
   const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
@@ -1777,6 +2543,23 @@ function computeEffectiveStats(saveState) {
   let weakCritBonus = 0;
   let arrowRecoverChance = 0;
   let equipResist = 0;
+  let equipPhysReduction = 0;
+  let equipMaxHp = 0;
+  let equipBiliBonus = 0;
+  let equipShenfaBonus = 0;
+  let equipGenguBonus = 0;
+  let equipShenshiBonus = 0;
+  let dodgePct = 0;
+  const specificResists = {
+    fireResist: 0,
+    iceResist: 0,
+    lightningResist: 0,
+    poisonResist: 0,
+    shaResist: 0
+  };
+  let allMartialLevel = 0;
+  let freeFireCrowChance = 0;
+  let freeThunderChance = 0;
   const legendaryEffects = {};
   const slotStates = {};
 
@@ -1788,26 +2571,41 @@ function computeEffectiveStats(saveState) {
       continue;
     }
     const realmSealed = isNormal && eq.rarity !== 'white' && eq.rarity !== 'common';
-    const reqCheck = CharacterProgression.checkItemRequirements(saveState, eq);
+    const reqCheck = CharacterProgression.checkItemRequirements(saveState, eq, { excludeSlot: slot });
     const attrSealed = !reqCheck.met;
     const sealed = realmSealed || attrSealed;
     const sealReason = attrSealed ? reqCheck.shortReason : (realmSealed ? '凡尘境封印' : '');
-    slotStates[slot] = { item: eq, sealed, attrSealed, sealReason };
+    slotStates[slot] = { item: eq, sealed, attrSealed, sealReason, missing: reqCheck.missing || [] };
 
     if (sealed) {
-      // 封印态：魔法/精品/暗金词缀或属性不足古宝灵效暂封，若为主武器仅提供基础木弓保底拉力 12
       if (slot === 'mainHand') {
-        atk += 12;
+        atk += 18;
       }
       continue;
     }
 
     const st = eq.stats || {};
+    const allAttrsAdd = Math.floor(Number(st.allAttrs) || 0);
     atk += Number(st.atk) || 0;
     armorPen += Number(st.armorPen) || 0;
     extraArrows += Number(st.extraArrows) || 0;
     weakspotScale += Number(st.weakspotScale) || 0;
     equipResist += Number(st.allResist) || 0;
+    equipPhysReduction += Number(st.physReduction) || 0;
+    equipMaxHp += Number(st.maxHp || st.hpBonus || st.hp) || 0;
+    equipBiliBonus += Math.floor(Number(st.biliBonus) || 0) + allAttrsAdd;
+    equipShenfaBonus += Math.floor(Number(st.shenfaBonus) || 0) + allAttrsAdd;
+    equipGenguBonus += Math.floor(Number(st.genguBonus) || 0) + allAttrsAdd;
+    equipShenshiBonus += Math.floor(Number(st.shenshiBonus) || 0) + allAttrsAdd;
+    dodgePct += Number(st.dodgePct) || 0;
+    specificResists.fireResist += Number(st.fireResist) || 0;
+    specificResists.iceResist += Number(st.iceResist) || 0;
+    specificResists.lightningResist += Number(st.lightningResist) || 0;
+    specificResists.poisonResist += Number(st.poisonResist) || 0;
+    specificResists.shaResist += Number(st.shaResist) || 0;
+    allMartialLevel += Math.floor(Number(st.allMartialLevel) || 0);
+    freeFireCrowChance += Number(st.freeFireCrowChance) || 0;
+    freeThunderChance += Number(st.freeThunderChance) || 0;
     if (!isNormal) {
       mf += Number(st.mf) || 0;
     }
@@ -1828,25 +2626,25 @@ function computeEffectiveStats(saveState) {
   let charmShenfaBonus = 0;
   let charmQiRegenBonus = 0;
   if (saveState.charms) {
-    const smalls = (saveState.charms.smallEquipped || []).slice(0, 8);
     const larges = (saveState.charms.largeEquipped || []).slice(0, 2);
+    const maxSmallInZone = Math.max(0, 8 - larges.length * 2);
+    const smalls = (saveState.charms.smallEquipped || []).slice(0, Math.max(maxSmallInZone, Math.min(8, (saveState.charms.smallEquipped || []).length)));
     for (let i = 0; i < smalls.length; i += 1) {
       const ch = smalls[i];
-      // 伴生灵珠全抗/身法/回气常驻生效；凡尘境护身符寻宝率仍封印归零
-      charmResist += Number(ch.allResist) || 0;
+      charmResist += Number(ch.allResist || ch.bonusResist) || 0;
       charmShenfaBonus += Number(ch.shenfaBonus) || 0;
       charmQiRegenBonus += Number(ch.qiRegenBonus) || 0;
       if (!isNormal) {
         charmMF += Number(ch.mf) || 0;
-        atk += Number(ch.atk) || 0;
+        atk += Number(ch.atk || ch.bonusAtk) || 0;
       }
     }
     for (let i = 0; i < larges.length; i += 1) {
       const ch = larges[i];
-      charmResist += Number(ch.allResist) || 0;
+      charmResist += Number(ch.allResist || ch.bonusResist) || 0;
       if (!isNormal) {
         charmMF += Number(ch.mf) || 0;
-        armorPen += Number(ch.armorPen) || 0;
+        armorPen += Number(ch.armorPen || ch.bonusArmorPen) || 0;
       }
     }
     if (!isNormal) {
@@ -1854,14 +2652,21 @@ function computeEffectiveStats(saveState) {
     }
   }
 
-  // 合并四维自由潜能、三周目抗性惩罚与御膳临时抗性/气血
   const progDerived = CharacterProgression.computeDerivedFromProgression(saveState, {
     equipResist,
+    equipPhysReduction,
+    equipBiliBonus,
+    equipShenfaBonus,
+    equipGenguBonus,
+    equipShenshiBonus,
+    specificResists,
     charmResist,
     charmShenfaBonus,
     buffResist: Number(buff.resistBonus) || 0,
-    tempMaxHpBonus: Number(buff.tempMaxHpBonus) || 0
+    tempMaxHpBonus: (Number(buff.tempMaxHpBonus) || 0) + equipMaxHp,
+    tempMaxHpPct: Number(buff.tempMaxHpPct) || 0
   });
+  const martialProfile = MartialArts.computeMartialCombatProfile(saveState, allMartialLevel);
 
   atk += progDerived.biliAtkBonus;
   drawSpeedBonus += progDerived.shenfaDrawBonus;
@@ -1873,11 +2678,21 @@ function computeEffectiveStats(saveState) {
 
   const unlockedBestiary = (saveState.bestiary && saveState.bestiary.unlocked) || {};
   const activeCoating = (saveState.professions && saveState.professions.alchemy && saveState.professions.alchemy.activeCoating) || { id: '', name: '', element: '', charges: 0 };
+  const minArrowDmg = Math.max(1, Math.round(atk * 0.85));
+  const maxArrowDmg = Math.max(minArrowDmg, Math.round(atk * 1.18));
+  const estDps = Math.round(((minArrowDmg + maxArrowDmg) * 0.5) * (1 + Math.min(0.60, drawSpeedBonus)) * 1.35);
+  const defenseRating = Math.round(40 + progDerived.physReductionPct * 6 + (progDerived.attrs.gengu || 15) * 2.2);
 
   return {
     atk: Math.round(atk),
+    minArrowDmg,
+    maxArrowDmg,
+    estDps,
+    defenseRating,
+    dodgePct: Math.min(35, Math.round(dodgePct)),
     armorPen: Math.round(armorPen),
     extraArrows: Math.round(extraArrows),
+    magMax: 6 + Math.max(0, Math.round(extraArrows)),
     weakspotScale: Math.min(0.85, Math.round(weakspotScale * 100) / 100),
     mf: Math.round(mf),
     charmMF: Math.round(charmMF),
@@ -1887,8 +2702,14 @@ function computeEffectiveStats(saveState) {
     bossDmgBonus: Math.min(1.20, Math.round(bossDmgBonus * 100) / 100),
     weakCritBonus: Math.min(1.50, Math.round(weakCritBonus * 100) / 100),
     arrowRecoverChance: Math.min(0.65, Math.round(arrowRecoverChance * 100) / 100),
+    allMartialLevel: Math.min(6, Math.max(0, allMartialLevel)),
+    freeFireCrowChance: Math.min(0.45, Math.round(freeFireCrowChance * 100) / 100),
+    freeThunderChance: Math.min(0.45, Math.round(freeThunderChance * 100) / 100),
+    martialProfile,
     legendaryEffects,
     maxHp: progDerived.maxHp,
+    soupBuffPct: Number(buff.tempMaxHpPct) || 0,
+    soupBuffName: String(buff.soupBuffName || ''),
     qiCap: (saveState.qiCap || 100) + bondTotals.qiCapBonus + progDerived.shenshiQiBonus,
     swayMult: Math.round(((Number(buff.swayMult) || 1.0) * bondTotals.swayMultFactor) * 1000) / 1000,
     qiRegenBonus: Math.round(((Number(buff.qiRegenBonus) || 0) + bondTotals.qiRegenBonus + charmQiRegenBonus) * 10) / 10,
@@ -1900,15 +2721,22 @@ function computeEffectiveStats(saveState) {
     bestiaryUnlockedMap: unlockedBestiary,
     slotStates,
     charmsSealed: isNormal,
-    // v2.0 暗黑养成与三周目抗性面板
     level: progDerived.level,
+    exp: progDerived.exp,
+    expRequired: progDerived.expRequired,
     unspentPoints: progDerived.unspentPoints,
     attrs: progDerived.attrs,
+    baseAttrs: progDerived.baseAttrs,
     staggerBreak: progDerived.staggerBreak,
     staggerResist: progDerived.staggerResist,
     elemDmgBonus: progDerived.elemDmgBonus,
+    physReductionPct: progDerived.physReductionPct,
+    elemResistPct: progDerived.elemResistPct,
+    physDamageMult: progDerived.physDamageMult,
     netResist: progDerived.netResist,
     resistPenalty: progDerived.resistPenalty,
+    shaPressurePct: progDerived.shaPressurePct,
+    fiveResists: progDerived.fiveResists,
     resistDamageMult: progDerived.resistDamageMult,
     chillSlowAmplifier: progDerived.chillSlowAmplifier,
     paragonPoints: progDerived.paragonPoints,
@@ -1918,9 +2746,6 @@ function computeEffectiveStats(saveState) {
   };
 }
 
-/**
- * 护身符专袋管理（上限：8格小符 SC + 2格大符 BC，满配 68% MF）
- */
 function equipCharmFromStash(saveState, charmId) {
   const stash = saveState.charms.stash || [];
   const idx = stash.findIndex((c) => c.charmId === charmId);
@@ -1965,9 +2790,6 @@ function unequipCharm(saveState, charmId) {
   return false;
 }
 
-/**
- * 郑屠户一键卖野味（默认保留药材蛇胆/熊胆供白鹤药篓服食二选一）
- */
 function sellAllMeats(saveState) {
   const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
   const prices = DataRegistry.getEquipmentSeed().lootPrices || {};
@@ -1992,9 +2814,6 @@ function sellAllMeats(saveState) {
   return { earned, soldCount };
 }
 
-/**
- * 白鹤药篓：蛇胆/熊胆支持“服食永久涨丹田内力上限”或“卖钱”二选一
- */
 function useOrSellHerb(saveState, herbId, mode) {
   const qty = Number(saveState.materials[herbId]) || 0;
   if (qty <= 0) return { ok: false, message: '行囊中暂无此药胆' };
@@ -2018,10 +2837,6 @@ function useOrSellHerb(saveState, herbId, mode) {
   return { ok: true, message: `售出【${cfg.name}】，获得 ${cfg.sellPrice} 猎金！` };
 }
 
-/**
- * 苏月娘御膳冰窖：写入跨游戏共享协议 guofeng_matrix_save_v1
- * 标准字段：{ itemId, name, qty, rarity, sourceGame: "shanhai_archery", updatedAt }
- */
 function loadMatrixIceCellar() {
   const list = PlatformAdapter.getStorage(ReleaseConfig.MATRIX_SAVE_KEY, []);
   return Array.isArray(list) ? list : [];
@@ -2066,11 +2881,6 @@ function depositMeatsToIceCellar(saveState, specificItemId) {
   return { movedTotal, cellar };
 }
 
-/**
- * 江畔渔翁·古渡鱼篓：
- * 1. 用狩猎副产兑换行军鱼干茶韵增益（下一局生效）
- * 2. 将特产饵料按 guofeng_matrix_save_v1 契约写入共享存储（sourceGame: "shanhai_archery"），联动《黄河古渡垂钓》
- */
 function exchangeFishJerkyBuff(saveState, jerkyId) {
   const fishery = (DataRegistry.getDialogues() && DataRegistry.getDialogues().riverFisherFishery) || {};
   const recipe = (fishery.jerkyRecipes || []).find((r) => r.id === jerkyId);
@@ -2201,9 +3011,6 @@ function depositBaitsToMatrix(saveState, specificItemId) {
   return { movedTotal, matrixList };
 }
 
-/**
- * 铁手老胡铁匠铺：拆解蓝黄暗金装备得玄铁精粹 + 高级图纸合成
- */
 function getEffectiveBlueprintGoldCost(saveState, rawGoldCost) {
   const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
   const disc = bondTotals.smithGoldDiscount || 0;
@@ -2215,6 +3022,13 @@ function salvageBagEquipment(saveState, instanceId) {
   const idx = saveState.bagEquipment.findIndex((it) => it.instanceId === instanceId);
   if (idx === -1) return { ok: false, message: '未找到待拆解装备' };
   const item = saveState.bagEquipment[idx];
+  if (item && item.locked === true) {
+    return {
+      ok: false,
+      locked: true,
+      message: `【${item.name}】已加锁保护，请先解锁再熔炼`
+    };
+  }
   const conv = getEquipmentConvertValue(item);
   const essenceGain = conv.essence + (bondTotals.salvageBonusEssence || 0);
   const goldGain = conv.gold;
@@ -2236,16 +3050,14 @@ function salvageBagEquipment(saveState, instanceId) {
   };
 }
 
-/**
- * 行囊一键熔炼多余未穿戴的凡品（白装）与灵品（蓝装），保留所有珍品（亮黄）与古宝传奇（暗金）
- */
 function bulkSalvageCommonAndMagic(saveState) {
   if (!saveState || !Array.isArray(saveState.bagEquipment)) {
-    return { ok: false, salvagedCount: 0, goldGain: 0, ironGain: 0, essenceGain: 0, message: '行囊暂无可熔炼器械' };
+    return { ok: false, salvagedCount: 0, skippedLockedCount: 0, goldGain: 0, ironGain: 0, essenceGain: 0, message: '行囊暂无可熔炼器械' };
   }
   const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
   const kept = [];
   let salvagedCount = 0;
+  let skippedLockedCount = 0;
   let goldGain = 0;
   let ironGain = 0;
   let essenceGain = 0;
@@ -2253,6 +3065,13 @@ function bulkSalvageCommonAndMagic(saveState) {
   for (let i = 0; i < saveState.bagEquipment.length; i += 1) {
     const it = saveState.bagEquipment[i];
     const r = it && it.rarity;
+    if (it && it.locked === true) {
+      kept.push(it);
+      if (!r || r === 'white' || r === 'common' || r === 'magic') {
+        skippedLockedCount += 1;
+      }
+      continue;
+    }
     if (!r || r === 'white' || r === 'common' || r === 'magic') {
       const conv = getEquipmentConvertValue(it);
       salvagedCount += 1;
@@ -2265,14 +3084,16 @@ function bulkSalvageCommonAndMagic(saveState) {
   }
 
   if (salvagedCount === 0) {
+    const lockHint = skippedLockedCount > 0 ? `（已保护跳过 ${skippedLockedCount} 件加锁器械）` : '';
     return {
       ok: false,
       salvagedCount: 0,
+      skippedLockedCount,
       goldGain: 0,
       ironGain: 0,
       essenceGain: 0,
       remainingCount: kept.length,
-      message: '行囊中暂无闲置凡品或灵品器械可熔炼'
+      message: `行囊中暂无未加锁的凡品或灵品器械可熔炼${lockHint}`
     };
   }
 
@@ -2285,14 +3106,354 @@ function bulkSalvageCommonAndMagic(saveState) {
   saveState.materials.refined_iron = (Number(saveState.materials.refined_iron) || 0) + ironGain;
   persistSave(saveState);
 
+  const lockNote = skippedLockedCount > 0 ? `（已跳过 ${skippedLockedCount} 件加锁器械）` : '';
   return {
     ok: true,
     salvagedCount,
+    skippedLockedCount,
     goldGain,
     ironGain,
     essenceGain,
     remainingCount: kept.length,
-    message: `一键熔炼 ${salvagedCount} 件凡/灵品，得猎金 +${goldGain}、精铁 ×${ironGain}、玄铁精粹 ×${essenceGain}！`
+    message: `一键熔炼 ${salvagedCount} 件凡/灵品，得猎金 +${goldGain}、精铁 ×${ironGain}、玄铁精粹 ×${essenceGain}${lockNote}`
+  };
+}
+
+function depositEquipmentToStash(saveState, instanceId) {
+  const st = ensureQiankunStashState(saveState);
+  const summary = getQiankunStashSummary(saveState);
+  if (summary.used >= MAX_QIANKUN_STASH) {
+    return { ok: false, message: '乾坤大箱一百二十格已满，请先整理腾位' };
+  }
+  if (!Array.isArray(saveState.bagEquipment)) {
+    return { ok: false, message: '随身行囊暂无该器械' };
+  }
+  const idx = saveState.bagEquipment.findIndex((it) => it && it.instanceId === instanceId);
+  if (idx === -1) {
+    return { ok: false, message: '未在随身行囊中找到该器械' };
+  }
+  const item = Object.assign({}, saveState.bagEquipment[idx], {
+    locked: Boolean(saveState.bagEquipment[idx].locked),
+    stashKind: 'equipment'
+  });
+  saveState.bagEquipment.splice(idx, 1);
+  const isTreasure = item.rarity === 'unique' || item.rarity === 'legendary';
+  const targetTab = isTreasure ? 'treasures' : 'equipment';
+  st[targetTab].unshift(item);
+  persistSave(saveState);
+  const tabLabel = isTreasure ? '传世秘宝' : '神兵甲胄';
+  return {
+    ok: true,
+    tab: targetTab,
+    item,
+    used: getQiankunStashSummary(saveState).used,
+    message: `已将【${item.name}】存入乾坤大箱·${tabLabel}`
+  };
+}
+
+function withdrawEquipmentFromStash(saveState, instanceId) {
+  const st = ensureQiankunStashState(saveState);
+  if (!Array.isArray(saveState.bagEquipment)) {
+    saveState.bagEquipment = [];
+  }
+  const bagCap = getEffectiveBagCap(saveState);
+  if (saveState.bagEquipment.length >= bagCap) {
+    return { ok: false, message: '随身行囊已满，请先腾出空位' };
+  }
+  let sourceKey = '';
+  let idx = st.equipment.findIndex((it) => it && it.instanceId === instanceId);
+  if (idx !== -1) {
+    sourceKey = 'equipment';
+  } else {
+    idx = st.treasures.findIndex((it) => it && it.stashKind !== 'charm' && it.instanceId === instanceId);
+    if (idx !== -1) sourceKey = 'treasures';
+  }
+  if (!sourceKey) {
+    return { ok: false, message: '乾坤大箱中未找到该器械' };
+  }
+  const item = st[sourceKey].splice(idx, 1)[0];
+  saveState.bagEquipment.unshift(item);
+  persistSave(saveState);
+  return {
+    ok: true,
+    sourceTab: sourceKey,
+    item,
+    used: getQiankunStashSummary(saveState).used,
+    message: `已将【${item.name}】取回随身行囊`
+  };
+}
+
+function equipFromQiankunStash(saveState, instanceId, preferOffHandForHandbow) {
+  migrateEquipped5To10(saveState);
+  const preHpSnap = getCampHealthSnapshot(saveState);
+  const st = ensureQiankunStashState(saveState);
+  let sourceKey = '';
+  let idx = st.equipment.findIndex((it) => it && (it.instanceId === instanceId || it.uid === instanceId));
+  if (idx !== -1) {
+    sourceKey = 'equipment';
+  } else {
+    idx = st.treasures.findIndex((it) => it && it.stashKind !== 'charm' && (it.instanceId === instanceId || it.uid === instanceId));
+    if (idx !== -1) sourceKey = 'treasures';
+  }
+  if (!sourceKey) {
+    return { ok: false, reason: '乾坤大箱中未找到该器械' };
+  }
+  const item = normalizeEquipmentObject(st[sourceKey][idx]);
+  const slotChoice = resolveEquipSlotChoice(saveState, item, preferOffHandForHandbow);
+  if (!slotChoice.ok) {
+    return { ok: false, duplicateRingUid: Boolean(slotChoice.duplicateRingUid), reason: slotChoice.reason };
+  }
+  const targetSlot = slotChoice.targetSlot;
+  const willDropOff = targetSlot === 'mainHand' && Boolean(saveState.equipped.offHand) && !validateSlotCompatibility(item, saveState.equipped.offHand);
+  const reqCheck = CharacterProgression.checkItemRequirements(saveState, item, {
+    excludeSlots: willDropOff ? ['mainHand', 'offHand'] : [targetSlot]
+  });
+  if (!reqCheck.met) {
+    return {
+      ok: false,
+      requirementUnmet: true,
+      missing: reqCheck.missing,
+      reason: reqCheck.message
+    };
+  }
+  const displacedCount = (saveState.equipped[targetSlot] ? 1 : 0) + (willDropOff ? 1 : 0);
+  const bagCurLen = Array.isArray(saveState.bagEquipment) ? saveState.bagEquipment.length : 0;
+  const bagFree = Math.max(0, getEffectiveBagCap(saveState) - bagCurLen);
+  const stashUsedAfterTake = Math.max(0, getQiankunStashSummary(saveState).used - 1);
+  const stashFreeAfterTake = Math.max(0, MAX_QIANKUN_STASH - stashUsedAfterTake);
+  if (displacedCount > bagFree + stashFreeAfterTake) {
+    return { ok: false, stashAndBagFull: true, reason: '行囊与乾坤大箱均已满载，请先腾出一格空位' };
+  }
+
+  st[sourceKey].splice(idx, 1);
+  const putBack = (oldItem) => {
+    if (!oldItem) return;
+    const bagCap = getEffectiveBagCap(saveState);
+    if (!Array.isArray(saveState.bagEquipment)) saveState.bagEquipment = [];
+    if (saveState.bagEquipment.length < bagCap) {
+      saveState.bagEquipment.unshift(oldItem);
+    } else {
+      const isTr = oldItem.rarity === 'unique' || oldItem.rarity === 'legendary';
+      st[isTr ? 'treasures' : 'equipment'].unshift(Object.assign({}, oldItem, { stashKind: 'equipment' }));
+    }
+  };
+
+  const replaced = saveState.equipped[targetSlot];
+  putBack(replaced);
+  saveState.equipped[targetSlot] = item;
+
+  if (targetSlot === 'mainHand' && !validateSlotCompatibility(saveState.equipped.mainHand, saveState.equipped.offHand)) {
+    const incompatibleOff = saveState.equipped.offHand;
+    saveState.equipped.offHand = null;
+    putBack(incompatibleOff);
+  }
+  syncProportionalHpOnMaxHpChange(saveState, preHpSnap, Date.now(), { skipPersist: true });
+  persistSave(saveState);
+  return {
+    ok: true,
+    slot: targetSlot,
+    item,
+    message: `已直接披挂【${item.name}】`
+  };
+}
+
+function depositCharmToStash(saveState, charmId) {
+  const st = ensureQiankunStashState(saveState);
+  const summary = getQiankunStashSummary(saveState);
+  if (summary.used >= MAX_QIANKUN_STASH) {
+    return { ok: false, message: '乾坤大箱一百二十格已满，请先整理腾位' };
+  }
+  const cStash = saveState && saveState.charms && Array.isArray(saveState.charms.stash) ? saveState.charms.stash : [];
+  const idx = cStash.findIndex((c) => c && c.charmId === charmId);
+  if (idx === -1) {
+    return { ok: false, message: '灵符备用袋中未找到该灵符' };
+  }
+  const ch = Object.assign({}, cStash[idx], {
+    locked: Boolean(cStash[idx].locked),
+    stashKind: 'charm'
+  });
+  cStash.splice(idx, 1);
+  st.treasures.unshift(ch);
+  persistSave(saveState);
+  return {
+    ok: true,
+    tab: 'treasures',
+    charm: ch,
+    used: getQiankunStashSummary(saveState).used,
+    message: `已将【${ch.name}】存入乾坤大箱·传世秘宝`
+  };
+}
+
+function withdrawCharmFromStash(saveState, charmId) {
+  const st = ensureQiankunStashState(saveState);
+  if (!saveState.charms || typeof saveState.charms !== 'object') {
+    saveState.charms = { smallEquipped: [], largeEquipped: [], stash: [] };
+  }
+  if (!Array.isArray(saveState.charms.stash)) saveState.charms.stash = [];
+  const cap = getEffectiveCharmStashCap(saveState);
+  if (saveState.charms.stash.length >= cap) {
+    return { ok: false, message: '随身灵符备用袋已满，请先整理' };
+  }
+  const idx = st.treasures.findIndex((it) => it && it.stashKind === 'charm' && it.charmId === charmId);
+  if (idx === -1) {
+    return { ok: false, message: '乾坤大箱中未找到该灵符' };
+  }
+  const ch = st.treasures.splice(idx, 1)[0];
+  saveState.charms.stash.unshift(ch);
+  persistSave(saveState);
+  return {
+    ok: true,
+    charm: ch,
+    used: getQiankunStashSummary(saveState).used,
+    message: `已将【${ch.name}】取回灵符备用袋`
+  };
+}
+
+function equipCharmFromQiankunStash(saveState, charmId) {
+  const wRes = withdrawCharmFromStash(saveState, charmId);
+  if (!wRes.ok) return wRes;
+  const eqRes = equipCharmFromStash(saveState, charmId);
+  if (!eqRes.ok) {
+    depositCharmToStash(saveState, charmId);
+    return eqRes;
+  }
+  return eqRes;
+}
+
+function depositMaterialToStash(saveState, itemId, qty) {
+  const st = ensureQiankunStashState(saveState);
+  if (!saveState.materials || typeof saveState.materials !== 'object') {
+    return { ok: false, message: '行囊中暂无该灵材' };
+  }
+  const avail = normNonNegInt(saveState.materials[itemId]);
+  if (avail <= 0) {
+    return { ok: false, message: '行囊中暂无该灵材' };
+  }
+  const moveQty = qty !== undefined ? Math.min(avail, Math.max(1, normNonNegInt(qty))) : avail;
+  const existing = st.materials.find((m) => m && m.itemId === itemId);
+  if (!existing) {
+    if (getQiankunStashSummary(saveState).used >= MAX_QIANKUN_STASH) {
+      return { ok: false, message: '乾坤大箱一百二十格已满，请先整理腾位' };
+    }
+    const meta = getMaterialMeta(itemId);
+    st.materials.unshift({
+      itemId: String(itemId),
+      name: meta.name,
+      qty: moveQty,
+      rarity: meta.rarity,
+      category: meta.category,
+      stashKind: 'material'
+    });
+  } else {
+    existing.qty = normNonNegInt(existing.qty) + moveQty;
+  }
+  const remain = avail - moveQty;
+  if (remain > 0) {
+    saveState.materials[itemId] = remain;
+  } else {
+    delete saveState.materials[itemId];
+  }
+  const metaOut = getMaterialMeta(itemId);
+  persistSave(saveState);
+  return {
+    ok: true,
+    itemId,
+    movedQty: moveQty,
+    used: getQiankunStashSummary(saveState).used,
+    message: `已将【${metaOut.name} ×${moveQty}】存入乾坤大箱·灵材山珍`
+  };
+}
+
+function withdrawMaterialFromStash(saveState, itemId, qty) {
+  const st = ensureQiankunStashState(saveState);
+  const idx = st.materials.findIndex((m) => m && m.itemId === itemId);
+  if (idx === -1) {
+    return { ok: false, message: '乾坤大箱中未找到该灵材' };
+  }
+  const row = st.materials[idx];
+  const avail = normNonNegInt(row.qty);
+  const moveQty = qty !== undefined ? Math.min(avail, Math.max(1, normNonNegInt(qty))) : avail;
+  if (moveQty <= 0) {
+    st.materials.splice(idx, 1);
+    persistSave(saveState);
+    return { ok: false, message: '该灵材余量为零' };
+  }
+  if (!saveState.materials || typeof saveState.materials !== 'object') {
+    saveState.materials = {};
+  }
+  saveState.materials[itemId] = normNonNegInt(saveState.materials[itemId]) + moveQty;
+  if (avail - moveQty <= 0) {
+    st.materials.splice(idx, 1);
+  } else {
+    row.qty = avail - moveQty;
+  }
+  persistSave(saveState);
+  return {
+    ok: true,
+    itemId,
+    movedQty: moveQty,
+    used: getQiankunStashSummary(saveState).used,
+    message: `已将【${row.name} ×${moveQty}】取回随身行囊`
+  };
+}
+
+function toggleItemLock(saveState, targetId) {
+  const st = ensureQiankunStashState(saveState);
+  const pools = [
+    Array.isArray(saveState.bagEquipment) ? saveState.bagEquipment : [],
+    st.equipment,
+    st.treasures
+  ];
+  for (let p = 0; p < pools.length; p += 1) {
+    const arr = pools[p];
+    for (let i = 0; i < arr.length; i += 1) {
+      const it = arr[i];
+      if (!it) continue;
+      if (it.instanceId === targetId || it.charmId === targetId) {
+        it.locked = !it.locked;
+        persistSave(saveState);
+        return {
+          ok: true,
+          locked: it.locked,
+          item: it,
+          message: it.locked
+            ? `已为【${it.name}】加锁，熔炼时将强制跳过保护`
+            : `已解除【${it.name}】加锁保护`
+        };
+      }
+    }
+  }
+  return { ok: false, message: '未找到目标藏品' };
+}
+
+function sortQiankunStash(saveState) {
+  const st = ensureQiankunStashState(saveState);
+  const cmpEquip = (a, b) => {
+    const rDiff = getEquipmentRank(b) - getEquipmentRank(a);
+    if (rDiff !== 0) return rDiff;
+    const lDiff = (b && b.locked ? 1 : 0) - (a && a.locked ? 1 : 0);
+    if (lDiff !== 0) return lDiff;
+    const atkDiff = (Number(b && b.stats && b.stats.atk) || 0) - (Number(a && a.stats && a.stats.atk) || 0);
+    if (atkDiff !== 0) return atkDiff;
+    const mfDiff = (Number(b && b.mf) || Number(b && b.stats && b.stats.mf) || 0) - (Number(a && a.mf) || Number(a && a.stats && a.stats.mf) || 0);
+    if (mfDiff !== 0) return mfDiff;
+    return String((a && a.name) || '').localeCompare(String((b && b.name) || ''));
+  };
+  const cmpMat = (a, b) => {
+    const rDiff = getEquipmentRank(b) - getEquipmentRank(a);
+    if (rDiff !== 0) return rDiff;
+    const qDiff = (normNonNegInt(b && b.qty)) - (normNonNegInt(a && a.qty));
+    if (qDiff !== 0) return qDiff;
+    return String((a && a.name) || '').localeCompare(String((b && b.name) || ''));
+  };
+  st.equipment.sort(cmpEquip);
+  st.treasures.sort(cmpEquip);
+  st.materials.sort(cmpMat);
+  persistSave(saveState);
+  return {
+    ok: true,
+    summary: getQiankunStashSummary(saveState),
+    message: '乾坤大箱已按品阶由高到低理顺归位！'
   };
 }
 
@@ -2329,7 +3490,7 @@ function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
   saveState.gold -= effGoldCost;
 
   const finalStats = Object.assign({}, bp.craftedItem.stats);
-  let finalName = bp.craftedItem.name;
+  let finalName = String(bp.craftedItem.name || '').replace(/^(百炼·)+/, '');
   let forgedTag = '';
   const extraAffixes = [];
   if (bonusForgedMeta && bonusForgedMeta.bonusStats) {
@@ -2339,8 +3500,11 @@ function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
       finalStats[k] = Math.round(((finalStats[k] || 0) + bonusForgedMeta.bonusStats[k]) * 100) / 100;
     }
     if (bonusForgedMeta.prefixLabel) {
-      finalName = `${bonusForgedMeta.prefixLabel}·${finalName}`;
+      const cleanPref = String(bonusForgedMeta.prefixLabel).replace(/·+$/, '');
+      finalName = finalName.startsWith(`${cleanPref}·`) ? finalName : `${cleanPref}·${finalName}`;
       forgedTag = bonusForgedMeta.gradeLabel || '';
+    } else {
+      finalName = `百炼·${finalName}`;
     }
     if (bonusForgedMeta.grade === 'master') {
       finalStats.bossDmgBonus = Math.round(((finalStats.bossDmgBonus || 0) + 0.16) * 100) / 100;
@@ -2350,13 +3514,17 @@ function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
         { key: 'weakCritBonus', label: '弱点暴伤', value: 0.20, text: '弱点暴伤+20%' }
       );
     }
+  } else {
+    finalName = `百炼·${finalName}`;
   }
 
+  const cInstId = `craft_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
   const crafted = {
-    instanceId: `craft_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`,
+    instanceId: cInstId,
+    uid: cInstId,
     templateId: bp.blueprintId,
     name: finalName,
-    slot: bp.craftedItem.slot,
+    slot: bp.craftedItem.slot === 'ring' ? 'ringLeft' : bp.craftedItem.slot,
     subType: bp.craftedItem.subType,
     rarity: bp.craftedItem.rarity,
     rarityTier: bp.craftedItem.rarity || 'rare',
@@ -2403,9 +3571,6 @@ function claimOfflineHerbGarden(saveState) {
   };
 }
 
-/**
- * 营地免费补满基础羽箭（保底补齐至 30 支，防止新手空筒卡死）
- */
 function refillCampBaseArrows(saveState, minBase) {
   if (!saveState || typeof saveState !== 'object') {
     return { ok: false, added: 0, arrows: 0, message: '存档异常，暂无法补箭' };
@@ -2431,10 +3596,6 @@ function refillCampBaseArrows(saveState, minBase) {
   };
 }
 
-/**
- * 「初入山海·新手大礼包」原子领取闭环（单存档限领 1 次，持久化 newbieGiftClaimed: true）
- * 奖励：精铁羽箭 ×50、猎金 ×300、破甲灵箭 ×10、初级护身灵符 ×1、晨露疗伤散 ×2
- */
 function claimNewbieGift(saveState) {
   if (!saveState || typeof saveState !== 'object') {
     return { ok: false, alreadyClaimed: false, message: '存档尚未就绪，稍后再试' };
@@ -2482,10 +3643,484 @@ function claimNewbieGift(saveState) {
   };
 }
 
+function computeCampfirePatrolPreview(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const cp = ensureCampfirePatrolState(saveState, nowMs);
+  const prog = CharacterProgression.ensureProgressionState(saveState);
+  const bossClears = MartialArts.countActBossFirstClears(saveState);
+  const towerCleared = Math.min(10, normNonNegInt(saveState && saveState.tower && saveState.tower.highestFloorCleared));
+  const goldPerMin = Math.round((4 + bossClears * 3 + towerCleared * 1 + Math.floor((prog.level || 1) * 0.4)) * 10) / 10;
+  const essencePerMin = Math.round((0.08 + bossClears * 0.04 + towerCleared * 0.02) * 100) / 100;
+
+  const watermark = Math.max(
+    normNonNegInt(saveState && saveState.tower && saveState.tower.maxObservedEpochMs),
+    normNonNegInt(cp.maxObservedMs)
+  );
+  const clockTampered = Boolean(
+    (saveState && saveState.tower && saveState.tower.clockFrozen) ||
+    (watermark > 0 && nowMs + CLOCK_BACKWARD_TOLERANCE_MS < watermark)
+  );
+  if (clockTampered) {
+    cp.clockFrozen = true;
+    return {
+      ok: false,
+      clockFrozen: true,
+      minutes: 0,
+      maxMinutes: CAMPFIRE_PATROL_MAX_MINUTES,
+      goldPerMin,
+      essencePerMin,
+      goldPending: 0,
+      essencePending: 0,
+      canClaim: false,
+      message: '天机时序异常：检测到时钟回拨，篝火巡猎收益已暂停'
+    };
+  }
+
+  const elapsedMs = Math.max(0, nowMs - cp.lastClaimMs);
+  const minutes = Math.min(CAMPFIRE_PATROL_MAX_MINUTES, Math.floor(elapsedMs / 60000));
+  const goldPending = Math.floor(minutes * goldPerMin);
+  const essencePending = Math.floor(minutes * essencePerMin);
+  return {
+    ok: true,
+    clockFrozen: false,
+    minutes,
+    maxMinutes: CAMPFIRE_PATROL_MAX_MINUTES,
+    goldPerMin,
+    essencePerMin,
+    goldPending,
+    essencePending,
+    canClaim: goldPending > 0 || essencePending > 0,
+    message: minutes > 0
+      ? `篝火巡猎已积${minutes}分钟：猎金+${goldPending}、玄铁+${essencePending}`
+      : '篝火巡猎蓄力中，满一分钟后即可领赏'
+  };
+}
+
+function claimCampfirePatrolRewards(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const preview = computeCampfirePatrolPreview(saveState, nowMs);
+  if (preview.clockFrozen) {
+    persistSave(saveState);
+    return preview;
+  }
+  if (!preview.canClaim) {
+    return Object.assign({}, preview, { ok: false, message: '篝火巡猎刚归来，尚待累积满一分钟后再领' });
+  }
+  const cp = ensureCampfirePatrolState(saveState, nowMs);
+  saveState.gold = Math.max(0, Math.floor(Number(saveState.gold) || 0)) + preview.goldPending;
+  saveState.essence = Math.max(0, Math.floor(Number(saveState.essence) || 0)) + preview.essencePending;
+  cp.lastClaimMs = nowMs;
+  cp.maxObservedMs = Math.max(cp.maxObservedMs, nowMs);
+  cp.totalGoldClaimed += preview.goldPending;
+  cp.totalEssenceClaimed += preview.essencePending;
+  if (saveState.tower && nowMs > normNonNegInt(saveState.tower.maxObservedEpochMs)) {
+    saveState.tower.maxObservedEpochMs = nowMs;
+  }
+  persistSave(saveState);
+  return {
+    ok: true,
+    clockFrozen: false,
+    minutes: preview.minutes,
+    goldGain: preview.goldPending,
+    essenceGain: preview.essencePending,
+    message: `领取篝火巡猎收益（${preview.minutes}分）：猎金+${preview.goldPending}、玄铁+${preview.essencePending}！`
+  };
+}
+
+function toggleAutoSmeltCommon(saveState) {
+  if (!saveState || typeof saveState !== 'object') return false;
+  if (!saveState.settings || typeof saveState.settings !== 'object') {
+    saveState.settings = { muted: false, autoSmeltCommon: false };
+  }
+  saveState.settings.autoSmeltCommon = !Boolean(saveState.settings.autoSmeltCommon);
+  persistSave(saveState);
+  return saveState.settings.autoSmeltCommon;
+}
+
+function smeltCommonEquipmentToEssence(saveState, item) {
+  if (!saveState || !item || item.locked === true) {
+    return { smelted: false, essenceGain: 0, ironGain: 0 };
+  }
+  const isCommon = !item.rarity || item.rarity === 'white' || item.rarity === 'common';
+  if (!isCommon) {
+    return { smelted: false, essenceGain: 0, ironGain: 0 };
+  }
+  saveState.essence = Math.max(0, Math.floor(Number(saveState.essence) || 0)) + 1;
+  if (!saveState.materials || typeof saveState.materials !== 'object') {
+    saveState.materials = {};
+  }
+  saveState.materials.refined_iron = Math.max(0, Math.floor(Number(saveState.materials.refined_iron) || 0)) + 1;
+  return { smelted: true, essenceGain: 1, ironGain: 1 };
+}
+
+const CAMP_DEFEAT_HP_RATIO = 0.25;
+const CAMP_REGEN_RATE_PER_SEC = 0.018;
+const CAMP_SOUP_HP_BUFF_PCT = 0.15;
+
+function ensureCampHealthState(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  if (!saveState || typeof saveState !== 'object') {
+    return { hp: null, wounded: false, lastRegenAtMs: nowMs };
+  }
+  if (!saveState.campHealth || typeof saveState.campHealth !== 'object') {
+    saveState.campHealth = { hp: null, wounded: false, lastRegenAtMs: nowMs };
+  }
+  const ch = saveState.campHealth;
+  if (typeof ch.lastRegenAtMs !== 'number' || !Number.isFinite(ch.lastRegenAtMs) || ch.lastRegenAtMs <= 0) {
+    ch.lastRegenAtMs = nowMs;
+  }
+  ch.wounded = Boolean(ch.wounded);
+  return ch;
+}
+
+function getCampHealthSnapshot(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const eff = saveState ? computeEffectiveStats(saveState) : { maxHp: 120, soupBuffPct: 0, soupBuffName: '' };
+  const maxHp = Math.max(120, Math.round(Number(eff.maxHp) || 120));
+  const ratePerSec = maxHp * CAMP_REGEN_RATE_PER_SEC;
+  const soupBuffPct = Number(eff.soupBuffPct) || 0;
+  const ch = ensureCampHealthState(saveState, nowMs);
+
+  if (!ch.wounded && (ch.hp === null || ch.hp === undefined || Number(ch.hp) >= maxHp)) {
+    return {
+      hp: maxHp,
+      hpFloat: maxHp,
+      maxHp,
+      ratio: 1,
+      wounded: false,
+      isRecovering: false,
+      etaSec: 0,
+      ratePerSec,
+      lastRegenAtMs: ch.lastRegenAtMs,
+      soupBuffPct,
+      soupBuffActive: soupBuffPct > 0
+    };
+  }
+
+  let elapsedSec = (nowMs - ch.lastRegenAtMs) / 1000;
+  if (elapsedSec < 0) {
+    ch.lastRegenAtMs = nowMs;
+    elapsedSec = 0;
+  }
+  const baseHp = Math.max(0, Math.min(maxHp, Number(ch.hp) || Math.round(maxHp * CAMP_DEFEAT_HP_RATIO)));
+  const liveHpFloat = Math.min(maxHp, baseHp + elapsedSec * ratePerSec);
+  const fullNow = liveHpFloat >= maxHp - 0.05;
+  if (fullNow) {
+    ch.hp = maxHp;
+    ch.wounded = false;
+    ch.lastRegenAtMs = nowMs;
+  }
+  const liveHp = fullNow ? maxHp : Math.max(1, Math.min(maxHp, Math.floor(liveHpFloat + 0.5)));
+  const etaSec = fullNow ? 0 : Math.max(1, Math.ceil((maxHp - liveHpFloat) / Math.max(0.01, ratePerSec)));
+  return {
+    hp: liveHp,
+    hpFloat: fullNow ? maxHp : liveHpFloat,
+    maxHp,
+    ratio: fullNow ? 1 : Math.max(0, Math.min(1, liveHpFloat / maxHp)),
+    wounded: !fullNow,
+    isRecovering: !fullNow,
+    etaSec,
+    ratePerSec,
+    lastRegenAtMs: ch.lastRegenAtMs,
+    soupBuffPct,
+    soupBuffActive: soupBuffPct > 0
+  };
+}
+
+function applyDefeatWoundedState(saveState, explicitNowMs, options) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const eff = computeEffectiveStats(saveState);
+  const maxHp = Math.max(120, Math.round(Number(eff.maxHp) || 120));
+  const woundedHp = Math.max(1, Math.round(maxHp * CAMP_DEFEAT_HP_RATIO));
+  saveState.campHealth = {
+    hp: woundedHp,
+    wounded: true,
+    lastRegenAtMs: nowMs
+  };
+  if (!(options && options.skipPersist)) {
+    persistSave(saveState);
+  }
+  return getCampHealthSnapshot(saveState, nowMs);
+}
+
+function restoreCampHealthFull(saveState, explicitNowMs, options) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const eff = computeEffectiveStats(saveState);
+  const maxHp = Math.max(120, Math.round(Number(eff.maxHp) || 120));
+  saveState.campHealth = {
+    hp: maxHp,
+    wounded: false,
+    lastRegenAtMs: nowMs
+  };
+  if (!(options && options.skipPersist)) {
+    persistSave(saveState);
+  }
+  return getCampHealthSnapshot(saveState, nowMs);
+}
+
+function healCampByAcupuncture(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const before = getCampHealthSnapshot(saveState, nowMs);
+  const after = restoreCampHealthFull(saveState, nowMs);
+  return {
+    ok: true,
+    wasWounded: before.wounded,
+    healedAmount: Math.max(0, after.hp - before.hp),
+    health: after,
+    message: before.wounded
+      ? '沈清茗以金针渡穴调息，气血瞬间回满，重创尽消！'
+      : '沈清茗轻拭金针笑道：气血已然充盈安稳，随时可整装出猎！'
+  };
+}
+
+function brewCampVitalitySoup(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  if (!saveState || typeof saveState !== 'object') {
+    return { ok: false, message: '存档异常，暂无法熬制灵汤' };
+  }
+  if (!saveState.materials || typeof saveState.materials !== 'object') {
+    saveState.materials = {};
+  }
+  const boarQty = Math.max(0, Math.floor(Number(saveState.materials.meat_boar) || 0));
+  const deerQty = Math.max(0, Math.floor(Number(saveState.materials.meat_deer) || 0));
+  let consumedId = '';
+  let consumedName = '';
+  if (boarQty >= 1) {
+    consumedId = 'meat_boar';
+    consumedName = '山猪肉';
+  } else if (deerQty >= 1) {
+    consumedId = 'meat_deer';
+    consumedName = '鹿肉';
+  } else {
+    return {
+      ok: false,
+      boarQty,
+      deerQty,
+      message: '行囊中暂无山猪肉或鹿肉，请出猎获肉后再来熬制固本灵汤！'
+    };
+  }
+  saveState.materials[consumedId] = Math.max(0, (Number(saveState.materials[consumedId]) || 0) - 1);
+  const prevBuff = saveState.nextRoundBuff || {};
+  applyNextRoundBuff(
+    saveState,
+    Object.assign({}, prevBuff, {
+      teaName: prevBuff.teaName || '固本灵汤',
+      soupBuffName: '固本灵汤',
+      tempMaxHpPct: CAMP_SOUP_HP_BUFF_PCT,
+      remainingRounds: Math.max(1, Number(prevBuff.remainingRounds) || 1)
+    }),
+    { skipPersist: true }
+  );
+  const after = restoreCampHealthFull(saveState, nowMs);
+  return {
+    ok: true,
+    consumedId,
+    consumedName,
+    buffPct: CAMP_SOUP_HP_BUFF_PCT,
+    health: after,
+    message: `消耗${consumedName}×1熬制【固本灵汤】：气血回满至 ${after.maxHp}，下局护体气血上限 +15%！`
+  };
+}
+
+function scaleHpProportionally(hp, oldMaxHp, newMaxHp) {
+  const oMax = Math.max(1, Math.round(Number(oldMaxHp) || 120));
+  const nMax = Math.max(1, Math.round(Number(newMaxHp) || 120));
+  const curHp = Math.max(0, Math.min(oMax, Number(hp) || 0));
+  return Math.max(1, Math.min(nMax, Math.round((curHp / oMax) * nMax)));
+}
+
+function syncProportionalHpOnMaxHpChange(saveState, beforeSnap, explicitNowMs, options) {
+  if (!saveState || typeof saveState !== 'object' || !beforeSnap) return null;
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const eff = computeEffectiveStats(saveState);
+  const newMaxHp = Math.max(120, Math.round(Number(eff.maxHp) || 120));
+  const oldMaxHp = Math.max(120, Math.round(Number(beforeSnap.maxHp) || 120));
+  const scaledHp = scaleHpProportionally(beforeSnap.hp, oldMaxHp, newMaxHp);
+  const stillWounded = Boolean(beforeSnap.wounded && scaledHp < newMaxHp);
+  saveState.campHealth = {
+    hp: stillWounded ? scaledHp : newMaxHp,
+    wounded: stillWounded,
+    lastRegenAtMs: nowMs
+  };
+  if (!(options && options.skipPersist)) {
+    persistSave(saveState);
+  }
+  return { oldHp: beforeSnap.hp, oldMaxHp, newHp: saveState.campHealth.hp, newMaxHp, wounded: stillWounded };
+}
+
+function createDefaultRescueVoucherState() {
+  return {
+    remaining: Math.max(0, Math.min(1, Math.floor(Number(ReleaseConfig.INITIAL_FREE_RESCUE_VOUCHERS) || 1))),
+    grantedInitialOnce: true,
+    totalConsumed: 0
+  };
+}
+
+function ensureRescueVoucherState(saveState) {
+  if (!saveState || typeof saveState !== 'object') return createDefaultRescueVoucherState();
+  if (!saveState.rescueVoucher || typeof saveState.rescueVoucher !== 'object') {
+    saveState.rescueVoucher = createDefaultRescueVoucherState();
+  }
+  const rv = saveState.rescueVoucher;
+  rv.grantedInitialOnce = true;
+  rv.totalConsumed = normNonNegInt(rv.totalConsumed);
+  if (rv.totalConsumed > 0) {
+    rv.remaining = 0;
+  } else {
+    rv.remaining = Math.min(1, normNonNegInt(rv.remaining));
+  }
+  return rv;
+}
+
+function getRescueVoucherCount(saveState) {
+  return ensureRescueVoucherState(saveState).remaining;
+}
+
+function consumeRescueVoucher(saveState) {
+  const rv = ensureRescueVoucherState(saveState);
+  if (rv.remaining <= 0) {
+    return { ok: false, remaining: 0, message: '免费救急券已核销完毕（新号仅赠一张且永不恢复）' };
+  }
+  rv.remaining = 0;
+  rv.totalConsumed += 1;
+  persistSave(saveState);
+  return { ok: true, remaining: 0, totalConsumed: rv.totalConsumed, message: '已核销唯一免费救急券，救援立即生效！' };
+}
+
+const DAILY_FIXED_AFFIX_ROTATION = Object.freeze([
+  { id: 'gale_pierce', name: '疾风破妄试炼', actId: 'forest_mist', stageLevel: 3, desc: '今日词缀：林间疾风劲吹，破招红圈奖励翻倍', goldBonus: 150, essenceBonus: 6 },
+  { id: 'frost_shatter', name: '玄冰碎甲试炼', actId: 'snow_peak', stageLevel: 6, desc: '今日词缀：寒脊冰晶护体，射碎冰球额外回气', goldBonus: 165, essenceBonus: 6 },
+  { id: 'ember_focus', name: '赤焰凝神试炼', actId: 'shennong_gorge', stageLevel: 12, desc: '今日词缀：幽谷炽焰涌动，凝神暴击增伤二成', goldBonus: 180, essenceBonus: 8 }
+]);
+
+function createDefaultRecallHooksState(nowMs) {
+  const dk = getBeijingDateKeyFromMs(nowMs || Date.now());
+  return {
+    myMiniappClaimed: false,
+    dailyChallengeDateKey: dk,
+    dailyChallengeCleared: false,
+    realAdErrorDateKey: dk,
+    realAdErrorUsed: 0
+  };
+}
+
+function ensureRecallHooksState(saveState, explicitNowMs) {
+  if (!saveState || typeof saveState !== 'object') return createDefaultRecallHooksState(explicitNowMs);
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const dk = getBeijingDateKeyFromMs(nowMs);
+  if (!saveState.recallHooks || typeof saveState.recallHooks !== 'object') {
+    saveState.recallHooks = createDefaultRecallHooksState(nowMs);
+  }
+  const rh = saveState.recallHooks;
+  rh.myMiniappClaimed = Boolean(rh.myMiniappClaimed);
+  if (rh.dailyChallengeDateKey !== dk) {
+    rh.dailyChallengeDateKey = dk;
+    rh.dailyChallengeCleared = false;
+  } else {
+    rh.dailyChallengeCleared = Boolean(rh.dailyChallengeCleared);
+  }
+  if (rh.realAdErrorDateKey !== dk) {
+    rh.realAdErrorDateKey = dk;
+    rh.realAdErrorUsed = 0;
+  } else {
+    rh.realAdErrorUsed = normNonNegInt(rh.realAdErrorUsed);
+  }
+  return rh;
+}
+
+function claimAddToMyMiniappReward(saveState) {
+  if (!saveState || typeof saveState !== 'object') {
+    return { ok: false, message: '存档尚未就绪' };
+  }
+  const rh = ensureRecallHooksState(saveState);
+  if (rh.myMiniappClaimed) {
+    return { ok: false, alreadyClaimed: true, message: '【添加到我的小程序】专属珍品厚礼已领取过（单号限一次）' };
+  }
+  rh.myMiniappClaimed = true;
+  if (!saveState.materials || typeof saveState.materials !== 'object') saveState.materials = {};
+  saveState.materials.relic_sunbow_shard_2 = (Number(saveState.materials.relic_sunbow_shard_2) || 0) + 1;
+  saveState.gold = (Number(saveState.gold) || 0) + 180;
+  const LootEngineRef = require('./LootEngine');
+  const rareGear = LootEngineRef.generateEquipmentByRarity('rare', saveState.difficulty || 'normal');
+  if (rareGear) {
+    addEquipmentToBag(saveState, rareGear);
+  }
+  persistSave(saveState);
+  return {
+    ok: true,
+    rewardGear: rareGear,
+    shardId: 'relic_sunbow_shard_2',
+    goldGain: 180,
+    message: `收藏厚礼入囊：获【射日神弓残片·贰】×1、珍品【${rareGear ? rareGear.name : '百炼猎弓'}】与猎金×180！`
+  };
+}
+
+function getDailyFixedAffixChallenge(saveState, explicitNowMs) {
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  const rh = ensureRecallHooksState(saveState, nowMs);
+  const dk = rh.dailyChallengeDateKey;
+  const idx = fnv1aUint32(dk) % DAILY_FIXED_AFFIX_ROTATION.length;
+  const spec = DAILY_FIXED_AFFIX_ROTATION[idx];
+  return Object.assign({ dateKey: dk, clearedToday: rh.dailyChallengeCleared }, spec);
+}
+
+function completeDailyFixedAffixChallenge(saveState, explicitNowMs) {
+  if (!saveState || typeof saveState !== 'object') return { ok: false, alreadyCleared: false };
+  const nowMs = typeof explicitNowMs === 'number' && Number.isFinite(explicitNowMs) ? explicitNowMs : Date.now();
+  verifyMartialAndCampfireIntegrity(saveState, nowMs);
+  const rh = ensureRecallHooksState(saveState, nowMs);
+  const ch = getDailyFixedAffixChallenge(saveState, nowMs);
+  if (rh.dailyChallengeCleared) {
+    return { ok: true, alreadyCleared: true, challenge: ch, goldGain: 0, essenceGain: 0 };
+  }
+  rh.dailyChallengeCleared = true;
+  saveState.gold = (Number(saveState.gold) || 0) + ch.goldBonus;
+  saveState.essence = (Number(saveState.essence) || 0) + ch.essenceBonus;
+  persistSave(saveState);
+  return {
+    ok: true,
+    alreadyCleared: false,
+    challenge: ch,
+    goldGain: ch.goldBonus,
+    essenceGain: ch.essenceBonus,
+    message: `今日词缀【${ch.name}】首破！额外获猎金+${ch.goldBonus}、玄铁精粹+${ch.essenceBonus}！`
+  };
+}
+
 module.exports = {
+  CAMP_DEFEAT_HP_RATIO,
+  CAMP_REGEN_RATE_PER_SEC,
+  CAMP_SOUP_HP_BUFF_PCT,
+  ensureCampHealthState,
+  getCampHealthSnapshot,
+  applyDefeatWoundedState,
+  restoreCampHealthFull,
+  healCampByAcupuncture,
+  brewCampVitalitySoup,
+  scaleHpProportionally,
+  syncProportionalHpOnMaxHpChange,
+  createDefaultRescueVoucherState,
+  ensureRescueVoucherState,
+  getRescueVoucherCount,
+  consumeRescueVoucher,
+  DAILY_FIXED_AFFIX_ROTATION,
+  createDefaultRecallHooksState,
+  ensureRecallHooksState,
+  claimAddToMyMiniappReward,
+  getDailyFixedAffixChallenge,
+  completeDailyFixedAffixChallenge,
   EQUIPMENT_SLOTS,
+  SLOT_CN_NAMES,
+  QIANKUN_TAB_CAPACITY,
+  migrateEquipped5To10,
+  normalizeEquipmentObject,
+  isRingLikeItem,
+  isAmuletLikeItem,
   MAX_BAG_EQUIPMENT,
   MAX_CHARM_STASH,
+  MAX_QIANKUN_STASH,
+  CAMPFIRE_PATROL_MAX_HOURS,
+  CAMPFIRE_PATROL_MAX_MINUTES,
   PERSIST_WARN_COOLDOWN_MS,
   TOWER_DAILY_LIMIT,
   CLOCK_BACKWARD_TOLERANCE_MS,
@@ -2494,10 +4129,27 @@ module.exports = {
   murmur3Mix32,
   buildCanonicalTowerSigPayload,
   createDefaultTowerState,
+  createDefaultCampfirePatrolState,
+  ensureCampfirePatrolState,
   computeTowerIntegrityHash,
   syncTowerRunSnapshot,
   verifyTowerIntegrity,
   verifyProgressionIntegrity,
+  verifyMartialAndCampfireIntegrity,
+  getMaterialMeta,
+  createDefaultQiankunStash,
+  ensureQiankunStashState,
+  getQiankunStashSummary,
+  depositEquipmentToStash,
+  withdrawEquipmentFromStash,
+  equipFromQiankunStash,
+  depositCharmToStash,
+  withdrawCharmFromStash,
+  equipCharmFromQiankunStash,
+  depositMaterialToStash,
+  withdrawMaterialFromStash,
+  toggleItemLock,
+  sortQiankunStash,
   getEffectiveBagCap,
   getEffectiveCharmStashCap,
   getTowerRemainingRuns,
@@ -2539,6 +4191,20 @@ module.exports = {
   recordBossKillPity,
   craftFromBlueprint,
   claimOfflineHerbGarden,
+  computeCampfirePatrolPreview,
+  claimCampfirePatrolRewards,
+  toggleAutoSmeltCommon,
+  smeltCommonEquipmentToEssence,
+  TAVERN_DAILY_FREE_TICKETS,
+  TAVERN_DAILY_HUNT_DROP_MAX,
+  TAVERN_DAILY_AD_REFILL_MAX,
+  TAVERN_FORGE_RECIPES,
+  createDefaultTavernState,
+  ensureTavernState,
+  tryAwardBossTavernTicket,
+  refillTavernTicketViaAd,
+  craftFromTavernBlueprint,
   refillCampBaseArrows,
-  claimNewbieGift
+  claimNewbieGift,
+  normalizeClearedStageKeys
 };

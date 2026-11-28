@@ -11,6 +11,8 @@
 
 const assert = require('assert');
 const SaveContract = require('../core/SaveContract');
+const CharacterProgression = require('../core/CharacterProgression');
+const MartialArts = require('../core/MartialArts');
 const TowerController = require('../core/TowerController');
 const AdManager = require('../core/AdManager');
 const LootEngine = require('../core/LootEngine');
@@ -646,6 +648,265 @@ function runAllTests() {
   });
   assert.strictEqual(forgedAuditRes.ok, false, 'Forged audit_safe_assist proof not issued by AdManager must be rejected');
   console.log('TEST_6_REAL_DEVICE_AD_FALLBACK_AND_P4_AUDIT_SAFE: PASS');
+
+  // =========================================================================
+  // 7. Legacy >30 Level Save Smooth Downgrade (No False Wipe) + Tampered >30 Rejection
+  // =========================================================================
+  const legacy48Prog = {
+    level: 48,
+    exp: 320,
+    paragonExp: 25000,
+    paragonPoints: 2,
+    unspentPoints: 0,
+    attrs: { bili: 100, shenfa: 75, gengu: 65, shenshi: 55 }, // spent = 85+60+50+40 = 235 === (48-1)*5
+    permanentQuestPoints: 0,
+    permanentHpBonus: 20,
+    permanentResistBonus: 10,
+    permanentMfBonus: 15,
+    coatingChargeBonusPct: 0.25,
+    bagCapBonus: 10,
+    charmStashCapBonus: 10,
+    freeRespecRemaining: 1,
+    unlockedRealms: { normal: true, nightmare: true, hell: true },
+    titleUnlocked: true,
+    titleName: '山海封圣·守山神羿',
+    integritySig: ''
+  };
+  legacy48Prog.integritySig = CharacterProgression.computeLegacyProgressionIntegritySig(legacy48Prog);
+  const legacyBow = LootEngine.generateEquipmentByRarity('legendary', 'nightmare', 'leg_houyi_sun_bow');
+  const store7 = {
+    [ReleaseConfig.LOCAL_SAVE_KEY]: {
+      schemaVersion: '2.0.0',
+      gold: 8888,
+      arrows: 96,
+      essence: 42,
+      difficulty: 'hell',
+      newbieGiftClaimed: true,
+      equipped: { mainHand: legacyBow, offHand: null, armor: null, helm: null, ring: null },
+      bagEquipment: [LootEngine.generateEquipmentByRarity('rare', 'nightmare')],
+      statsRecord: {
+        roundsPlayed: 66,
+        bossesDefeated: 12,
+        defeatedBossIds: ['iron_bear_king', 'sky_eagle_king', 'flame_yeti_king'],
+        act1Stage3FirstCleared: true
+      },
+      progression: legacy48Prog
+    }
+  };
+  global.wx = makeMockWx(store7);
+  const downgraded48 = SaveContract.loadSave(baseNow + 50000);
+  assert.strictEqual(downgraded48.progression.level, 30, 'Legacy >30 level save must clamp smoothly to level 30');
+  assert.strictEqual(downgraded48.difficulty, 'nightmare', 'Legacy sealed hell difficulty must migrate to nightmare');
+  assert.strictEqual(downgraded48.progression.unspentPoints, 29 * 5, 'Excess spent attrs must safely refund to 145 unspent points');
+  assert.strictEqual(CharacterProgression.validatePotentialInvariant(downgraded48).valid, true);
+  assert.strictEqual(SaveContract.verifyProgressionIntegrity(downgraded48).tampered, false, 'Legacy downgrade must NOT false-trigger tamper');
+  // 严格校验绝不误清档：资产、装备、背包、击杀记录全部完整保留
+  assert.strictEqual(downgraded48.gold, 8888);
+  assert.strictEqual(downgraded48.arrows, 96);
+  assert.strictEqual(downgraded48.essence, 42);
+  assert.strictEqual(downgraded48.equipped.mainHand.templateId, 'leg_houyi_sun_bow', 'Equipped legendary must NOT be wiped on downgrade');
+  assert.strictEqual(downgraded48.bagEquipment.length, 1);
+  assert.strictEqual(downgraded48.statsRecord.defeatedBossIds.length, 3);
+
+  // 7B. 旧版 40 级存档若已用点 <= 145（如仅用 60 点），降级保留原属性分配并把剩余未分配点精确钳制为 85
+  const legacy40Prog = {
+    level: 40,
+    exp: 0,
+    paragonExp: 0,
+    paragonPoints: 0,
+    unspentPoints: 135, // 60 + 135 = 195 === (40-1)*5
+    attrs: { bili: 45, shenfa: 35, gengu: 25, shenshi: 15 }, // spent = 30+20+10+0 = 60
+    permanentQuestPoints: 0,
+    permanentHpBonus: 0,
+    permanentResistBonus: 0,
+    permanentMfBonus: 0,
+    coatingChargeBonusPct: 0,
+    bagCapBonus: 0,
+    charmStashCapBonus: 0,
+    freeRespecRemaining: 0,
+    unlockedRealms: { normal: true, nightmare: true, hell: true },
+    titleUnlocked: false,
+    titleName: '',
+    integritySig: ''
+  };
+  legacy40Prog.integritySig = CharacterProgression.computeLegacyProgressionIntegritySig(legacy40Prog);
+  const store7b = {
+    [ReleaseConfig.LOCAL_SAVE_KEY]: {
+      schemaVersion: '2.0.0',
+      gold: 3333,
+      arrows: 50,
+      essence: 11,
+      difficulty: 'nightmare',
+      progression: legacy40Prog
+    }
+  };
+  global.wx = makeMockWx(store7b);
+  const downgraded40 = SaveContract.loadSave(baseNow + 52000);
+  assert.strictEqual(downgraded40.progression.level, 30);
+  assert.strictEqual(downgraded40.progression.attrs.bili, 45, 'Spent attrs <= 145 must be preserved');
+  assert.strictEqual(downgraded40.progression.unspentPoints, 85, 'Remaining unspent points must be recalculated to 145 - 60 = 85');
+  assert.strictEqual(CharacterProgression.validatePotentialInvariant(downgraded40).valid, true);
+
+  // 7C. 外部伪造 level=50 且未分配点数越界篡改仍须被影子拦截回滚
+  const store7c = {};
+  global.wx = makeMockWx(store7c);
+  const legitSave = SaveContract.createDefaultSave();
+  legitSave.progression.unlockedRealms.nightmare = true;
+  CharacterProgression.grantExp(legitSave, 1000, { raw: true });
+  SaveContract.persistSave(legitSave);
+  const legitLvl = legitSave.progression.level;
+  const tamperedMain7c = JSON.parse(JSON.stringify(store7c[ReleaseConfig.LOCAL_SAVE_KEY]));
+  tamperedMain7c.progression.level = 50;
+  tamperedMain7c.progression.unspentPoints = 9999;
+  store7c[ReleaseConfig.LOCAL_SAVE_KEY] = tamperedMain7c;
+  const rolledBack7c = SaveContract.loadSave(baseNow + 55000);
+  assert.strictEqual(rolledBack7c.progression.level, legitLvl, 'Tampered >30 level save must rollback from shadow');
+  assert.strictEqual(CharacterProgression.validatePotentialInvariant(rolledBack7c).valid, true);
+  console.log('TEST_7_LEGACY_OVER30_DOWNGRADE_NO_WIPE_AND_TAMPER_GUARD: PASS');
+
+  // =========================================================================
+  // 8. MartialArts & CampfirePatrol Shadow Anti-Tamper + Clock Rollback Freeze
+  // =========================================================================
+  const store8 = {};
+  global.wx = makeMockWx(store8);
+  const s8 = SaveContract.createDefaultSave();
+  s8.progression.unlockedRealms.nightmare = true;
+  let guard8 = 0;
+  while (s8.progression.level < 30) {
+    guard8 += 1;
+    if (guard8 > 500) throw new Error('Test 8 level-up loop exceeded safety guard');
+    CharacterProgression.grantExp(s8, CharacterProgression.getExpRequiredForLevel(s8.progression.level), { raw: true });
+  }
+  s8.statsRecord.defeatedBossIds = ['iron_bear_king', 'sky_eagle_king', 'flame_yeti_king'];
+  assert.strictEqual(MartialArts.upgradeMartialSkill(s8, 'fan_volley').ok, true);
+  assert.strictEqual(MartialArts.upgradeMartialSkill(s8, 'gale_arrow_rain').ok, true);
+  const t8Start = baseNow + 60000;
+  s8.campfirePatrol = SaveContract.createDefaultCampfirePatrolState(t8Start);
+  const expectedClaimMs = s8.campfirePatrol.lastClaimMs;
+  s8.tower.maxObservedEpochMs = t8Start;
+  SaveContract.persistSave(s8);
+
+  // 外部篡改武艺等级（偷偷拉满至 10 重）+ 回拨篝火上次领赏时间 10 小时 -> 必须双双从影子回滚
+  const raw8 = JSON.parse(JSON.stringify(store8[ReleaseConfig.LOCAL_SAVE_KEY]));
+  raw8.martial.levels.fan_volley = 10;
+  raw8.martial.levels.nine_heavens_thunder = 10;
+  raw8.campfirePatrol.lastClaimMs = expectedClaimMs - 10 * 3600 * 1000;
+  store8[ReleaseConfig.LOCAL_SAVE_KEY] = raw8;
+  const loaded8 = SaveContract.loadSave(t8Start + 120000);
+  assert.strictEqual(loaded8.martial.levels.fan_volley, 1, 'Tampered martial skill level must rollback from shadow');
+  assert.strictEqual(loaded8.martial.levels.nine_heavens_thunder, 0, 'Tampered unlearned ultimate must rollback from shadow');
+  assert.strictEqual(loaded8.campfirePatrol.lastClaimMs, expectedClaimMs, 'Rewound campfire lastClaimMs must rollback from shadow');
+  assert.strictEqual(MartialArts.validateMartialInvariant(loaded8).valid, true);
+
+  // 时钟回拨冻结篝火巡猎
+  const frozenPreview = SaveContract.computeCampfirePatrolPreview(loaded8, t8Start - 300000);
+  assert.strictEqual(frozenPreview.ok, false);
+  assert.strictEqual(frozenPreview.clockFrozen, true, 'Clock rollback must freeze campfire patrol preview');
+  console.log('TEST_8_MARTIAL_AND_CAMPFIRE_SHADOW_ANTICHEAT: PASS');
+
+  // =========================================================================
+  // 9. 双槽 .bak 原子损坏恢复（不覆盖影档） + 首通 clearedStageKeys 迁移与影档保卫
+  // =========================================================================
+  const store9 = {};
+  global.wx = makeMockWx(store9);
+  const s9 = SaveContract.createDefaultSave();
+  s9.gold = 9988;
+  s9.statsRecord.act1Stage3FirstCleared = true;
+  s9.statsRecord.clearedStageKeys = { forest_mist_s3: true, snow_peak_s3: true };
+  s9.tower = SaveContract.createDefaultTowerState(baseNow + 90000);
+  s9.tower.floor10FirstCleared = true;
+  assert.strictEqual(SaveContract.persistSave(s9), true, 'Dual-slot persistSave must succeed');
+  assert.ok(store9[ReleaseConfig.LOCAL_SAVE_BAK_KEY], '.bak slot must be written after primary read-back');
+
+  // 9A. 模拟主档半写损坏（非法 JSON 字符串）-> 必须从 .bak 无损恢复，绝不误建新档覆盖影档
+  const shadowBeforeCorrupt = JSON.stringify(store9[ReleaseConfig.SHADOW_SAVE_KEY]);
+  store9[ReleaseConfig.LOCAL_SAVE_KEY] = '{CORRUPTED_HALF_WRITE_JSON';
+  const rec9a = SaveContract.loadSave(baseNow + 91000);
+  assert.strictEqual(rec9a._recoveredFromBak, true, 'Corrupt primary must recover from .bak slot');
+  assert.strictEqual(rec9a.gold, 9988, 'Gold must recover intact from .bak');
+  assert.strictEqual(rec9a.statsRecord.clearedStageKeys.forest_mist_s3, true, 'clearedStageKeys must recover intact from .bak');
+  assert.strictEqual(rec9a.statsRecord.clearedStageKeys.snow_peak_s3, true, 'snow_peak_s3 must recover intact from .bak');
+  assert.strictEqual(rec9a.statsRecord.clearedStageKeys.tower_f10, true, 'floor10FirstCleared must sync tower_f10');
+
+  // 9B. 模拟主档与 .bak 同时损坏 -> 必须阻断覆盖影档，保持原影档完好无损
+  const shadowBeforeDouble = JSON.stringify(store9[ReleaseConfig.SHADOW_SAVE_KEY]);
+  store9[ReleaseConfig.LOCAL_SAVE_KEY] = '{BAD_PRIMARY';
+  store9[ReleaseConfig.LOCAL_SAVE_BAK_KEY] = '{BAD_BAK';
+  const rec9b = SaveContract.loadSave(baseNow + 92000);
+  assert.strictEqual(rec9b._corruptRecoveryBlocked, true, 'Double corruption must set _corruptRecoveryBlocked=true');
+  assert.strictEqual(JSON.stringify(store9[ReleaseConfig.SHADOW_SAVE_KEY]), shadowBeforeDouble, 'Shadow must NOT be clobbered when storage is corrupt');
+  assert.strictEqual(SaveContract.persistSave(rec9b), false, 'persistSave MUST block writes while _corruptRecoveryBlocked is true');
+  assert.strictEqual(store9[ReleaseConfig.LOCAL_SAVE_KEY], '{BAD_PRIMARY', 'Corrupt primary must remain untouched when persistSave is blocked');
+  assert.strictEqual(store9[ReleaseConfig.LOCAL_SAVE_BAK_KEY], '{BAD_BAK', 'Corrupt bak must remain untouched when persistSave is blocked');
+  assert.strictEqual(JSON.stringify(store9[ReleaseConfig.SHADOW_SAVE_KEY]), shadowBeforeDouble, 'Shadow must remain untouched when persistSave is blocked');
+  assert.ok(shadowBeforeCorrupt.includes('firstClearShadow'), 'Shadow must persist firstClearShadow');
+
+  // 9C. 旧版存档迁移（无 clearedStageKeys 字段，仅有 act1Stage3FirstCleared + defeatedBossIds + floor10FirstCleared）
+  const store9c = {
+    [ReleaseConfig.LOCAL_SAVE_KEY]: {
+      schemaVersion: '1.1.0',
+      gold: 1200,
+      statsRecord: {
+        roundsPlayed: 6,
+        defeatedBossIds: ['iron_bear_king', 'sky_eagle_king'],
+        act1Stage3FirstCleared: true
+      },
+      tower: Object.assign(SaveContract.createDefaultTowerState(baseNow + 93000), { floor10FirstCleared: true })
+    }
+  };
+  global.wx = makeMockWx(store9c);
+  const mig9c = SaveContract.loadSave(baseNow + 94000);
+  assert.strictEqual(mig9c.statsRecord.clearedStageKeys.forest_mist_s3, true, 'Legacy act1Stage3FirstCleared must migrate to forest_mist_s3');
+  assert.strictEqual(mig9c.statsRecord.clearedStageKeys.snow_peak_s3, true, 'Legacy defeatedBossIds sky_eagle_king must migrate to snow_peak_s3');
+  assert.strictEqual(mig9c.statsRecord.clearedStageKeys.tower_f10, true, 'Legacy floor10FirstCleared must migrate to tower_f10');
+  assert.ok(store9c[ReleaseConfig.LOCAL_SAVE_BAK_KEY], 'Migrated legacy save must populate .bak slot');
+
+  // 9D. 外部删除主档 clearedStageKeys 试图重刷首通 -> 影子 firstClearShadow 必须补回
+  const raw9d = JSON.parse(JSON.stringify(store9c[ReleaseConfig.LOCAL_SAVE_KEY]));
+  raw9d.statsRecord.clearedStageKeys = {};
+  raw9d.statsRecord.act1Stage3FirstCleared = false;
+  store9c[ReleaseConfig.LOCAL_SAVE_KEY] = raw9d;
+  const loaded9d = SaveContract.loadSave(baseNow + 95000);
+  assert.strictEqual(loaded9d.statsRecord.clearedStageKeys.forest_mist_s3, true, 'Shadow must restore wiped forest_mist_s3 first-clear flag');
+  assert.strictEqual(loaded9d.statsRecord.act1Stage3FirstCleared, true, 'Shadow must restore wiped act1Stage3FirstCleared');
+  // 9D. 数组载荷判损 + 主档读回校验失败中止 .bak/影档覆写 + .bak 写入失败显式返回 false
+  const store9d = {};
+  let failNextBakWrite = false;
+  let corruptReadBackPrimary = false;
+  global.wx = {
+    getStorageSync(k) {
+      if (corruptReadBackPrimary && k === ReleaseConfig.LOCAL_SAVE_KEY) return '[]';
+      return Object.prototype.hasOwnProperty.call(store9d, k) ? store9d[k] : '';
+    },
+    setStorageSync(k, v) {
+      if (failNextBakWrite && k === ReleaseConfig.LOCAL_SAVE_BAK_KEY) {
+        throw new Error('storage_quota_exceeded_on_bak');
+      }
+      store9d[k] = typeof v === 'string' ? v : JSON.parse(JSON.stringify(v));
+    }
+  };
+  const s9d = SaveContract.createDefaultSave();
+  s9d.gold = 555;
+  assert.strictEqual(SaveContract.persistSave(s9d), true, 'Baseline persistSave must pass');
+  const bakBeforeFail = JSON.stringify(store9d[ReleaseConfig.LOCAL_SAVE_BAK_KEY]);
+  const shadowBeforeFail = JSON.stringify(store9d[ReleaseConfig.SHADOW_SAVE_KEY]);
+  corruptReadBackPrimary = true;
+  s9d.gold = 777;
+  assert.strictEqual(SaveContract.persistSave(s9d), false, 'Corrupt array read-back MUST abort persistSave and return false');
+  assert.strictEqual(JSON.stringify(store9d[ReleaseConfig.LOCAL_SAVE_BAK_KEY]), bakBeforeFail, '.bak MUST remain untouched on primary read-back failure');
+  assert.strictEqual(JSON.stringify(store9d[ReleaseConfig.SHADOW_SAVE_KEY]), shadowBeforeFail, 'Shadow MUST remain untouched on primary read-back failure');
+  corruptReadBackPrimary = false;
+  // 空对象 {} 语义损坏必须被识别为 malformed 并从 .bak 恢复
+  store9d[ReleaseConfig.LOCAL_SAVE_KEY] = '{}';
+  const recEmptyObj = SaveContract.loadSave(baseNow + 95000);
+  assert.strictEqual(recEmptyObj._recoveredFromBak, true, 'Semantically empty {} primary MUST recover from .bak');
+  assert.strictEqual(recEmptyObj.gold, 555, 'Gold must recover from intact .bak when primary is {}');
+
+  failNextBakWrite = true;
+  assert.strictEqual(SaveContract.persistSave(s9d), false, '.bak write failure MUST propagate false instead of claiming success');
+  failNextBakWrite = false;
+
+  console.log('TEST_9_DUAL_SLOT_BAK_AND_FIRST_CLEAR_CONTRACT: PASS');
 
   AdManager.resetInstanceForTest();
   delete global.wx;

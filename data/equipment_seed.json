@@ -144,45 +144,81 @@
       "rarity": "rare",
       "price": 280,
       "requirements": { "bili": 45 },
-      "stats": { "atk": 36, "armorPen": 10, "weakspotScale": 0.14, "mf": 16 },
+      "stats": { "atk": 85, "armorPen": 14, "weakspotScale": 0.14, "mf": 16 },
       "desc": "陆轻舟军械柜镇店黄装重弩（注：军械柜严守行规，绝不出售暗金神兵）。"
     },
     {
       "id": "armory_rare_ring",
       "name": "镇店·金丝贪狼扳指",
-      "slot": "ring",
+      "slot": "ringLeft",
       "subType": "ring",
       "rarity": "rare",
       "price": 240,
       "stats": { "atk": 8, "armorPen": 6, "mf": 22, "stayExtend": 0.15 },
       "desc": "名匠精雕扳指，显著提升凶兽境与荒神境寻宝效率。"
+    },
+    {
+      "id": "armory_blue_belt",
+      "name": "军械·玄犀护腰带",
+      "slot": "belt",
+      "subType": "belt",
+      "rarity": "magic",
+      "price": 125,
+      "stats": { "extraArrows": 6, "physReduction": 5, "shaResist": 10 },
+      "desc": "厚实犀皮束腰兽带，扩充箭壶并抵御荒野煞气。"
+    },
+    {
+      "id": "armory_blue_boots",
+      "name": "军械·追风踏云履",
+      "slot": "boots",
+      "subType": "boots",
+      "rarity": "magic",
+      "price": 130,
+      "stats": { "stayExtend": 0.14, "fireResist": 12, "lightningResist": 10 },
+      "desc": "轻便山林战靴，延长凝神时机并兼抗雷火。"
     }
   ],
   "whiteBases": [
-    { "baseId": "base_pine_bow", "name": "青松长弓", "slot": "mainHand", "subType": "two_hand_bow", "baseStats": { "atk": 16 } },
-    { "baseId": "base_iron_xbow", "name": "玄铁重弩", "slot": "mainHand", "subType": "heavy_crossbow", "baseStats": { "atk": 20, "armorPen": 3 } },
-    { "baseId": "base_swift_hxbow", "name": "飞燕手弩", "slot": "mainHand", "subType": "hand_crossbow", "baseStats": { "atk": 12, "extraArrows": 3 } },
+    { "baseId": "base_pine_bow", "name": "青松长弓", "slot": "mainHand", "subType": "two_hand_bow", "baseStats": { "atk": 18 } },
+    { "baseId": "base_iron_xbow", "name": "玄铁重弩", "slot": "mainHand", "subType": "heavy_crossbow", "baseStats": { "atk": 22, "armorPen": 3 } },
+    { "baseId": "base_swift_hxbow", "name": "飞燕手弩", "slot": "mainHand", "subType": "hand_crossbow", "baseStats": { "atk": 15, "extraArrows": 3 } },
     { "baseId": "base_leather_quiver", "name": "牛皮箭囊", "slot": "offHand", "subType": "quiver", "baseStats": { "atk": 7, "extraArrows": 5 } },
-    { "baseId": "base_hunt_coat", "name": "山林猎衣", "slot": "armor", "subType": "armor", "baseStats": { "atk": 5, "bossTimeSave": 0.4 } },
-    { "baseId": "base_hawk_hood", "name": "苍鹰束冠", "slot": "helm", "subType": "helm", "baseStats": { "atk": 4, "weakspotScale": 0.06 } },
-    { "baseId": "base_bone_ring", "name": "兽骨扳指", "slot": "ring", "subType": "ring", "baseStats": { "atk": 5 } }
+    { "baseId": "base_hunt_coat", "name": "山林猎衣", "slot": "armor", "subType": "armor", "baseStats": { "atk": 5, "physReduction": 6, "bossTimeSave": 0.4 } },
+    { "baseId": "base_hawk_hood", "name": "苍鹰束冠", "slot": "helm", "subType": "helm", "baseStats": { "atk": 4, "physReduction": 4, "weakspotScale": 0.06 } },
+    { "baseId": "base_jade_amulet", "name": "苍玉灵佩", "slot": "amulet", "subType": "amulet", "baseStats": { "allResist": 6, "atk": 3 } },
+    { "baseId": "base_beast_belt", "name": "玄犀束腰带", "slot": "belt", "subType": "belt", "baseStats": { "extraArrows": 5, "physReduction": 3 } },
+    { "baseId": "base_scale_legs", "name": "山鳞护胫", "slot": "legs", "subType": "legs", "baseStats": { "maxHp": 24, "physReduction": 4, "iceResist": 8, "poisonResist": 8 } },
+    { "baseId": "base_wind_boots", "name": "疾风猎靴", "slot": "boots", "subType": "boots", "baseStats": { "stayExtend": 0.10, "fireResist": 8, "lightningResist": 8, "dodgePct": 4 } },
+    { "baseId": "base_bone_ring", "name": "兽骨扳指", "slot": "ringLeft", "subType": "ring", "baseStats": { "atk": 5 } }
   ],
   "affixPool": [
-    { "key": "atk", "label": "基础伤害", "min": 5, "max": 22, "isFloat": false, "prefix": "破军之", "suffix": "·劲力" },
-    { "key": "armorPen", "label": "破甲穿透", "min": 3, "max": 14, "isFloat": false, "prefix": "穿甲之", "suffix": "·破坚" },
-    { "key": "drawSpeedBonus", "label": "疾弦蓄力", "min": 0.08, "max": 0.20, "isFloat": true, "prefix": "疾弦之", "suffix": "·迅矢" },
-    { "key": "critBonus", "label": "要害暴击", "min": 0.10, "max": 0.28, "isFloat": true, "prefix": "破空之", "suffix": "·致命" },
-    { "key": "extraArrows", "label": "额外箭容", "min": 3, "max": 9, "isFloat": false, "prefix": "丰羽之", "suffix": "·连珠" },
-    { "key": "weakspotScale", "label": "要害圈放大", "min": 0.08, "max": 0.28, "isFloat": true, "prefix": "鹰眼之", "suffix": "·洞微" },
+    { "key": "atk", "label": "基础伤害", "min": 6, "max": 26, "isFloat": false, "prefix": "破军之", "suffix": "·劲力", "allowedSlots": ["mainHand", "offHand", "ringLeft", "amulet", "helm"] },
+    { "key": "armorPen", "label": "破甲穿透", "min": 3, "max": 14, "isFloat": false, "prefix": "穿甲之", "suffix": "·破坚", "allowedSlots": ["mainHand", "offHand", "ringLeft", "helm"] },
+    { "key": "drawSpeedBonus", "label": "疾弦蓄力", "min": 0.08, "max": 0.20, "isFloat": true, "prefix": "疾弦之", "suffix": "·迅矢", "allowedSlots": ["mainHand", "offHand", "boots", "amulet"] },
+    { "key": "critBonus", "label": "要害暴击", "min": 0.10, "max": 0.28, "isFloat": true, "prefix": "破空之", "suffix": "·致命", "allowedSlots": ["mainHand", "ringLeft", "helm", "amulet"] },
+    { "key": "extraArrows", "label": "额外箭容", "min": 3, "max": 9, "isFloat": false, "prefix": "丰羽之", "suffix": "·连珠", "allowedSlots": ["offHand", "belt", "mainHand"] },
+    { "key": "weakspotScale", "label": "要害圈放大", "min": 0.08, "max": 0.28, "isFloat": true, "prefix": "鹰眼之", "suffix": "·洞微", "allowedSlots": ["helm", "mainHand", "offHand", "amulet"] },
     { "key": "mf", "label": "寻宝率", "min": 8, "max": 26, "isFloat": false, "prefix": "吉星之", "suffix": "·寻珍" },
-    { "key": "bossTimeSave", "label": "减首领反击扣时", "min": 0.5, "max": 1.8, "isFloat": true, "prefix": "镇岳之", "suffix": "·稳守" },
-    { "key": "stayExtend", "label": "猎物停留延长", "min": 0.10, "max": 0.30, "isFloat": true, "prefix": "定风之", "suffix": "·留踪" },
-    { "key": "allResist", "label": "煞气寒毒全抗", "min": 5, "max": 18, "isFloat": false, "prefix": "辟煞之", "suffix": "·固元" }
+    { "key": "bossTimeSave", "label": "减首领反击扣时", "min": 0.5, "max": 1.8, "isFloat": true, "prefix": "镇岳之", "suffix": "·稳守", "allowedSlots": ["armor", "belt", "legs", "helm"] },
+    { "key": "stayExtend", "label": "凝神留踪", "min": 0.10, "max": 0.30, "isFloat": true, "prefix": "定风之", "suffix": "·留踪", "allowedSlots": ["boots", "helm", "ringLeft"] },
+    { "key": "physReduction", "label": "护体减伤", "min": 4, "max": 12, "isFloat": false, "prefix": "金钟之", "suffix": "·护体", "allowedSlots": ["armor", "legs", "belt", "helm"] },
+    { "key": "maxHp", "label": "气血上限", "min": 18, "max": 48, "isFloat": false, "prefix": "长生之", "suffix": "·壮魄", "allowedSlots": ["armor", "legs", "belt", "helm"] },
+    { "key": "allResist", "label": "玄元全抗", "min": 5, "max": 18, "isFloat": false, "prefix": "辟煞之", "suffix": "·固元", "allowedSlots": ["amulet", "armor", "helm", "ringLeft"] },
+    { "key": "fireResist", "label": "烈焰抗性", "min": 10, "max": 26, "isFloat": false, "prefix": "辟火之", "suffix": "·御炎", "allowedSlots": ["boots", "belt", "ringLeft", "armor"] },
+    { "key": "lightningResist", "label": "雷殛抗性", "min": 10, "max": 26, "isFloat": false, "prefix": "御雷之", "suffix": "·定霆", "allowedSlots": ["boots", "amulet", "ringLeft", "helm"] },
+    { "key": "iceResist", "label": "寒霜抗性", "min": 10, "max": 26, "isFloat": false, "prefix": "驱寒之", "suffix": "·暖玉", "allowedSlots": ["legs", "belt", "ringLeft", "armor"] },
+    { "key": "poisonResist", "label": "毒瘴抗性", "min": 10, "max": 26, "isFloat": false, "prefix": "百草之", "suffix": "·清瘴", "allowedSlots": ["legs", "belt", "amulet"] },
+    { "key": "shaResist", "label": "煞气抗性", "min": 8, "max": 22, "isFloat": false, "prefix": "镇煞之", "suffix": "·清心", "allowedSlots": ["amulet", "belt", "ringLeft", "armor"] },
+    { "key": "biliBonus", "label": "臂力加成", "min": 4, "max": 12, "isFloat": false, "prefix": "巨灵之", "suffix": "·神力", "allowedSlots": ["ringLeft", "amulet", "belt", "helm"] },
+    { "key": "shenfaBonus", "label": "身法加成", "min": 4, "max": 12, "isFloat": false, "prefix": "惊鸿之", "suffix": "·灵巧", "allowedSlots": ["boots", "ringLeft", "amulet"] }
   ],
   "rareAffixPool": [
-    { "key": "bossDmgBonus", "label": "首领增伤", "min": 0.12, "max": 0.26, "isFloat": true, "prefix": "斩王之", "suffix": "·镇岳" },
-    { "key": "weakCritBonus", "label": "弱点暴伤", "min": 0.15, "max": 0.35, "isFloat": true, "prefix": "贯日之", "suffix": "·裂心" },
-    { "key": "arrowRecoverChance", "label": "箭矢回收概率", "min": 0.10, "max": 0.24, "isFloat": true, "prefix": "回锋之", "suffix": "·续羽" }
+    { "key": "bossDmgBonus", "label": "首领增伤", "min": 0.12, "max": 0.26, "isFloat": true, "prefix": "斩王之", "suffix": "·镇岳", "allowedSlots": ["mainHand", "offHand", "ringLeft", "amulet"] },
+    { "key": "weakCritBonus", "label": "弱点暴伤", "min": 0.15, "max": 0.35, "isFloat": true, "prefix": "贯日之", "suffix": "·裂心", "allowedSlots": ["mainHand", "helm", "ringLeft", "amulet"] },
+    { "key": "arrowRecoverChance", "label": "箭矢回收概率", "min": 0.10, "max": 0.24, "isFloat": true, "prefix": "回锋之", "suffix": "·续羽", "allowedSlots": ["offHand", "belt", "boots"] },
+    { "key": "allMartialLevel", "label": "武艺全等级", "min": 1, "max": 2, "isFloat": false, "prefix": "宗师之", "suffix": "·悟道", "allowedSlots": ["amulet", "helm", "mainHand", "armor"] },
+    { "key": "freeFireCrowChance", "label": "平射免费火鸦", "min": 0.15, "max": 0.15, "isFloat": true, "prefix": "赤鸦之", "suffix": "·焚空", "allowedSlots": ["mainHand", "amulet", "ringLeft"] },
+    { "key": "freeThunderChance", "label": "平射免费雷罚", "min": 0.15, "max": 0.15, "isFloat": true, "prefix": "紫霄之", "suffix": "·天雷", "allowedSlots": ["mainHand", "amulet", "boots"] }
   ],
   "charmsConfig": {
     "smallCharm": {
@@ -209,14 +245,15 @@
       "name": "后羿落日弓",
       "slot": "mainHand",
       "subType": "two_hand_bow",
-      "slotLabel": "武器",
+      "slotLabel": "正手",
       "rarity": "legendary",
+      "reqLevel": 20,
       "requirements": { "bili": 85 },
       "legendaryEffectId": "houyi_sun_burn_pierce",
       "legendaryEffectName": "落日灼穿",
       "legendaryEffectDesc": "满蓄力射击附带灼烧穿透，对首领要害伤害+45%",
       "exclusiveHint": "古宝传奇神弓 · 满弦灼烧穿透",
-      "stats": { "atk": 62, "armorPen": 18, "weakspotScale": 0.22, "bossDmgBonus": 0.2, "mf": 24 },
+      "stats": { "atk": 260, "armorPen": 26, "weakspotScale": 0.22, "bossDmgBonus": 0.2, "allMartialLevel": 2, "freeFireCrowChance": 0.15, "mf": 24 },
       "lore": "上古射日神弓遗脉，满弦之际箭簇生炎，一矢破甲焚心。"
     },
     {
@@ -224,14 +261,15 @@
       "name": "昆仑寒霜弩",
       "slot": "mainHand",
       "subType": "heavy_crossbow",
-      "slotLabel": "武器",
+      "slotLabel": "正手",
       "rarity": "legendary",
+      "reqLevel": 20,
       "requirements": { "shenshi": 80 },
       "legendaryEffectId": "kunlun_frost_slow",
       "legendaryEffectName": "寒霜凝滞",
       "legendaryEffectDesc": "命中首领令其移速与攻击前摇减速35%（持续2秒）",
       "exclusiveHint": "古宝传奇寒弩 · 冰霜缓速控场",
-      "stats": { "atk": 58, "armorPen": 20, "drawSpeedBonus": 0.15, "allResist": 12, "mf": 22 },
+      "stats": { "atk": 248, "armorPen": 28, "drawSpeedBonus": 0.15, "allResist": 14, "allMartialLevel": 2, "mf": 22 },
       "lore": "昆仑玄冰淬炼而成的机括重弩，矢落生霜，令凶兽步履维艰。"
     },
     {
@@ -239,29 +277,31 @@
       "name": "百步穿杨壶",
       "slot": "offHand",
       "subType": "quiver",
-      "slotLabel": "箭袋",
+      "slotLabel": "副手",
       "rarity": "legendary",
+      "reqLevel": 20,
       "requirements": { "shenfa": 90 },
       "legendaryEffectId": "baibu_weakspot_recycle",
       "legendaryEffectName": "穿杨续箭",
       "legendaryEffectDesc": "命中要害有40%概率不消耗箭矢，并额外回收1支破甲灵箭",
       "exclusiveHint": "古宝传奇箭袋 · 要害回箭续航",
-      "stats": { "atk": 26, "extraArrows": 12, "weakspotScale": 0.24, "arrowRecoverChance": 0.15, "mf": 26 },
+      "stats": { "atk": 38, "extraArrows": 12, "weakspotScale": 0.24, "arrowRecoverChance": 0.15, "allMartialLevel": 1, "mf": 26 },
       "lore": "养由基传世神箭壶，箭中要害则灵气反哺，矢不虚发。"
     },
     {
       "uniqueId": "leg_qingqiu_nine_tail_pendant",
       "name": "青丘九尾佩",
-      "slot": "ring",
-      "subType": "talisman",
-      "slotLabel": "护身符",
+      "slot": "amulet",
+      "subType": "amulet",
+      "slotLabel": "项链",
       "rarity": "legendary",
+      "reqLevel": 18,
       "requirements": { "shenshi": 75 },
       "legendaryEffectId": "qingqiu_death_defy",
       "legendaryEffectName": "九尾护主",
       "legendaryEffectDesc": "每场首领战自动抵挡1次致命伤害，并触发3秒凝神缓时",
-      "exclusiveHint": "古宝传奇护身符 · 绝境免死缓时",
-      "stats": { "atk": 18, "bossTimeSave": 1.5, "allResist": 15, "mf": 32 },
+      "exclusiveHint": "古宝传奇项链 · 绝境免死缓时",
+      "stats": { "atk": 24, "bossTimeSave": 1.5, "physReduction": 10, "allResist": 16, "allMartialLevel": 1, "mf": 32 },
       "lore": "青丘仙狐凝灵所化九尾古玉佩，危急刹那替主挡劫、凝滞光阴。"
     },
     {
@@ -269,14 +309,15 @@
       "name": "刑天断岳弓",
       "slot": "mainHand",
       "subType": "two_hand_bow",
-      "slotLabel": "武器",
+      "slotLabel": "正手",
       "rarity": "legendary",
+      "reqLevel": 26,
       "requirements": { "bili": 85, "gengu": 40 },
       "legendaryEffectId": "xingtian_earthbreaker_split_shield",
       "legendaryEffectName": "断岳破妄",
       "legendaryEffectDesc": "散射灵矢伤害+40%，命中魔神幻身与护盾造成双倍破甲伤害",
       "exclusiveHint": "通天塔专属古宝 · 散射灵矢增幅与双倍破妄破盾",
-      "stats": { "atk": 66, "armorPen": 22, "weakspotScale": 0.24, "bossDmgBonus": 0.25, "mf": 28 },
+      "stats": { "atk": 268, "armorPen": 30, "weakspotScale": 0.24, "bossDmgBonus": 0.25, "allMartialLevel": 2, "freeThunderChance": 0.15, "mf": 28 },
       "lore": "不周山顶残魂古铁所铸神弓，三连贯月灵矢破妄碎盾无往不利。"
     }
   ],
@@ -287,8 +328,9 @@
       "slot": "mainHand",
       "subType": "two_hand_bow",
       "rarity": "unique",
+      "reqLevel": 1,
       "exclusiveHint": "玄铁黑熊王高权重招牌暗金",
-      "stats": { "atk": 46, "armorPen": 14, "weakspotScale": 0.26, "mf": 20 },
+      "stats": { "atk": 215, "armorPen": 22, "weakspotScale": 0.26, "allMartialLevel": 1, "mf": 20 },
       "lore": "取迷雾千年古桑配玄铁熊筋绷弦，满弦一箭可贯层云破重甲。"
     },
     {
@@ -297,8 +339,9 @@
       "slot": "mainHand",
       "subType": "heavy_crossbow",
       "rarity": "unique",
+      "reqLevel": 16,
       "exclusiveHint": "苍穹金雕王招牌暗金",
-      "stats": { "atk": 56, "armorPen": 18, "bossTimeSave": 1.2, "mf": 18 },
+      "stats": { "atk": 230, "armorPen": 24, "bossTimeSave": 1.2, "allMartialLevel": 1, "freeFireCrowChance": 0.15, "mf": 18 },
       "lore": "上古匠师仿大羿射日机括所铸，重矢出膛如惊雷裂石。"
     },
     {
@@ -307,6 +350,7 @@
       "slot": "mainHand",
       "subType": "hand_crossbow",
       "rarity": "unique",
+      "reqLevel": 15,
       "exclusiveHint": "支持主副手双持暗金轻弩",
       "stats": { "atk": 34, "armorPen": 9, "extraArrows": 8, "mf": 22 },
       "lore": "小巧如燕颔，连珠疾发似流星赶月，双持披挂箭如骤雨。"
@@ -317,6 +361,7 @@
       "slot": "mainHand",
       "subType": "hand_crossbow",
       "rarity": "unique",
+      "reqLevel": 15,
       "exclusiveHint": "支持主副手双持暗金轻弩",
       "stats": { "atk": 32, "armorPen": 13, "stayExtend": 0.28, "mf": 20 },
       "lore": "东海灵木镶嵌赤玉机牙，所指猎物皆为灵气所慑而驻足。"
@@ -327,6 +372,7 @@
       "slot": "offHand",
       "subType": "quiver",
       "rarity": "unique",
+      "reqLevel": 16,
       "exclusiveHint": "赤焰雪怪王高权重招牌暗金箭囊",
       "stats": { "atk": 24, "extraArrows": 12, "weakspotScale": 0.24, "mf": 26 },
       "lore": "凶兽劲羽织就的传世箭囊，搭双手弓或单手弩皆可锋芒毕露。"
@@ -337,8 +383,9 @@
       "slot": "armor",
       "subType": "armor",
       "rarity": "unique",
+      "reqLevel": 16,
       "exclusiveHint": "全境首领暗金重装",
-      "stats": { "atk": 18, "armorPen": 8, "bossTimeSave": 2.0, "mf": 24 },
+      "stats": { "atk": 18, "armorPen": 8, "maxHp": 45, "allResist": 12, "bossTimeSave": 2.0, "mf": 24 },
       "lore": "浸染大荒晨曦金辉的劲装，即便直面首领狂暴扑击亦稳如泰山。"
     },
     {
@@ -347,28 +394,67 @@
       "slot": "helm",
       "subType": "helm",
       "rarity": "unique",
+      "reqLevel": 16,
       "exclusiveHint": "全境首领暗金头冠",
-      "stats": { "atk": 15, "weakspotScale": 0.30, "stayExtend": 0.24, "mf": 22 },
+      "stats": { "atk": 15, "weakspotScale": 0.30, "stayExtend": 0.24, "allResist": 10, "mf": 22 },
       "lore": "冠缀天马金翎，目视百步之外走兽破绽纤毫毕现。"
+    },
+    {
+      "uniqueId": "u_xuanwu_belt",
+      "name": "玄武盘龙腰带",
+      "slot": "belt",
+      "subType": "belt",
+      "rarity": "unique",
+      "reqLevel": 18,
+      "requirements": { "gengu": 38 },
+      "exclusiveHint": "十槽镇腰古宝 · 扩充箭壶与镇煞护盾",
+      "stats": { "extraArrows": 10, "physReduction": 8, "maxHp": 42, "shaResist": 18, "mf": 18 },
+      "lore": "北冥玄龟甲片嵌乌金扣所铸重带，束腰生威、万煞莫侵。"
+    },
+    {
+      "uniqueId": "u_qilin_legguards",
+      "name": "麒麟踏岳胫甲",
+      "slot": "legs",
+      "subType": "legs",
+      "rarity": "unique",
+      "reqLevel": 20,
+      "requirements": { "gengu": 44 },
+      "exclusiveHint": "十槽护腿古宝 · 护体气血与冰毒双抗",
+      "stats": { "maxHp": 56, "physReduction": 9, "iceResist": 24, "poisonResist": 22, "mf": 18 },
+      "lore": "瑞兽厚鳞锻打而成的重型护腿，立于寒冰毒瘴亦稳若磐石。"
+    },
+    {
+      "uniqueId": "u_zhuque_boots",
+      "name": "朱雀逐风战靴",
+      "slot": "boots",
+      "subType": "boots",
+      "rarity": "unique",
+      "reqLevel": 18,
+      "requirements": { "shenfa": 42 },
+      "exclusiveHint": "十槽疾行古宝 · 凝神延长与雷火双抗",
+      "stats": { "stayExtend": 0.24, "drawSpeedBonus": 0.10, "fireResist": 26, "lightningResist": 22, "dodgePct": 8, "mf": 20 },
+      "lore": "缀赤羽金丝的轻灵战靴，踏火追电而呼吸稳凝如镜。"
     },
     {
       "uniqueId": "u_qingqiu_ring",
       "name": "青丘九尾灵戒",
-      "slot": "ring",
+      "slot": "ringLeft",
       "subType": "ring",
       "rarity": "unique",
+      "reqLevel": 16,
       "exclusiveHint": "顶格寻宝率传奇灵戒",
-      "stats": { "atk": 14, "extraArrows": 6, "mf": 35 },
+      "stats": { "atk": 14, "extraArrows": 6, "allResist": 8, "mf": 35 },
       "lore": "青丘仙泽凝结而成的温润玉韘，佩戴者入山每获奇珍异宝。"
     },
     {
       "uniqueId": "u_shennong_ring",
       "name": "神农百草玉韘",
-      "slot": "ring",
+      "slot": "ringLeft",
       "subType": "ring",
       "rarity": "unique",
+      "reqLevel": 16,
       "exclusiveHint": "攻守兼备传奇扳指",
-      "stats": { "atk": 16, "armorPen": 15, "bossTimeSave": 1.6, "mf": 22 },
+      "stats": { "atk": 16, "armorPen": 15, "poisonResist": 18, "biliBonus": 8, "bossTimeSave": 1.6, "mf": 22 },
       "lore": "幽谷古玉雕琢的拉弓玉韘，扣弦轻灵而破甲摧坚。"
     }
   ],
@@ -386,7 +472,7 @@
         "subType": "two_hand_bow",
         "rarity": "rare",
         "requirements": { "bili": 45 },
-        "stats": { "atk": 38, "armorPen": 12, "weakspotScale": 0.18, "mf": 16 }
+        "stats": { "atk": 85, "armorPen": 16, "weakspotScale": 0.18, "mf": 16 }
       }
     },
     {
@@ -433,6 +519,66 @@
         "rarity": "rare",
         "requirements": { "gengu": 50 },
         "stats": { "atk": 14, "armorPen": 7, "allResist": 14, "bossTimeSave": 1.6, "mf": 18 }
+      }
+    },
+    {
+      "blueprintId": "bp_rhino_belt",
+      "name": "《玄犀镇煞腰带图谱》",
+      "targetSlot": "belt",
+      "subType": "belt",
+      "essenceCost": 3,
+      "goldCost": 70,
+      "craftedItem": {
+        "name": "百炼·玄犀锁甲带",
+        "slot": "belt",
+        "subType": "belt",
+        "rarity": "rare",
+        "stats": { "extraArrows": 8, "physReduction": 6, "maxHp": 32, "shaResist": 15 }
+      }
+    },
+    {
+      "blueprintId": "bp_scale_legs",
+      "name": "《寒鳞护胫甲图谱》",
+      "targetSlot": "legs",
+      "subType": "legs",
+      "essenceCost": 3,
+      "goldCost": 72,
+      "craftedItem": {
+        "name": "百炼·寒鳞重胫甲",
+        "slot": "legs",
+        "subType": "legs",
+        "rarity": "rare",
+        "stats": { "maxHp": 44, "physReduction": 7, "iceResist": 18, "poisonResist": 16 }
+      }
+    },
+    {
+      "blueprintId": "bp_wind_boots",
+      "name": "《惊鸿逐电靴图谱》",
+      "targetSlot": "boots",
+      "subType": "boots",
+      "essenceCost": 3,
+      "goldCost": 72,
+      "craftedItem": {
+        "name": "百炼·惊鸿疾行靴",
+        "slot": "boots",
+        "subType": "boots",
+        "rarity": "rare",
+        "stats": { "stayExtend": 0.20, "fireResist": 18, "lightningResist": 16, "dodgePct": 6 }
+      }
+    },
+    {
+      "blueprintId": "bp_spirit_amulet",
+      "name": "《九宫辟煞佩图谱》",
+      "targetSlot": "amulet",
+      "subType": "amulet",
+      "essenceCost": 4,
+      "goldCost": 88,
+      "craftedItem": {
+        "name": "百炼·九宫辟煞佩",
+        "slot": "amulet",
+        "subType": "amulet",
+        "rarity": "rare",
+        "stats": { "allResist": 15, "allMartialLevel": 1, "mf": 20 }
       }
     }
   ]

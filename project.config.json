@@ -67,6 +67,22 @@
         "type": "glob"
       },
       {
+        "value": "raw_loot_downloads",
+        "type": "folder"
+      },
+      {
+        "value": "raw_loot_downloads/**",
+        "type": "glob"
+      },
+      {
+        "value": "_staging",
+        "type": "folder"
+      },
+      {
+        "value": "_staging/**",
+        "type": "glob"
+      },
+      {
         "value": "assets_source",
         "type": "folder"
       },

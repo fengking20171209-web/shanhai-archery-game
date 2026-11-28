@@ -21,6 +21,171 @@
   window.__SHANHAI_RUNTIME__ = runtime;
   window.__SHANHAI_ERRORS__ = consoleErrors;
 
+  window.__SHANHAI_DEV_STATE__ = function buildShanHaiDevState() {
+    const snap = runtime.getStateSnapshot();
+    const prog = snap.progression || {};
+    const c = snap.combat;
+    const settle = snap.settlement;
+    const stash = snap.qiankunStash || { capacity: 120, used: 0, equipment: [], materials: [], treasures: [] };
+    const SaveContract = window.__SHANHAI_CJS__.loadModule('/core/SaveContract.js');
+    const effStats = SaveContract && typeof SaveContract.computeEffectiveStats === 'function'
+      ? SaveContract.computeEffectiveStats(runtime.getSave())
+      : {};
+    const diffNames = { normal: '凡尘境', nightmare: '凶兽境' };
+
+    let matchInfo = null;
+    if (c) {
+      const fired = Number(c.arrowsFired) || 0;
+      const elapsedSec = Math.max(0, 60 - (Number(c.timeLeft) || 0));
+      matchInfo = {
+        id: c.isTowerMode ? `tower_f${c.towerFloor || 1}_${c.towerRunSeed || 0}` : `hunt_${c.actId}_s${c.stageLevel || 1}`,
+        stage: c.isTowerMode ? `通天塔第${c.towerFloor || 1}层` : `${c.actId} 第${c.stageLevel || 1}关`,
+        score: c.score || 0,
+        hits: null,
+        shots: fired,
+        accuracy: null,
+        duration_ms: Math.round(elapsedSec * 1000),
+        result: c.paused ? 'paused' : 'in_progress'
+      };
+    } else if (settle) {
+      matchInfo = {
+        id: `settle_${settle.actId || 'hunt'}_${Date.now()}`,
+        stage: settle.actName || settle.actId || '营地结算',
+        score: settle.score || 0,
+        hits: settle.kills || 0,
+        shots: settle.arrowsFired || 0,
+        accuracy: settle.arrowsFired > 0 ? `${Math.round(((settle.kills || 0) / settle.arrowsFired) * 100)}%` : '—',
+        duration_ms: Math.round((Number(settle.durationSec) || 60) * 1000),
+        result: settle.bossDefeated ? 'boss_cleared' : 'completed'
+      };
+    } else {
+      matchInfo = {
+        id: 'camp_idle',
+        stage: '青松村营地',
+        score: 0,
+        hits: 0,
+        shots: 0,
+        accuracy: '—',
+        duration_ms: 0,
+        result: 'camp'
+      };
+    }
+
+    const invItems = [];
+    (snap.bagEquipment || []).forEach((it) => {
+      invItems.push({
+        kind: 'equipment',
+        id: it.instanceId,
+        name: it.name,
+        rarity: it.rarity,
+        locked: Boolean(it.locked),
+        count: 1
+      });
+    });
+    const mats = snap.materials || {};
+    Object.keys(mats).forEach((mk) => {
+      const qty = Math.floor(Number(mats[mk]) || 0);
+      if (qty <= 0) return;
+      const meta = SaveContract && SaveContract.getMaterialMeta ? SaveContract.getMaterialMeta(mk) : { name: mk, rarity: 'common' };
+      invItems.push({
+        kind: 'material',
+        id: mk,
+        name: meta.name || mk,
+        rarity: meta.rarity || 'common',
+        count: qty
+      });
+    });
+
+    const chestItems = [];
+    (stash.equipment || []).forEach((it) => {
+      chestItems.push({ tab: '神兵甲胄', id: it.instanceId, name: it.name, rarity: it.rarity, locked: Boolean(it.locked), count: 1 });
+    });
+    (stash.materials || []).forEach((it) => {
+      chestItems.push({ tab: '灵材山珍', id: it.itemId, name: it.name, rarity: it.rarity, count: it.qty || 1 });
+    });
+    (stash.treasures || []).forEach((it) => {
+      chestItems.push({ tab: '传世秘宝', id: it.instanceId || it.charmId, name: it.name, rarity: it.rarity || 'unique', locked: Boolean(it.locked), count: 1 });
+    });
+
+    const combatTele = (c && c.telemetry)
+      ? c.telemetry
+      : ((settle && settle.combatTelemetry) ? settle.combatTelemetry : {});
+    const martialSummary = snap.martialSummary || { learnedList: [], activeSlots: ['', ''], ultSlot: '' };
+    const campfirePatrol = snap.campfirePatrol || {};
+
+    return {
+      match: matchInfo,
+      character: {
+        name: '山海猎手',
+        level: prog.level || 1,
+        realm: diffNames[snap.difficulty] || snap.difficulty,
+        attributes: prog.attrs || {},
+        unspentPoints: prog.unspentPoints || 0,
+        physReductionPct: effStats.physReductionPct || 0,
+        elemResistPct: effStats.elemResistPct || 0,
+        hp: c ? c.playerHp : (effStats.maxHp || 120),
+        maxHp: c ? c.playerMaxHp : (effStats.maxHp || 120),
+        stamina: c ? Math.round(c.qi || 0) : (effStats.qiCap || 100),
+        gold: snap.gold || 0,
+        essence: snap.essence || 0,
+        arrows: snap.arrows || 0
+      },
+      inventory: {
+        equipmentCount: (snap.bagEquipment || []).length,
+        charmsStashCount: snap.charmsStashCount || 0,
+        autoSmeltCommon: Boolean(snap.autoSmeltCommon),
+        items: invItems
+      },
+      chest: {
+        used: stash.used || 0,
+        capacity: stash.capacity || 120,
+        equipmentCount: stash.equipmentCount || 0,
+        materialsCount: stash.materialsCount || 0,
+        treasuresCount: stash.treasuresCount || 0,
+        items: chestItems
+      },
+      martialSkills: {
+        learned: martialSummary.learnedList || [],
+        activeSlots: martialSummary.activeSlots || ['', ''],
+        ultSlot: martialSummary.ultSlot || '',
+        allMartialGearBonus: effStats.allMartialLevel || 0
+      },
+      campfirePatrol: {
+        minutes: campfirePatrol.minutes || 0,
+        maxMinutes: campfirePatrol.maxMinutes || 720,
+        goldPerMin: campfirePatrol.goldPerMin || 0,
+        essencePerMin: campfirePatrol.essencePerMin || 0,
+        goldPending: campfirePatrol.goldPending || 0,
+        essencePending: campfirePatrol.essencePending || 0,
+        clockFrozen: Boolean(campfirePatrol.clockFrozen)
+      },
+      metrics: {
+        viewMode: snap.viewMode,
+        modalType: snap.modalType || 'none',
+        difficulty: snap.difficulty,
+        windowWidth: snap.metrics ? snap.metrics.windowWidth : 0,
+        windowHeight: snap.metrics ? snap.metrics.windowHeight : 0,
+        campMaxScroll: snap.campLayout ? snap.campLayout.campMaxScroll : 0,
+        fitsSingleScreen: snap.campLayout ? snap.campLayout.fitsSingleScreen : true,
+        unlockedActs: snap.campLayout ? snap.campLayout.unlockedActIds : [],
+        unlockedBuildings: snap.campLayout ? snap.campLayout.unlockedBuildingIds : [],
+        towerVisible: snap.campLayout ? snap.campLayout.towerVisible : false,
+        bgmTrack: snap.audio ? snap.audio.currentBgmKey : '',
+        muted: snap.audio ? snap.audio.muted : false,
+        projectilesIntercepted: combatTele.projectilesIntercepted || 0,
+        breaksCount: combatTele.breaksCount || 0,
+        damageSources: combatTele.damageSources || {},
+        perfectReloads: combatTele.perfectReloads || 0,
+        autoPatrolUnlocked: Boolean(c && c.autoPatrolUnlocked),
+        autoPatrolEnabled: Boolean(c && c.autoPatrolEnabled),
+        autoSmeltCommon: Boolean(snap.autoSmeltCommon),
+        campfireGoldPending: campfirePatrol.goldPending || 0,
+        campfireEssencePending: campfirePatrol.essencePending || 0,
+        learnedMartialCount: (martialSummary.learnedList || []).length
+      }
+    };
+  };
+
   const shim = window.__SHANHAI_WX_SHIM__;
   let activeStorageKey = 'guofeng_matrix_save_v1';
   let capsuleVisible = true;
@@ -75,14 +240,20 @@
     const playText = rtAudio.muted
       ? '已静音（静）'
       : (shimAudio.activeBgmPlaying ? '播放中（乐）' : (shimAudio.autoplayBlocked ? '待解锁续播' : '已停止'));
+    const lastSfxPerId = typeof rtAudio.lastSfxTriggerCount === 'number' ? rtAudio.lastSfxTriggerCount : 0;
     const lastSfx = rtAudio.lastSfxId
-      ? `${rtAudio.lastSfxId}（${shimAudio.lastSfxFile || 'wav'} · 累计 ${rtAudio.sfxTriggerCount || 0} 次）`
+      ? `${rtAudio.lastSfxId}（${shimAudio.lastSfxFile || 'wav'} · 本音 ${lastSfxPerId} 次 / 累计 ${rtAudio.sfxTriggerCount || 0} 次）`
       : '（尚未触发）';
     const bgmVol = typeof rtAudio.bgmVolume === 'number' ? rtAudio.bgmVolume.toFixed(2) : '0.28';
     const sfxVol = typeof rtAudio.sfxVolume === 'number' ? rtAudio.sfxVolume.toFixed(2) : '0.85';
     const activeCnt = typeof rtAudio.activeInstanceCount === 'number' ? rtAudio.activeInstanceCount : 0;
+    const playingCnt = typeof rtAudio.playingInstanceCount === 'number' ? rtAudio.playingInstanceCount : 0;
     const peakCnt = typeof rtAudio.peakActiveInstances === 'number' ? rtAudio.peakActiveInstances : activeCnt;
     const maxCnt = rtAudio.maxAudioInstances || 10;
+    const cb = rtAudio.channelBreakdown || {};
+    const breakdownText = typeof cb.sfxPlaying === 'number'
+      ? ` [乐${cb.bgmPlaying || 0}+效${cb.sfxPlaying || 0}/${cb.sfxCapacity || 6}+场${cb.stingerPlaying || 0} | 池:乐${cb.bgmAllocated || 0}+效${cb.sfxAllocated || 0}+场${cb.stingerAllocated || 0}]`
+      : '';
     const duckInfo = rtAudio.ducking && rtAudio.ducking.active
       ? `闪避中（系数 ${rtAudio.ducking.factor} / 阶段 ${rtAudio.ducking.phase}）`
       : `待命（累计触发 ${rtAudio.ducking ? rtAudio.ducking.triggerCount : 0} 次）`;
@@ -90,7 +261,7 @@
       `音频解锁状态: ${unlockText}`,
       `当前 BGM 文件: ${bgmFile}  [${playText}]`,
       `音量配比: BGM ${bgmVol} (基准 ${(rtAudio.bgmTargetBaseVolume || 0.28).toFixed(2)})  |  SFX ${sfxVol}`,
-      `活跃音频路数: ${activeCnt} / ${maxCnt}（峰值 ${peakCnt}/${maxCnt} · 并行循环 ${shimAudio.playingLoopCount || 0}）`,
+      `活跃音频路数: 播放中 ${playingCnt} / ${maxCnt}${breakdownText}（复用池 ${activeCnt}/${maxCnt} · 峰值 ${peakCnt}/${maxCnt}）`,
       `L1 瞬态闪避: ${duckInfo}`,
       `最近触发 SFX: ${lastSfx}`
     ];
@@ -106,11 +277,13 @@
     const sp = snap.subpackages || {};
     const artSp = sp.pkg_art_hd ? `${sp.pkg_art_hd.status}(${sp.pkg_art_hd.progress}%)` : 'idle';
     const audSp = sp.pkg_audio ? `${sp.pkg_audio.status}(${sp.pkg_audio.progress}%)` : 'idle';
+    const tavSp = sp.pkg_tavern ? `${sp.pkg_tavern.status}(${sp.pkg_tavern.progress}%)` : 'idle';
     const tw = snap.tower || {};
+    const tav = snap.tavern || {};
     const lines = [
       `运行视图: ${snap.viewMode}${snap.modalType ? ' / ' + snap.modalType : ''}`,
-      `当前境界: ${snap.difficulty}  |  猎金: ${snap.gold}  |  羽箭: ${snap.arrows}  |  新手礼包: ${snap.newbieGiftClaimed ? '已领' : '待领'}`,
-      `分包状态: pkg_art_hd=${artSp}  |  pkg_audio=${audSp}`,
+      `当前境界: ${snap.difficulty}  |  猎金: ${snap.gold}  |  羽箭: ${snap.arrows}  |  酒肆竹牌: ${tav.tickets ?? 3}`,
+      `分包状态: pkg_art_hd=${artSp}  |  pkg_audio=${audSp}  |  pkg_tavern=${tavSp}`,
       `通天塔遥测: 今日剩余 ${tw.remaining ?? 3}/${tw.dailyLimit ?? 3}  |  runSeed=${tw.runSeed || 0}  |  towerBossPity=${tw.towerBossPity || 0}${tw.clockFrozen ? ' [时序冻结]' : ''}`,
       `已加载贴图: ${imgStats.loadedCount}/${imgStats.requestedCount} 张（失败 ${imgStats.failedCount}）`,
       `安全顶距: ${snap.metrics.safeTop}px  胶囊左沿: ${snap.metrics.menuRect.left}px`,
@@ -225,6 +398,56 @@
     refreshStorageViewer();
   });
 
+  if ($('btn-open-tavern')) {
+    $('btn-open-tavern').addEventListener('click', () => {
+      runtime.openTavernForPreview();
+      refreshTelemetry();
+      refreshStorageViewer();
+    });
+  }
+
+  if ($('btn-tavern-stage5')) {
+    $('btn-tavern-stage5').addEventListener('click', () => {
+      runtime.openTavernStage5ForPreview();
+      refreshTelemetry();
+      refreshStorageViewer();
+    });
+  }
+
+  if ($('btn-grant-tavern-pack')) {
+    $('btn-grant-tavern-pack').addEventListener('click', () => {
+      runtime.grantTavernTestPack();
+      refreshTelemetry();
+      refreshStorageViewer();
+    });
+  }
+
+  if ($('btn-sim-defeat-settlement')) {
+    $('btn-sim-defeat-settlement').addEventListener('click', () => {
+      runtime.triggerDefeatSettlementForPreview({ removedPct: 78 });
+      refreshTelemetry();
+      refreshStorageViewer();
+    });
+  }
+
+  const combatSitModes = ['focus', 'grit', 'warcry', 'shen_telegraph'];
+  let combatSitIdx = 0;
+  if ($('btn-sim-combat-situations')) {
+    $('btn-sim-combat-situations').addEventListener('click', () => {
+      const mode = combatSitModes[combatSitIdx % combatSitModes.length];
+      combatSitIdx += 1;
+      runtime.triggerCombatSituationsForPreview(mode);
+      refreshTelemetry();
+    });
+  }
+
+  if ($('btn-trigger-combat-cutin')) {
+    $('btn-trigger-combat-cutin').addEventListener('click', () => {
+      runtime.triggerCombatEyeCutinForPreview('debug_btn', '凝神破敌');
+      refreshTelemetry();
+    });
+  }
+
   function resetNewbieArchive() {
     window.localStorage.removeItem('shanhai_archery_save_v1');
     window.localStorage.removeItem('shanhai_save_shadow_v1');
@@ -237,7 +460,7 @@
   $('btn-reset-newbie-save').addEventListener('click', resetNewbieArchive);
   $('btn-reset-save').addEventListener('click', resetNewbieArchive);
 
-  const sfxCycleList = ['arrow_shot', 'bow_draw', 'hit_meat', 'hit_crit', 'boss_roar', 'sky_beam', 'quiver_pickup'];
+  const sfxCycleList = ['roar_bear', 'claw_tear', 'ice_shatter', 'arrow_shot', 'bow_draw', 'hit_meat', 'hit_crit', 'boss_roar', 'sky_beam', 'quiver_pickup'];
   let sfxCycleIdx = 0;
   $('btn-test-sfx').addEventListener('click', () => {
     const sfxId = sfxCycleList[sfxCycleIdx % sfxCycleList.length];
@@ -246,7 +469,7 @@
     refreshTelemetry();
   });
 
-  const bgmCycleList = ['camp', 'act1', 'act2', 'act3', 'boss', 'tower_climb', 'tower_gauntlet', 'tower_baal'];
+  const bgmCycleList = ['camp', 'tavern', 'act1', 'act2', 'act3', 'boss', 'tower_climb', 'tower_gauntlet', 'tower_baal'];
   $('btn-cycle-bgm').addEventListener('click', () => {
     const cur = (runtime.getAudioDebugStatus && runtime.getAudioDebugStatus().currentBgmKey) || 'camp';
     const curIdx = bgmCycleList.indexOf(cur);

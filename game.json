@@ -13,6 +13,14 @@
     {
       "name": "pkg_audio",
       "root": "subpackages/pkg_audio"
+    },
+    {
+      "name": "pkg_tavern",
+      "root": "pkg_tavern"
+    },
+    {
+      "name": "pkg_loot",
+      "root": "pkg_loot"
     }
   ]
 }

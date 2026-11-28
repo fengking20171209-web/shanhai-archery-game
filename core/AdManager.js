@@ -5,7 +5,9 @@ const PREVIEW_AD_UNIT_ID = 'adunit-shanhai-boss-supply-preview';
 const MIN_WATCH_MS_PRODUCTION = 4500;
 const MIN_WATCH_MS_PREVIEW = 0;
 const SHARE_FALLBACK_DAILY_MAX = Number(ReleaseConfig.SHARE_FALLBACK_DAILY_MAX) || 2;
+const REAL_AD_ERROR_DAILY_MAX = Number(ReleaseConfig.REAL_AD_ERROR_DAILY_FALLBACK_MAX) || 1;
 const MAX_TRACKED_NONCES = 256;
+let bootStartedAtMs = Date.now();
 
 const BOSS_SUPPLY_REWARDS = Object.freeze({
   armorPierceArrows: 15,
@@ -80,7 +82,8 @@ const TOWER_AD_PLACEMENTS = Object.freeze({
     label: '射柳追风箭',
     perRunLimit: 0,
     dailyLimit: 3
-  }
+  },
+  tavern_refill_ticket: { id: 'tavern_refill_ticket', code: 'T1', label: '请掌柜添酒', perRunLimit: 0, dailyLimit: 2 }
 });
 
 // 微信激励视频全局单例句柄与 L1/L5 防刷状态
@@ -243,22 +246,61 @@ function isPreviewRewardedAdAvailable() {
   );
 }
 
+function hasConfiguredRealAdUnitId(opts) {
+  const customId = opts && typeof opts.realAdUnitId === 'string' ? opts.realAdUnitId.trim() : '';
+  const cfgId = String(ReleaseConfig.REWARDED_VIDEO_AD_UNIT_ID || '').trim();
+  const eff = customId || cfgId;
+  return Boolean(eff && eff !== PREVIEW_AD_UNIT_ID);
+}
+
+function getNoAdFallbackMode(opts) {
+  if (hasConfiguredRealAdUnitId(opts)) return 'strict';
+  if (opts && typeof opts.noAdFallbackMode === 'string') return opts.noAdFallbackMode;
+  return ReleaseConfig.NO_AD_FALLBACK_MODE || 'free';
+}
+
+function canShowSplashOrInterstitial(context) {
+  const ctx = context || {};
+  const nowMs = typeof ctx.nowMs === 'number' ? ctx.nowMs : Date.now();
+  const elapsedSec = typeof ctx.bootElapsedSec === 'number'
+    ? ctx.bootElapsedSec
+    : Math.max(0, (nowMs - bootStartedAtMs) / 1000);
+  const stageLevel = Math.max(1, Math.floor(Number(ctx.stageLevel || ctx.highestStageCleared || 1)));
+  if (elapsedSec < (Number(ReleaseConfig.ZERO_SPLASH_INTERSTITIAL_BEFORE_SEC) || 60)) {
+    return { allowed: false, reason: 'under_60s_protection', elapsedSec, stageLevel };
+  }
+  if (stageLevel <= (Number(ReleaseConfig.ZERO_SPLASH_INTERSTITIAL_BEFORE_STAGE) || 15)) {
+    return { allowed: false, reason: 'under_15_stages_protection', elapsedSec, stageLevel };
+  }
+  return { allowed: false, reason: 'iaa_rewarded_only_zero_interstitial', elapsedSec, stageLevel };
+}
+
+function isNoAdFallbackMode(o) {
+  if (hasConfiguredRealAdUnitId(o)) return false;
+  if (o && typeof o.noAdFallbackMode === 'boolean') return o.noAdFallbackMode;
+  if (o && o.noAdFallbackMode === 'free') return true;
+  return Boolean(ReleaseConfig.AUDIT_SAFE_MODE || !ReleaseConfig.REWARDED_VIDEO_AD_UNIT_ID);
+}
+
 function getBossSupplyLimit(bossOrStage) {
   if (typeof bossOrStage === 'number') {
-    return bossOrStage >= 40 ? 3 : 2;
+    return bossOrStage >= 30 ? 3 : 2;
   }
   if (bossOrStage && typeof bossOrStage === 'object') {
     if (bossOrStage.id === 'taotie_world_boss' || bossOrStage.aiPattern === 'taotie_tri_phase') {
       return 3;
     }
-    if ((Number(bossOrStage.unlockLevel) || 0) >= 40) {
+    if ((Number(bossOrStage.unlockLevel) || 0) >= 30) {
       return 3;
     }
   }
   return 2;
 }
 
-function getEffectiveAdUnitId() {
+function getEffectiveAdUnitId(opts) {
+  if (opts && typeof opts.realAdUnitId === 'string' && opts.realAdUnitId.trim()) {
+    return opts.realAdUnitId.trim();
+  }
   if (ReleaseConfig.REWARDED_VIDEO_AD_UNIT_ID) {
     return String(ReleaseConfig.REWARDED_VIDEO_AD_UNIT_ID);
   }
@@ -324,6 +366,12 @@ function showRewardedPlacement(placementId, options, onResult) {
     }
   }
 
+  const allowPioneerFallback = placementId === 'tavern_refill_ticket';
+  if (opts.noAdFallbackMode === true || (allowPioneerFallback && (!PlatformAdapter.hasWx() || typeof wx.createRewardedVideoAd !== 'function' || (!isPreviewRewardedAdAvailable() && !hasConfiguredRealAdUnitId(opts))))) {
+    const fb = { rewarded: true, placementId: placementId || '', mode: 'audit_safe_assist', reason: 'no_ad_fallback_mode', noAdFallbackMode: true, nonce, isPreview, elapsedMs: minWatchMs, ssvPayload: buildSsvPayload({ placementId, nonce, mode: 'audit_safe_assist', elapsedMs: minWatchMs, saveState: opts.saveState }), message: `${reasonLabel}先锋双倍兜底生效！` };
+    registerIssuedAdProof(fb); callback(fb); return true;
+  }
+
   if (!PlatformAdapter.hasWx() || typeof wx.createRewardedVideoAd !== 'function') {
     callback({
       rewarded: false,
@@ -335,7 +383,7 @@ function showRewardedPlacement(placementId, options, onResult) {
     return false;
   }
 
-  if (!isPreviewRewardedAdAvailable()) {
+  if (!isPreviewRewardedAdAvailable() && !hasConfiguredRealAdUnitId(opts)) {
     const ssvPayload = buildSsvPayload({
       placementId,
       nonce,
@@ -565,7 +613,7 @@ function showRewardedPlacement(placementId, options, onResult) {
     }
     if (!sharedRewardedAdInstance) {
       sharedRewardedAdInstance = wx.createRewardedVideoAd({
-        adUnitId: getEffectiveAdUnitId()
+        adUnitId: getEffectiveAdUnitId(opts)
       });
     }
     ad = sharedRewardedAdInstance;
@@ -621,6 +669,63 @@ function showRewardedPlacement(placementId, options, onResult) {
 
     handleError = (err) => {
       if (settled) return;
+      if (hasConfiguredRealAdUnitId(opts)) {
+        const sv = opts.saveState;
+        const todayKey = getTodayBeijingKey(opts.nowEpochMs);
+        const rh = (sv && sv.recallHooks && typeof sv.recallHooks === 'object') ? sv.recallHooks : null;
+        const usedErr = rh && rh.realAdErrorDateKey === todayKey ? Math.max(0, Math.floor(Number(rh.realAdErrorUsed) || 0)) : 0;
+        if (rh && usedErr < REAL_AD_ERROR_DAILY_MAX) {
+          rh.realAdErrorDateKey = todayKey;
+          rh.realAdErrorUsed = usedErr + 1;
+          try {
+            const SC = require('./SaveContract');
+            if (SC && typeof SC.persistSave === 'function') SC.persistSave(sv);
+          } catch (e) {}
+          finalizeRewardedWithSsv({
+            rewarded: true,
+            placementId: placementId || '',
+            mode: 'real_ad_error_daily_once',
+            reason: 'real_ad_error_daily_once',
+            errCode: err && (err.errCode || err.code) ? Number(err.errCode || err.code) : undefined,
+            elapsedMs: Math.max(0, nowFn() - startedAtMs),
+            realAdErrorUsed: usedErr + 1,
+            realAdErrorMax: REAL_AD_ERROR_DAILY_MAX,
+            message: `驿报信号受阻，已启用今日唯一应急兜底（${usedErr + 1}/${REAL_AD_ERROR_DAILY_MAX}）`
+          });
+          return;
+        }
+        if (sv && sv.rescueVoucher && Number(sv.rescueVoucher.remaining) > 0 && opts.allowVoucherOnAdError !== false) {
+          try {
+            const SC = require('./SaveContract');
+            if (SC && typeof SC.consumeRescueVoucher === 'function') {
+              const vr = SC.consumeRescueVoucher(sv);
+              if (vr && vr.ok) {
+                finalizeRewardedWithSsv({
+                  rewarded: true,
+                  placementId: placementId || '',
+                  mode: 'voucher_error_fallback',
+                  reason: 'voucher_consumed_on_ad_error',
+                  elapsedMs: Math.max(0, nowFn() - startedAtMs),
+                  voucherRemaining: vr.remaining,
+                  message: '驿报网络异常，已核销免费救急券完成救援！'
+                });
+                return;
+              }
+            }
+          } catch (e) {}
+        }
+        finish({
+          rewarded: false,
+          placementId: placementId || '',
+          mode: 'strict_ad_error_blocked',
+          reason: 'real_ad_error_cap_exceeded',
+          errCode: err && (err.errCode || err.code) ? Number(err.errCode || err.code) : undefined,
+          realAdErrorUsed: usedErr,
+          realAdErrorMax: REAL_AD_ERROR_DAILY_MAX,
+          message: '今日离线异常救援兜底已达上限（1/1），请恢复网络后再试'
+        });
+        return;
+      }
       if (tryShareFallbackOn1004(err)) return;
       finish({
         rewarded: false,
@@ -725,6 +830,11 @@ function showBossSupplyAd(options, onResult) {
   return showRewardedPlacement('boss_supply', options, onResult);
 }
 
+function showRewardedVideo(options, onResult) {
+  const o = options || {};
+  return showRewardedPlacement(o.placementId || 'tavern_refill_ticket', o, onResult);
+}
+
 function resetInstanceForTest() {
   if (typeof activeCleanupFn === 'function') {
     activeCleanupFn();
@@ -751,8 +861,13 @@ module.exports = {
   setSsvVerifier,
   setPreviewMode,
   getBossSupplyLimit,
+  hasConfiguredRealAdUnitId,
+  getNoAdFallbackMode,
+  canShowSplashOrInterstitial,
+  isNoAdFallbackMode,
   isPreviewRewardedAdAvailable,
   showRewardedPlacement,
+  showRewardedVideo,
   showBossSupplyAd,
   resetInstanceForTest
 };

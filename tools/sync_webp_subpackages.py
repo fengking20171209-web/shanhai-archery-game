@@ -252,10 +252,9 @@ def save_webp(img, out_path, quality=82):
 
 def make_parallax_layers_from_panel(panel_img, theme_cfg, target_w, target_h, quality=80):
     """
-    将竖幅场景画作拆分为 3 层 2.5D 视差贴图：
-    - far: 远景云海山峦（含横向额外冗余宽度供视差平移，微景深柔焦）
-    - mid: 中景古木/冰柱/断碑透明剪影叠加层（透明 RGBA）
-    - near: 近景林地/雪坡/焦土地面与暗金石阶前景层（透明 RGBA）
+    保留 100% 完整高清国风原画底图：
+    - far: 完整清晰国风山水原画底图（严禁叠绘水平椭圆横梁、几何石柱或斜纹色块）
+    - mid / near: 保持注册表同尺寸纯透明占位层（由 HuntingRenderer 低透明度边缘云雾与粒子承载氛围）
     """
     base = panel_img.convert("RGB").resize((target_w, target_h), Image.Resampling.LANCZOS)
     if theme_cfg.get("colorMult") is not None:
@@ -264,123 +263,15 @@ def make_parallax_layers_from_panel(panel_img, theme_cfg, target_w, target_h, qu
         base = ImageEnhance.Brightness(base).enhance(theme_cfg["brightnessMult"])
     if theme_cfg.get("tint"):
         tr, tg, tb, ta = theme_cfg["tint"]
-        tint_layer = Image.new("RGBA", (target_w, target_h), (tr, tg, tb, ta))
-        base = Image.alpha_composite(base.convert("RGBA"), tint_layer).convert("RGB")
+        # 限制整体色调氛围轻度润色，避免压暗或遮蔽国风原画细节
+        safe_alpha = max(0, min(42, int(ta)))
+        if safe_alpha > 0:
+            tint_layer = Image.new("RGBA", (target_w, target_h), (tr, tg, tb, safe_alpha))
+            base = Image.alpha_composite(base.convert("RGBA"), tint_layer).convert("RGB")
 
-    # 1. Far layer: 完整底景微柔化 + 顶部云海大气
-    far_img = base.filter(ImageFilter.GaussianBlur(radius=0.8)).convert("RGBA")
-    far_draw = ImageDraw.Draw(far_img, "RGBA")
-    cloud_col = theme_cfg["cloudColor"]
-    for i in range(4):
-        cy = int(target_h * (0.18 + i * 0.09))
-        far_draw.ellipse(
-            (-target_w * 0.15 + i * 35, cy - 28, target_w * 1.15, cy + 32),
-            fill=(cloud_col[0], cloud_col[1], cloud_col[2], 24 + i * 6),
-        )
-    far_img = far_img.convert("RGB")
-
-    # 2. Mid layer: 透明背景中景古木/断碑/晶峰剪影
+    far_img = base
     mid_img = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
-    mid_draw = ImageDraw.Draw(mid_img, "RGBA")
-    mc = theme_cfg["midColor"]
-    mc_hi = theme_cfg["midHighlight"]
-    horizon_y = int(target_h * 0.54)
-    style = theme_cfg["style"]
-
-    if style == "forest":
-        # 青丘密林古松树干与断碑
-        pillars = [
-            (0.06, 0.22, 0.08),
-            (0.19, 0.28, 0.06),
-            (0.79, 0.26, 0.07),
-            (0.93, 0.20, 0.09),
-        ]
-        for px_r, top_r, w_r in pillars:
-            x0 = int(target_w * px_r)
-            pw = max(14, int(target_w * w_r))
-            y0 = int(target_h * top_r)
-            mid_draw.polygon(
-                [(x0, y0), (x0 + pw, y0 + 18), (x0 + pw + 12, horizon_y + 110), (x0 - 10, horizon_y + 110)],
-                fill=(mc[0], mc[1], mc[2], 195),
-            )
-            # 树冠层叠剪影
-            mid_draw.ellipse((x0 - pw * 1.4, y0 - 26, x0 + pw * 2.1, y0 + 46), fill=(mc[0], mc[1], mc[2], 175))
-            mid_draw.ellipse((x0 - pw * 0.9, y0 + 18, x0 + pw * 1.7, y0 + 78), fill=(mc_hi[0], mc_hi[1], mc_hi[2], 95))
-        # 古断碑
-        bx = int(target_w * 0.82)
-        by = int(target_h * 0.44)
-        mid_draw.polygon(
-            [(bx, by), (bx + 36, by - 12), (bx + 44, by + 110), (bx - 4, by + 110)],
-            fill=(mc[0] + 14, mc[1] + 18, mc[2] + 16, 210),
-        )
-    elif style == "ice":
-        # 昆仑冰原寒晶冰棱与雪岭峭岩
-        spires = [(0.05, 0.26, 0.14), (0.20, 0.34, 0.10), (0.78, 0.32, 0.12), (0.94, 0.24, 0.15)]
-        for px_r, top_r, w_r in spires:
-            cx = int(target_w * px_r)
-            hw = int(target_w * w_r * 0.5)
-            ty = int(target_h * top_r)
-            mid_draw.polygon([(cx, ty), (cx + hw, horizon_y + 90), (cx - hw, horizon_y + 90)], fill=(mc[0], mc[1], mc[2], 190))
-            mid_draw.polygon([(cx, ty), (cx + hw // 2, horizon_y + 90), (cx, horizon_y + 90)], fill=(mc_hi[0], mc_hi[1], mc_hi[2], 125))
-    elif style == "nether":
-        # 幽冥焦土断崖巨柱与暗火裂谷
-        for side in (0, 1):
-            if side == 0:
-                pts = [(0, int(target_h * 0.16)), (int(target_w * 0.18), int(target_h * 0.30)), (int(target_w * 0.12), horizon_y + 120), (0, horizon_y + 120)]
-            else:
-                pts = [(target_w, int(target_h * 0.14)), (int(target_w * 0.82), int(target_h * 0.28)), (int(target_w * 0.88), horizon_y + 120), (target_w, horizon_y + 120)]
-            mid_draw.polygon(pts, fill=(mc[0], mc[1], mc[2], 210))
-        # 暗红符文断柱
-        for rx in (0.14, 0.84):
-            cx = int(target_w * rx)
-            mid_draw.rectangle((cx - 12, int(target_h * 0.38), cx + 12, horizon_y + 90), fill=(mc[0], mc[1], mc[2], 220))
-            mid_draw.line([(cx, int(target_h * 0.42)), (cx, horizon_y + 50)], fill=(mc_hi[0], mc_hi[1], mc_hi[2], 170), width=3)
-    else:
-        # 通天塔【不周绝顶·万妖王座】暗金蟠龙石柱与破碎王座阶台
-        for rx in (0.09, 0.91):
-            cx = int(target_w * rx)
-            mid_draw.rectangle((cx - 24, int(target_h * 0.14), cx + 24, horizon_y + 130), fill=(mc[0], mc[1], mc[2], 225))
-            mid_draw.rectangle((cx - 28, int(target_h * 0.14), cx + 28, int(target_h * 0.18)), fill=(mc_hi[0], mc_hi[1], mc_hi[2], 215))
-            for gy in range(int(target_h * 0.22), horizon_y + 100, 36):
-                mid_draw.line([(cx - 18, gy), (cx + 18, gy + 12)], fill=(mc_hi[0], mc_hi[1], mc_hi[2], 175), width=3)
-        # 远中景暗金王座轮廓
-        cx = target_w // 2
-        ty = int(target_h * 0.28)
-        mid_draw.polygon(
-            [(cx - 90, horizon_y + 40), (cx - 65, ty + 35), (cx, ty), (cx + 65, ty + 35), (cx + 90, horizon_y + 40)],
-            fill=(mc[0], mc[1], mc[2], 135),
-        )
-        mid_draw.line(
-            [(cx - 65, ty + 35), (cx, ty), (cx + 65, ty + 35)],
-            fill=(mc_hi[0], mc_hi[1], mc_hi[2], 195),
-            width=4,
-        )
-
-    # 3. Near layer: 底部近景地面/焦土/暗金石砖前景（仅占底部 32% 保持透明中上部）
     near_img = Image.new("RGBA", (target_w, target_h), (0, 0, 0, 0))
-    near_draw = ImageDraw.Draw(near_img, "RGBA")
-    nc = theme_cfg["nearColor"]
-    nc_hi = theme_cfg["nearHighlight"]
-    ground_top = int(target_h * 0.72)
-    for y in range(ground_top, target_h):
-        ratio = (y - ground_top) / max(1, (target_h - ground_top))
-        alpha = int(min(225, 45 + ratio * 185))
-        near_draw.line([(0, y), (target_w, y)], fill=(nc[0], nc[1], nc[2], alpha))
-
-    # 近景左右暗影岩石与草丛/熔裂纹
-    near_draw.polygon(
-        [(0, int(target_h * 0.78)), (int(target_w * 0.24), int(target_h * 0.85)), (int(target_w * 0.16), target_h), (0, target_h)],
-        fill=(max(0, nc[0] - 8), max(0, nc[1] - 8), max(0, nc[2] - 8), 235),
-    )
-    near_draw.polygon(
-        [(target_w, int(target_h * 0.77)), (int(target_w * 0.76), int(target_h * 0.86)), (int(target_w * 0.84), target_h), (target_w, target_h)],
-        fill=(max(0, nc[0] - 8), max(0, nc[1] - 8), max(0, nc[2] - 8), 235),
-    )
-    for k in range(5):
-        lx = int(target_w * (0.12 + k * 0.19))
-        ly = int(target_h * (0.80 + (k % 2) * 0.05))
-        near_draw.line([(lx, ly), (lx + 38, ly + 12)], fill=(nc_hi[0], nc_hi[1], nc_hi[2], 115), width=2)
-
     return far_img, mid_img, near_img
 
 
@@ -765,12 +656,12 @@ def main():
                 rec["destination"] = dest_path
                 break
 
-    # 切分三境场景底图 + 合成营地与通天塔三层视差贴图
+    # 切分三境场景底图（精确剔除三联图白缝，100% 完整展示高清国风原画）
     scenes_im = Image.open(io.BytesIO(scenes_master_bytes)).convert("RGB")
     sw, sh = scenes_im.size
-    panel1 = scenes_im.crop((0, 0, 554, sh))
-    panel2 = scenes_im.crop((560, 0, 1110, sh))
-    panel3 = scenes_im.crop((1118, 0, sw, sh))
+    panel1 = scenes_im.crop((0, 0, 550, sh))
+    panel2 = scenes_im.crop((561, 0, 1110, sh))
+    panel3 = scenes_im.crop((1122, 0, sw, sh))
 
     # 营地底图（暖金色青松村，放入主包）
     camp_bg = panel1.resize((460, 780), Image.Resampling.LANCZOS)
@@ -779,40 +670,30 @@ def main():
     camp_bg = Image.alpha_composite(camp_bg.convert("RGBA"), camp_tint).convert("RGB")
     main_art_meta["bg_camp"] = save_webp(camp_bg, os.path.join(MAIN_ART_DIR, "bg_camp.webp"), quality=78)
 
-    # 第 1 幕青丘密林三层视差（放入主包）
+    # 第 1 幕青丘密林原画底图（放入主包，零几何色块叠加）
     a1_far, a1_mid, a1_near = make_parallax_layers_from_panel(
         panel1,
         {
             "style": "forest",
-            "colorMult": 1.08,
-            "brightnessMult": 0.94,
-            "tint": (12, 34, 28, 36),
-            "cloudColor": (196, 232, 214),
-            "midColor": (16, 36, 30),
-            "midHighlight": (64, 112, 88),
-            "nearColor": (10, 22, 18),
-            "nearHighlight": (96, 162, 118),
+            "colorMult": 1.05,
+            "brightnessMult": 0.98,
+            "tint": None,
         },
         target_w=540,
         target_h=880,
     )
-    main_art_meta["bg_act1_far"] = save_webp(a1_far, os.path.join(MAIN_ART_DIR, "bg_act1_far.webp"), quality=78)
+    main_art_meta["bg_act1_far"] = save_webp(a1_far, os.path.join(MAIN_ART_DIR, "bg_act1_far.webp"), quality=82)
     main_art_meta["bg_act1_mid"] = save_webp(a1_mid, os.path.join(MAIN_ART_DIR, "bg_act1_mid.webp"), quality=80)
     main_art_meta["bg_act1_near"] = save_webp(a1_near, os.path.join(MAIN_ART_DIR, "bg_act1_near.webp"), quality=80)
 
-    # 第 2 幕昆仑冰原三层视差（放入高清美术分包）
+    # 第 2 幕昆仑冰原原画底图（放入高清美术分包，零几何色块叠加）
     a2_far, a2_mid, a2_near = make_parallax_layers_from_panel(
         panel2,
         {
             "style": "ice",
-            "colorMult": 1.12,
-            "brightnessMult": 0.96,
-            "tint": (18, 42, 78, 42),
-            "cloudColor": (220, 240, 255),
-            "midColor": (32, 54, 84),
-            "midHighlight": (168, 218, 255),
-            "nearColor": (18, 30, 48),
-            "nearHighlight": (150, 212, 255),
+            "colorMult": 1.06,
+            "brightnessMult": 0.98,
+            "tint": None,
         },
         target_w=720,
         target_h=1180,
@@ -821,19 +702,14 @@ def main():
     hd_art_meta["bg_act2_mid"] = save_webp(a2_mid, os.path.join(HD_ART_DIR, "bg_act2_mid.webp"), quality=86)
     hd_art_meta["bg_act2_near"] = save_webp(a2_near, os.path.join(HD_ART_DIR, "bg_act2_near.webp"), quality=86)
 
-    # 第 3 幕幽冥焦土三层视差（放入高清美术分包）
+    # 第 3 幕神农幽谷原画底图（放入高清美术分包，零粉紫横梁与几何柱）
     a3_far, a3_mid, a3_near = make_parallax_layers_from_panel(
         panel3,
         {
             "style": "nether",
-            "colorMult": 1.15,
-            "brightnessMult": 0.84,
-            "tint": (62, 18, 28, 66),
-            "cloudColor": (192, 128, 168),
-            "midColor": (32, 16, 26),
-            "midHighlight": (232, 92, 64),
-            "nearColor": (18, 10, 14),
-            "nearHighlight": (224, 96, 52),
+            "colorMult": 1.06,
+            "brightnessMult": 0.94,
+            "tint": (24, 16, 36, 26),
         },
         target_w=720,
         target_h=1180,
@@ -842,19 +718,14 @@ def main():
     hd_art_meta["bg_act3_mid"] = save_webp(a3_mid, os.path.join(HD_ART_DIR, "bg_act3_mid.webp"), quality=86)
     hd_art_meta["bg_act3_near"] = save_webp(a3_near, os.path.join(HD_ART_DIR, "bg_act3_near.webp"), quality=86)
 
-    # 通天塔【不周绝顶·万妖王座】暗金场景三层视差（放入高清美术分包）
+    # 通天塔【不周绝顶】原画底图（放入高清美术分包，零土黄横条与深褐石柱）
     tw_far, tw_mid, tw_near = make_parallax_layers_from_panel(
         panel3,
         {
             "style": "tower",
-            "colorMult": 1.05,
-            "brightnessMult": 0.72,
-            "tint": (48, 28, 14, 98),
-            "cloudColor": (218, 172, 96),
-            "midColor": (28, 18, 14),
-            "midHighlight": (236, 184, 76),
-            "nearColor": (16, 11, 10),
-            "nearHighlight": (244, 178, 64),
+            "colorMult": 1.04,
+            "brightnessMult": 0.88,
+            "tint": (36, 22, 12, 34),
         },
         target_w=760,
         target_h=1240,

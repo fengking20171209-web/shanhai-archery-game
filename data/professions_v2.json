@@ -67,7 +67,7 @@
       {
         "recipeId": "bow_step_20",
         "name": "寒铁·落雁重弓",
-        "tierLevel": 20,
+        "tierLevel": 15,
         "costMaterials": { "ore_cold_iron": 6 },
         "costGold": 80,
         "item": {
@@ -83,7 +83,7 @@
       {
         "recipeId": "bow_step_40",
         "name": "赤铜·裂云神弓",
-        "tierLevel": 40,
+        "tierLevel": 22,
         "costMaterials": { "ore_crimson_copper": 6, "ore_cold_iron": 4 },
         "costGold": 180,
         "item": {
@@ -99,7 +99,7 @@
       {
         "recipeId": "bow_step_60",
         "name": "不周·陨铁镇岳弓",
-        "tierLevel": 60,
+        "tierLevel": 30,
         "costMaterials": { "ore_buzhou_meteor": 4, "ore_crimson_copper": 4 },
         "costGold": 320,
         "item": {

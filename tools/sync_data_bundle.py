@@ -23,13 +23,14 @@ def sync_bundle():
     out_path = os.path.join(data_dir, "DataBundle.js")
     body = (
         "// Auto-synced from data/*.json for WeChat MiniProgram runtime compatibility\n"
-        "module.exports = "
-        + json.dumps(payload, ensure_ascii=False, indent=2)
+        "module.exports="
+        + json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         + ";\n"
     )
     with open(out_path, "w", encoding="utf-8", newline="\n") as f:
         f.write(body)
-    print(f"Synced DataBundle.js ({len(body)} bytes)")
+    byte_len = len(body.encode("utf-8"))
+    print(f"Synced DataBundle.js ({byte_len} UTF-8 bytes, {byte_len / 1024:.2f} KB)")
 
 
 if __name__ == "__main__":

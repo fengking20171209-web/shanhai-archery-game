@@ -45,6 +45,7 @@ ALLOWED_PRIVACY_DECLARATION = {
         "createCanvas",
         "createOffscreenCanvas",
         "createImage",
+        "createGameClubButton",
         "createInnerAudioContext",
         "setInnerAudioOption",
         "onAudioInterruptionBegin",
@@ -86,7 +87,7 @@ def strip_js_comments(src):
 
 def scan_privacy_apis():
     target_files = [os.path.join(ROOT, "game.js")]
-    for sub in ("core", "subpackages"):
+    for sub in ("core", "subpackages", "pkg_tavern", "pkg_loot"):
         base = os.path.join(ROOT, sub)
         if not os.path.isdir(base):
             continue

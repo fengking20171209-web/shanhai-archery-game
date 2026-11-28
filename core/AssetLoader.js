@@ -1,5 +1,6 @@
 const PlatformAdapter = require('./PlatformAdapter');
 const AudioManager = require('./AudioManager');
+const DiabloWeChatVfxKernel = require('./DiabloWeChatVfxKernel');
 
 /**
  * 《山海猎魂录》v1.1.0 WebP 资源与双分包热加载器（纯 CommonJS / 零浏览器关键字）
@@ -12,7 +13,9 @@ const AudioManager = require('./AudioManager');
 
 const SUBPACKAGE_STATES = {
   pkg_art_hd: { name: 'pkg_art_hd', status: 'idle', ready: false, progress: 0, error: '' },
-  pkg_audio: { name: 'pkg_audio', status: 'idle', ready: false, progress: 0, error: '' }
+  pkg_audio: { name: 'pkg_audio', status: 'idle', ready: false, progress: 0, error: '' },
+  pkg_tavern: { name: 'pkg_tavern', status: 'idle', ready: false, progress: 0, error: '' },
+  pkg_loot: { name: 'pkg_loot', status: 'idle', ready: false, progress: 0, error: '' }
 };
 
 // 全量 54 张真实入包/分包 WebP 元数据表（由 tools/sync_webp_subpackages.py 核验实测宽高同步）
@@ -111,6 +114,21 @@ const SEMANTIC_KEY_MAP = {
   obsidian_stone_elite: 'beast_shikui',
   treasure_red_fox: 'beast_chili',
 
+  // V1.0 第一人称纵深三梯队（100% 复用现有 WebP 贴图，零新增外部文件）
+  forest_demon_archer: 'beast_shanxiao',
+  stone_shanxiao: 'beast_muke',
+  blood_wolf: 'beast_shuanglang',
+  crag_black_bear: 'boss_xiong',
+  frost_wing_bat: 'beast_bifang',
+  frost_wraith: 'beast_qingshe',
+  snow_white_wolf: 'beast_shuanglang',
+  tundra_giant_ape: 'beast_shikui',
+  bog_poison_toad: 'beast_yezhu',
+  miasma_wraith: 'beast_muke',
+  thorn_spider: 'beast_mingshe',
+  molten_beetle: 'beast_yezhu',
+  gorge_berserk_savage: 'boss_yerenwang',
+
   iron_bear_king: 'boss_xiong',
   sky_eagle_king: 'boss_diao',
   flame_yeti_king: 'boss_yerenwang',
@@ -146,7 +164,23 @@ const PARALLAX_THEME_MAP = {
 
 const imageCache = {};
 const whiteFlashCache = {};
+const statusVariantCache = {};
+const subpackageExports = {};
 const VIGNETTE_CACHE_MAX = 8;
+
+function registerSubpackageExport(n, m) { if (n && m) subpackageExports[String(n)] = m; }
+function getSubpackageExport(n) {
+  const k = String(n || '');
+  if (subpackageExports[k]) return subpackageExports[k];
+  if (!PlatformAdapter.hasWx() && typeof process !== 'undefined' && process && process.versions && process.versions.node && (k === 'pkg_tavern' || k === 'pkg_loot')) {
+    try {
+      const m = require(['..', k, 'game'].join('/'));
+      if (k === 'pkg_tavern' && m && m.TavernSystem) return (subpackageExports[k] = m.TavernSystem);
+      if (k === 'pkg_loot' && m) return (subpackageExports[k] = m);
+    } catch (e) {}
+  }
+  return null;
+}
 const vignetteCache = new Map();
 
 function resolveAssetKey(rawKey) {
@@ -180,8 +214,15 @@ function resolveEffectiveSpec(rawKey) {
 }
 
 /**
- * 怪物/首领贴图首次就绪时，通过离屏画布 source-atop 预生成半分辨率纯白剪影图（供 75ms 受击白闪）
+ * 怪物/首领贴图首次就绪时，统一调用 DiabloWeChatVfxKernel.bakeStatusVariant('source-atop')
+ * 一次性预烘焙纯白受击剪影与冰冻/中毒/石化状态精灵缓存（零运行时滤镜）
  */
+const STATUS_TINT_MAP = {
+  frozen: 'rgba(104, 212, 255, 0.58)',
+  poison: 'rgba(64, 224, 118, 0.54)',
+  petrify: 'rgba(110, 118, 130, 0.72)'
+};
+
 function buildWhiteFlashSilhouette(cacheKey, img, spec) {
   if (!img) return null;
   if (Object.prototype.hasOwnProperty.call(whiteFlashCache, cacheKey)) {
@@ -194,38 +235,56 @@ function buildWhiteFlashSilhouette(cacheKey, img, spec) {
   const halfW = Math.max(24, Math.round(srcW * 0.5));
   const halfH = Math.max(24, Math.round(srcH * 0.5));
 
-  const oc = PlatformAdapter.createOffscreenCanvas(halfW, halfH);
-  if (!oc || typeof oc.getContext !== 'function') {
-    whiteFlashCache[cacheKey] = null;
-    return null;
-  }
-  try {
-    const octx = oc.getContext('2d');
-    if (!octx) {
-      whiteFlashCache[cacheKey] = null;
-      return null;
+  let whiteCanvas = DiabloWeChatVfxKernel.bakeStatusVariant(img, 0, 0, srcW, srcH, halfW, halfH, '#ffffff');
+  if (!whiteCanvas) {
+    const oc = PlatformAdapter.createOffscreenCanvas(halfW, halfH);
+    if (oc && typeof oc.getContext === 'function') {
+      try {
+        const octx = oc.getContext('2d');
+        if (octx) {
+          octx.clearRect(0, 0, halfW, halfH);
+          octx.drawImage(img, 0, 0, halfW, halfH);
+          octx.globalCompositeOperation = 'source-atop';
+          octx.fillStyle = '#ffffff';
+          octx.fillRect(0, 0, halfW, halfH);
+          octx.globalCompositeOperation = 'source-over';
+          whiteCanvas = oc;
+        }
+      } catch (err) {
+        whiteCanvas = null;
+      }
     }
-    octx.clearRect(0, 0, halfW, halfH);
-    octx.drawImage(img, 0, 0, halfW, halfH);
-    octx.globalCompositeOperation = 'source-atop';
-    octx.fillStyle = '#ffffff';
-    octx.fillRect(0, 0, halfW, halfH);
-    octx.globalCompositeOperation = 'source-over';
-    whiteFlashCache[cacheKey] = oc;
-    return oc;
-  } catch (err) {
-    whiteFlashCache[cacheKey] = null;
-    return null;
   }
+  whiteFlashCache[cacheKey] = whiteCanvas || null;
+  if (!statusVariantCache[cacheKey]) {
+    const stScale = Math.min(0.5, 128 / Math.max(srcW, srcH, 1));
+    const stW = Math.max(24, Math.round(srcW * stScale));
+    const stH = Math.max(24, Math.round(srcH * stScale));
+    const variants = {};
+    const sk = Object.keys(STATUS_TINT_MAP);
+    for (let i = 0; i < sk.length; i += 1) {
+      const k = sk[i];
+      variants[k] = DiabloWeChatVfxKernel.bakeStatusVariant(img, 0, 0, srcW, srcH, stW, stH, STATUS_TINT_MAP[k]);
+    }
+    statusVariantCache[cacheKey] = variants;
+  }
+  return whiteFlashCache[cacheKey];
 }
 
 /**
- * 渲染帧严格只读读取预烘焙白闪离屏画布，严禁在渲染阶段懒创建离屏 Canvas
+ * 渲染帧严格只读读取预烘焙白闪与异常状态离屏画布，严禁在渲染阶段懒创建离屏画布或使用滤镜
  */
 function getWhiteFlashCanvas(rawKey) {
   const eff = resolveEffectiveSpec(rawKey);
   if (!eff) return null;
   return whiteFlashCache[eff.key] || null;
+}
+
+function getStatusVariantCanvas(rawKey, statusName) {
+  const eff = resolveEffectiveSpec(rawKey);
+  if (!eff || !statusName) return null;
+  const map = statusVariantCache[eff.key];
+  return (map && map[statusName]) || null;
 }
 
 function loadImageRecord(canvasNode, spec) {
@@ -294,13 +353,14 @@ function resolveParallaxLayers(canvasNode, themeKey) {
 }
 
 /**
- * 离屏径向暗角遮罩缓存（屏幕四周 alpha 0.42，聚光中央凶兽与暗金箭轨）
+ * 离屏边缘低透明氛围暗角缓存（边缘 alpha 严格不超过 0.18，100% 完整保留中央高清国风原画）
  */
 function getVignetteOverlay(width, height, edgeAlpha) {
-  // 半分辨率离屏径向暗角缓存：视觉无损且填充率降低 75%，确保低端机与软件渲染稳定 60 FPS
+  // 半分辨率离屏边缘柔雾缓存：视觉无损且填充率降低 75%，确保低端机与软件渲染稳定 60 FPS
   const w = Math.max(48, Math.round((Number(width) || 390) * 0.5));
   const h = Math.max(48, Math.round((Number(height) || 844) * 0.5));
-  const alpha = typeof edgeAlpha === 'number' ? edgeAlpha : 0.42;
+  const rawAlpha = typeof edgeAlpha === 'number' ? edgeAlpha : 0.15;
+  const alpha = Math.max(0, Math.min(0.18, rawAlpha));
   const key = `${w}x${h}_${alpha.toFixed(2)}`;
   if (vignetteCache.has(key)) {
     const hit = vignetteCache.get(key);
@@ -325,12 +385,12 @@ function getVignetteOverlay(width, height, edgeAlpha) {
     const octx = oc.getContext('2d');
     if (!octx) return cacheVignette(null);
     const cx = w * 0.5;
-    const cy = h * 0.46;
-    const innerR = Math.min(w, h) * 0.28;
-    const outerR = Math.hypot(w * 0.55, h * 0.58);
+    const cy = h * 0.48;
+    const innerR = Math.min(w, h) * 0.38;
+    const outerR = Math.hypot(w * 0.56, h * 0.58);
     const grad = octx.createRadialGradient(cx, cy, innerR, cx, cy, outerR);
     grad.addColorStop(0, 'rgba(6, 7, 10, 0)');
-    grad.addColorStop(0.55, `rgba(6, 7, 10, ${(alpha * 0.35).toFixed(3)})`);
+    grad.addColorStop(0.68, `rgba(6, 7, 10, ${(alpha * 0.25).toFixed(3)})`);
     grad.addColorStop(1, `rgba(4, 5, 8, ${alpha.toFixed(3)})`);
     octx.fillStyle = grad;
     octx.fillRect(0, 0, w, h);
@@ -420,19 +480,48 @@ function prewarmMainAssets(canvasNode) {
   prewarmGroup(canvasNode, 'main');
 }
 
+const SUBPACKAGE_WAITERS = Object.create(null);
+
+function flushSubpackageWaiters(name, payload) {
+  const list = SUBPACKAGE_WAITERS[name];
+  SUBPACKAGE_WAITERS[name] = [];
+  if (!Array.isArray(list)) return;
+  for (let i = 0; i < list.length; i += 1) {
+    try { list[i](payload); } catch (e) {}
+  }
+}
+
 function loadSingleSubpackage(name, canvasNode, onDone) {
   const st = SUBPACKAGE_STATES[name];
   if (!st) {
     if (typeof onDone === 'function') onDone({ ok: false, name });
     return;
   }
-  if (st.ready) {
+  const needsCodeExport = name === 'pkg_tavern' || name === 'pkg_loot';
+  if (st.ready && (!needsCodeExport || Boolean(getSubpackageExport(name)))) {
     if (typeof onDone === 'function') onDone({ ok: true, name, cached: true });
+    return;
+  }
+
+  if (!Array.isArray(SUBPACKAGE_WAITERS[name])) {
+    SUBPACKAGE_WAITERS[name] = [];
+  }
+  if (typeof onDone === 'function') {
+    SUBPACKAGE_WAITERS[name].push(onDone);
+  }
+  if (st.status === 'loading') {
     return;
   }
 
   st.status = 'loading';
   const markReady = () => {
+    if (needsCodeExport && !getSubpackageExport(name)) {
+      st.status = 'fallback';
+      st.ready = false;
+      st.error = 'subpackage_export_missing';
+      flushSubpackageWaiters(name, { ok: false, name, error: st.error });
+      return;
+    }
     st.status = 'ready';
     st.ready = true;
     st.progress = 100;
@@ -440,10 +529,23 @@ function loadSingleSubpackage(name, canvasNode, onDone) {
     if (name === 'pkg_audio') {
       AudioManager.setSubpackageReady('pkg_audio', true);
     }
-    if (name === 'pkg_art_hd' && canvasNode) {
-      prewarmGroup(canvasNode, 'pkg_art_hd');
+    if (name === 'pkg_tavern') {
+      AudioManager.setSubpackageReady('pkg_tavern', true);
     }
-    if (typeof onDone === 'function') onDone({ ok: true, name });
+    if (name === 'pkg_art_hd') {
+      if (canvasNode) prewarmGroup(canvasNode, 'pkg_art_hd');
+      DiabloWeChatVfxKernel.getShared().syncSubpackageHd(canvasNode, (c) => PlatformAdapter.createImage(c));
+    }
+    if (name === 'pkg_loot') {
+      const exp = getSubpackageExport('pkg_loot');
+      if (exp && exp.LootLockerCeremony && typeof exp.LootLockerCeremony.resetFailedSprites === 'function') {
+        exp.LootLockerCeremony.resetFailedSprites();
+      }
+      if (exp && exp.HearthstonePortraitSystem && typeof exp.HearthstonePortraitSystem.resetFailedSprites === 'function') {
+        exp.HearthstonePortraitSystem.resetFailedSprites();
+      }
+    }
+    flushSubpackageWaiters(name, { ok: true, name });
   };
 
   if (!PlatformAdapter.hasWx()) {
@@ -476,7 +578,7 @@ function loadSingleSubpackage(name, canvasNode, onDone) {
           st.status = 'fallback';
           st.ready = false;
           st.error = (err && err.errMsg) ? String(err.errMsg) : 'load_failed';
-          if (typeof onDone === 'function') onDone({ ok: false, name, error: st.error });
+          flushSubpackageWaiters(name, { ok: false, name, error: st.error });
         }
       });
       if (task && typeof task.onProgressUpdate === 'function') {
@@ -489,15 +591,62 @@ function loadSingleSubpackage(name, canvasNode, onDone) {
       return;
     } catch (err) {
       st.status = 'fallback';
+      st.ready = false;
       st.error = String(err && err.message ? err.message : err);
+      flushSubpackageWaiters(name, { ok: false, name, error: st.error });
+      return;
     }
   }
 
+  if (
+    needsCodeExport
+    && !getSubpackageExport(name)
+    && typeof process !== 'undefined'
+    && process
+    && process.versions
+    && process.versions.node
+  ) {
+    try { require(['..', name, 'game'].join('/')); } catch (e) {}
+  }
+
+  if (needsCodeExport && !getSubpackageExport(name)) {
+    st.status = 'fallback';
+    st.ready = false;
+    st.error = 'loadSubpackage_unavailable';
+    flushSubpackageWaiters(name, { ok: false, name, error: st.error });
+    return;
+  }
   markReady();
 }
 
+const CHAPTER_PACK_STATES = {
+  pkg_ch2_beiming: { id: 'pkg_ch2_beiming', title: '北冥玄冰卷', minStage: 7, maxStage: 11, preloadStage: 6, backingPkg: 'pkg_art_hd' },
+  pkg_ch3_kunlun: { id: 'pkg_ch3_kunlun', title: '昆仑赤焰卷', minStage: 12, maxStage: 15, preloadStage: 11, backingPkg: 'pkg_art_hd' }
+};
+
+function preloadChapterForStage(stageLevel, canvasNode) {
+  const stg = Math.max(1, Math.floor(Number(stageLevel) || 1));
+  if (stg >= 6) {
+    loadSingleSubpackage('pkg_art_hd', canvasNode);
+    loadSingleSubpackage('pkg_audio', canvasNode);
+  }
+  return getChapterPackState(stg);
+}
+
+function getChapterPackState(stageLevel) {
+  const stg = Math.max(1, Math.floor(Number(stageLevel) || 1));
+  const hdReady = isSubpackageReady('pkg_art_hd');
+  if (stg >= 12) {
+    return { chapterPack: 'pkg_ch3_kunlun', title: '昆仑赤焰卷', ready: hdReady, silhouetteFallback: !hdReady };
+  }
+  if (stg >= 7) {
+    return { chapterPack: 'pkg_ch2_beiming', title: '北冥玄冰卷', ready: hdReady, silhouetteFallback: !hdReady };
+  }
+  return { chapterPack: 'main_ch1', title: '青丘密林卷', ready: true, silhouetteFallback: false };
+}
+
 function prewarmSubpackages(canvasNode, onAllSettled) {
-  const names = ['pkg_art_hd', 'pkg_audio'];
+  const names = ['pkg_art_hd', 'pkg_audio', 'pkg_loot'];
   let remaining = names.length;
   const results = {};
   for (let i = 0; i < names.length; i += 1) {
@@ -515,7 +664,9 @@ function prewarmSubpackages(canvasNode, onAllSettled) {
 function getSubpackageStatusSnapshot() {
   return {
     pkg_art_hd: Object.assign({}, SUBPACKAGE_STATES.pkg_art_hd),
-    pkg_audio: Object.assign({}, SUBPACKAGE_STATES.pkg_audio)
+    pkg_audio: Object.assign({}, SUBPACKAGE_STATES.pkg_audio),
+    pkg_tavern: Object.assign({}, SUBPACKAGE_STATES.pkg_tavern),
+    pkg_loot: Object.assign({}, SUBPACKAGE_STATES.pkg_loot)
   };
 }
 
@@ -543,6 +694,8 @@ function resetLoaderCache() {
   for (let i = 0; i < ik.length; i += 1) delete imageCache[ik[i]];
   const wk = Object.keys(whiteFlashCache);
   for (let i = 0; i < wk.length; i += 1) delete whiteFlashCache[wk[i]];
+  const sk = Object.keys(statusVariantCache);
+  for (let i = 0; i < sk.length; i += 1) delete statusVariantCache[sk[i]];
   vignetteCache.clear();
   SUBPACKAGE_STATES.pkg_art_hd.ready = false;
   SUBPACKAGE_STATES.pkg_art_hd.status = 'idle';
@@ -550,7 +703,14 @@ function resetLoaderCache() {
   SUBPACKAGE_STATES.pkg_audio.ready = false;
   SUBPACKAGE_STATES.pkg_audio.status = 'idle';
   SUBPACKAGE_STATES.pkg_audio.progress = 0;
+  SUBPACKAGE_STATES.pkg_tavern.ready = false;
+  SUBPACKAGE_STATES.pkg_tavern.status = 'idle';
+  SUBPACKAGE_STATES.pkg_tavern.progress = 0;
+  SUBPACKAGE_STATES.pkg_loot.ready = false;
+  SUBPACKAGE_STATES.pkg_loot.status = 'idle';
+  SUBPACKAGE_STATES.pkg_loot.progress = 0;
   AudioManager.setSubpackageReady('pkg_audio', false);
+  AudioManager.setSubpackageReady('pkg_tavern', false);
 }
 
 module.exports = {
@@ -564,12 +724,18 @@ module.exports = {
   resolveSprite,
   resolveParallaxLayers,
   getWhiteFlashCanvas,
+  getStatusVariantCanvas,
   getVignetteOverlay,
   computeCalibratedHitboxes,
   prewarmMainAssets,
   prewarmSubpackages,
   loadSingleSubpackage,
+  CHAPTER_PACK_STATES,
+  preloadChapterForStage,
+  getChapterPackState,
   getSubpackageStatusSnapshot,
+  registerSubpackageExport,
+  getSubpackageExport,
   getCacheStats,
   resetLoaderCache
 };
