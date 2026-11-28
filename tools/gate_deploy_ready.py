@@ -1134,15 +1134,17 @@ SaveContract.setDifficulty(bondSave, 'normal');
 assert(SaveContract.computeEffectiveStats(bondSave).mf >= 0, 'V2.0 Normal realm MF must compute cleanly');
 SaveContract.setDifficulty(bondSave, 'hell');
 
-// (e) 老胡知己降低铁匠锻造铜钱消耗 & 江畔渔翁同心提升灵饵双倍产出
+// (e) 老胡知己降低铁匠修缮/打孔铜钱消耗 & 纯粹铁匠三部位打孔锁 & 江畔渔翁同心提升灵饵双倍产出
+const PureBlacksmithV2 = require('./pkg_loot/PureBlacksmithV2');
+assert.strictEqual(DataRegistry.getEquipmentSeed().blueprints.length, 0, 'All forging blueprints must be deleted in V2');
 StoryEngine.addBondAffinity(bondSave, 'tieshou_laohu', 40);
-bondSave.essence = 10;
-bondSave.gold = 200;
-const bpGoldCfg = DataRegistry.getEquipmentSeed().blueprints.find((b) => b.blueprintId === 'bp_gold_wolf_quiver');
-const goldBeforeCraft = bondSave.gold;
-const craftRes = SaveContract.craftFromBlueprint(bondSave, 'bp_gold_wolf_quiver');
-assert.strictEqual(craftRes.ok, true);
-assert(goldBeforeCraft - bondSave.gold < bpGoldCfg.goldCost, 'Lao Hu bond must discount smith blueprint gold cost');
+bondSave.equipped.mainHand = { instanceId: 'rep_bow', uid: 'rep_bow', name: '穿云弓', slot: 'mainHand', subType: 'two_hand_bow', rarity: 'rare', maxDurability: 50, durability: 20, stats: { atk: 30 } };
+bondSave.gold = 500;
+const repRes = PureBlacksmithV2.repairAllEquipment(bondSave);
+assert.strictEqual(repRes.ok, true);
+assert(repRes.goldCost < 30 * 4, 'Lao Hu bond must discount smith repair copper cost');
+bondSave.equipped.offHand = { instanceId: 'forbid_q', uid: 'forbid_q', name: '神机囊', slot: 'offHand', subType: 'quiver', rarity: 'unique', maxSockets: 0, stats: { atk: 10 } };
+assert.strictEqual(PureBlacksmithV2.punchSocketOnItem(bondSave, { slot: 'offHand' }).ok, false, 'Quiver must strictly forbid socketing');
 
 StoryEngine.addBondAffinity(bondSave, 'river_fisher', 75);
 bondSave.materials.meat_hare = 2;
@@ -1178,9 +1180,11 @@ forgeGame.cursor = 52;
 const masterForge = CampMinigames.strikeForgeHammer(forgeGame);
 assert.strictEqual(masterForge.completed, true);
 assert.strictEqual(masterForge.gradeLabel, '巧夺天工');
-const forgedCraftRes = SaveContract.craftFromBlueprint(mgSave, 'bp_gold_wolf_quiver', masterForge);
-assert.strictEqual(forgedCraftRes.ok, true);
-assert((forgedCraftRes.crafted.stats.armorPen || 0) >= 6, 'Master forged item must gain bonus armorPen affix');
+mgSave.materials.item_tiangong_chisel = 1;
+mgSave.equipped.head = { instanceId: 'sock_h', uid: 'sock_h', name: '龙鳞冠', slot: 'head', subType: 'head', rarity: 'rare', maxSockets: 1, sockets: 0, stats: { defense: 30 } };
+const sockRes = PureBlacksmithV2.punchSocketOnItem(mgSave, { slot: 'head' });
+assert.strictEqual(sockRes.ok, true, 'Head slot must allow 1 socket punch');
+assert.strictEqual(mgSave.equipped.head.sockets, 1);
 
 const skipForge = CampMinigames.skipForgeGame(CampMinigames.createForgeGame('bp_gold_wolf_quiver', 'atk'));
 assert.strictEqual(skipForge.completed, true);
@@ -1266,8 +1270,9 @@ assert.strictEqual(hareUnlock.ok, true);
 assert.strictEqual(mgSave.bestiary.unlocked.wild_hare, true);
 
 // 验证行囊器械百炼精炼词缀写入
-const bagBowId = forgedCraftRes.crafted.instanceId;
-const preTemperAtk = forgedCraftRes.crafted.stats.atk;
+mgSave.bagEquipment.push({ instanceId: 'temper_bow_1', uid: 'temper_bow_1', name: '穿云弓', slot: 'mainHand', subType: 'two_hand_bow', rarity: 'rare', stats: { atk: 32 } });
+const bagBowId = 'temper_bow_1';
+const preTemperAtk = 32;
 const temperRes = CampMinigames.temperBagEquipment(mgSave, bagBowId, masterForge);
 assert.strictEqual(temperRes.ok, true);
 assert(temperRes.item.stats.atk > preTemperAtk, 'Tempering bag equipment must increase weapon stats');

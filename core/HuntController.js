@@ -5580,6 +5580,10 @@ function createHuntController(deps) {
         }
 
         SaveContract.consumeRoundBuffAfterHunt(save);
+        const pkgAfterHunt = AssetLoader.getSubpackageExport('pkg_loot');
+        if (pkgAfterHunt && pkgAfterHunt.GhostMerchantSystem && typeof pkgAfterHunt.GhostMerchantSystem.markPostHuntFreeRefresh === 'function') {
+          pkgAfterHunt.GhostMerchantSystem.markPostHuntFreeRefresh(save);
+        }
 
         save.statsRecord.roundsPlayed = (save.statsRecord.roundsPlayed || 0) + 1;
         if (st.bossDefeated) {

@@ -26,6 +26,10 @@ const MartialArts = require('../core/MartialArts');
 const AutoEquipSystem = require('../core/AutoEquipSystem');
 const ShanhaiGuideSystem = require('./ShanhaiGuideSystem');
 const DiabloSlateSystem = require('./DiabloSlateSystem');
+const PureBlacksmithV2 = require('./PureBlacksmithV2');
+const KunlunCubeSystem = require('./KunlunCubeSystem');
+const GhostMerchantSystem = require('./GhostMerchantSystem');
+const CampaignFourActsV2 = require('./CampaignFourActsV2');
 
 const DIFFICULTY_OPTIONS = [
   { key: 'normal', label: '凡境', desc: '一至二十七级 · 初涉山海' },
@@ -2391,15 +2395,163 @@ function createCampModalRenderers(env) {
       y = renderForgeDropRateDisclosure(ctx, rect, y, fillRoundRect);
     }
 
-    const qE = Math.floor(Number(save.materials && save.materials.forge_quench_essence) || 0), iC = Math.floor(Number(save.materials && save.materials.refined_iron) || 0);
-    (SaveContract.TAVERN_FORGE_RECIPES || []).forEach((tr) => {
-      const bp = Math.floor(Number(save.materials && save.materials[tr.blueprintId]) || 0), ok = bp >= tr.blueprintCost && qE >= tr.quenchCost && iC >= tr.ironCost;
-      fillRoundRect(ctx, rect.x, y, rect.w, 46, 8, 'rgba(30,26,22,0.92)', ok ? '#ffd479' : 'rgba(130,120,108,0.36)', 1);
-      ctx.save(); ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillStyle = tr.rarity === 'rare' ? '#ffd84d' : '#70b8ff'; ctx.font = 'bold 11px sans-serif';
-      ctx.fillText(`${tr.name}(图×${bp}) · ${tr.desc}`, rect.x + 8, y + 15, rect.w - 82); ctx.restore();
-      drawButton(`tavern_forge_${tr.id}`, rect.x + rect.w - 70, y + 9, 62, 28, '百炼出炉', { disabled: !ok, bg: 'rgba(156,58,24,0.96)', border: '#ffd86b', fontSize: 10, clipRect: rect, onTap: () => { const o = SaveContract.craftFromTavernBlueprint(save, tr.id); if (o.ok) AudioManager.play('hit_crit'); showToast(o.message); } });
-      y += 52;
+    // 1. 纯粹铁匠核心功能一：全身披挂修缮 & 闲置拆解（产出玄铁精粹）
+    const essCnt = Math.floor(Number(save.materials && save.materials.item_xuantie_essence) || 0);
+    const chiselCnt = Math.floor(Number(save.materials && save.materials.item_tiangong_chisel) || 0);
+    fillRoundRect(ctx, rect.x, y, rect.w, 66, 9, 'rgba(28, 24, 20, 0.94)', '#D8AE5E', 1.2);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#FFE29A';
+    ctx.font = 'bold 12px serif';
+    ctx.fillText('修缮披挂与凡品拆解（零锻造图纸 · 纯粹刷宝）', rect.x + 10, y + 8);
+    ctx.fillStyle = '#CBD5E1';
+    ctx.font = '10px sans-serif';
+    ctx.fillText(`玄铁精粹 ×${essCnt} · 天工凿 ×${chiselCnt}`, rect.x + 10, y + 28);
+    ctx.restore();
+    drawButton('smith_repair_all_btn', rect.x + rect.w - 142, y + 19, 64, 28, '修缮全身', {
+      bg: 'rgba(36, 86, 62, 0.95)',
+      border: '#7BDCB5',
+      fontSize: 10,
+      clipRect: rect,
+      onTap: () => {
+        const r = PureBlacksmithV2.repairAllEquipment(save);
+        if (r.ok) AudioManager.play('smith_hammer');
+        showToast(r.message);
+      }
     });
+    drawButton('smith_salvage_btn', rect.x + rect.w - 72, y + 19, 64, 28, '拆解精粹', {
+      bg: 'rgba(138, 52, 26, 0.95)',
+      border: '#FFD479',
+      fontSize: 10,
+      clipRect: rect,
+      onTap: () => {
+        const r = PureBlacksmithV2.salvageBagItemForEssence(save);
+        if (r.ok) AudioManager.play('smith_hammer');
+        showToast(r.message);
+      }
+    });
+    y += 74;
+
+    // 2. 纯粹铁匠核心功能二：【神炉注灵】（每境首通第一幕赠 1 次，白装点化为高四级 3~6 词缀黄装）
+    const imbueLeft = PureBlacksmithV2.getAvailableImbueCharges(save);
+    fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(38, 22, 24, 0.95)', imbueLeft > 0 ? '#FFD84D' : 'rgba(148, 132, 118, 0.45)', 1.2);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#FFE49E';
+    ctx.font = 'bold 12px serif';
+    ctx.fillText(`【神炉注灵】· 本境剩余次数：${imbueLeft}`, rect.x + 10, y + 8);
+    ctx.fillStyle = '#B8C4D4';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('将行囊白色底材点化为角色等级加四的亮金黄装', rect.x + 10, y + 29, rect.w - 94);
+    ctx.restore();
+    drawButton('smith_imbue_white_btn', rect.x + rect.w - 78, y + 16, 68, 28, '神炉注灵', {
+      disabled: imbueLeft <= 0,
+      bg: 'rgba(164, 58, 24, 0.96)',
+      border: '#FFD84D',
+      fontSize: 11,
+      clipRect: rect,
+      onTap: () => {
+        const r = PureBlacksmithV2.imbueWhiteEquipmentToRare(save);
+        if (r.ok) AudioManager.play('sky_beam');
+        showToast(r.message);
+      }
+    });
+    y += 68;
+
+    // 第四幕【碎魂神炉】敲碎魔石快捷台
+    const curRealm = ['normal', 'nightmare', 'hell'].includes(save.difficulty) ? save.difficulty : 'normal';
+    const sfUnlocked = Boolean(save.progression && save.progression.soulforgeUnlockedByRealm && save.progression.soulforgeUnlockedByRealm[curRealm]);
+    const sfSmashed = Boolean(save.progression && save.progression.soulforgeSmashedByRealm && save.progression.soulforgeSmashedByRealm[curRealm]);
+    if (sfUnlocked && !sfSmashed) {
+      fillRoundRect(ctx, rect.x, y, rect.w, 56, 9, 'rgba(58, 18, 16, 0.96)', '#FF8C42', 1.4);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#FFD875';
+      ctx.font = 'bold 12px serif';
+      ctx.fillText('【碎魂神炉】敲碎魔石（绝境首敲必爆双完美宝石与天工凿）', rect.x + 10, y + 10, rect.w - 94);
+      ctx.restore();
+      drawButton('smith_smash_soulforge_btn', rect.x + rect.w - 78, y + 14, 68, 28, '重锤碎石', {
+        bg: 'rgba(182, 42, 24, 0.96)',
+        border: '#FFE28A',
+        fontSize: 11,
+        clipRect: rect,
+        onTap: () => {
+          const r = CampaignFourActsV2.smashSoulforgeStone(save);
+          if (r.ok) {
+            SaveContract.persistSave(save);
+            AudioManager.play('sky_beam');
+          }
+          showToast(r.message);
+        }
+      });
+      y += 64;
+    }
+
+    // 3. 纯粹铁匠核心功能三：严苛三部位打孔与五阶宝石镶嵌（仅头冠、身甲、正手弓弩限 1 孔；副手箭袋与其余六部位锁死 0 孔）
+    fillRoundRect(ctx, rect.x, y, rect.w, 24, 6, 'rgba(20, 24, 32, 0.92)', 'rgba(216, 174, 94, 0.45)', 1);
+    ctx.save();
+    ctx.fillStyle = '#E8C57B';
+    ctx.font = 'bold 10.5px serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('严苛三部位打孔镶嵌（仅头冠/身甲/正手弓限1孔 · 箭袋与首饰禁打孔）', rect.x + 8, y + 12.2, rect.w - 16);
+    ctx.restore();
+    y += 30;
+
+    const threeSlots = [
+      { slot: 'mainHand', label: '正手弓弩' },
+      { slot: 'head', label: '头部冠胄' },
+      { slot: 'chest', label: '胸部身甲' }
+    ];
+    const matsNow = save.materials || {};
+    const firstGemKey = Object.keys(matsNow).find((k) => /^gem_[a-z]+_t[1-5]$/.test(k) && matsNow[k] > 0) || '';
+    for (let si = 0; si < threeSlots.length; si += 1) {
+      const sp = threeSlots[si];
+      const eqIt = save.equipped && save.equipped[sp.slot];
+      const hasHole = Boolean(eqIt && (Number(eqIt.sockets) || 0) >= 1);
+      const hasGem = Boolean(eqIt && ((Array.isArray(eqIt.socketedGems) && eqIt.socketedGems.length > 0) || eqIt.socketedGem));
+      fillRoundRect(ctx, rect.x, y, rect.w, 54, 8, 'rgba(24, 28, 36, 0.92)', hasHole ? '#FFD86B' : 'rgba(130, 138, 152, 0.38)', 1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = eqIt ? '#FFF2D2' : '#8A94A4';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.fillText(`${sp.label}：${eqIt ? eqIt.name : '未穿戴'}`, rect.x + 10, y + 8, rect.w - 150);
+      ctx.fillStyle = '#9EC4D8';
+      ctx.font = '9.5px sans-serif';
+      const sockDesc = !eqIt ? '请先披挂对应部位装备' : (hasGem ? `已镶：${eqIt.socketedGem ? eqIt.socketedGem.name : eqIt.socketedGems[0].name}` : (hasHole ? '已开1孔（待镶宝石）' : '未打孔（限打1孔）'));
+      ctx.fillText(sockDesc, rect.x + 10, y + 28, rect.w - 150);
+      ctx.restore();
+
+      drawButton(`smith_punch_${sp.slot}`, rect.x + rect.w - 134, y + 13, 60, 28, hasHole ? '已开孔' : '打1孔', {
+        disabled: !eqIt || hasHole,
+        bg: 'rgba(148, 62, 28, 0.95)',
+        border: '#FFD479',
+        fontSize: 10,
+        clipRect: rect,
+        onTap: () => {
+          const r = PureBlacksmithV2.punchSocketOnItem(save, { slot: sp.slot });
+          if (r.ok) AudioManager.play('smith_hammer');
+          showToast(r.message);
+        }
+      });
+      drawButton(`smith_inlay_${sp.slot}`, rect.x + rect.w - 68, y + 13, 60, 28, hasGem ? '已镶满' : '镶宝石', {
+        disabled: !eqIt || !hasHole || hasGem || !firstGemKey,
+        bg: 'rgba(38, 92, 118, 0.95)',
+        border: '#7ED8FF',
+        fontSize: 10,
+        clipRect: rect,
+        onTap: () => {
+          const r = PureBlacksmithV2.socketGemIntoItem(save, { slot: sp.slot }, firstGemKey);
+          if (r.ok) AudioManager.play('sky_beam');
+          showToast(r.message);
+        }
+      });
+      y += 60;
+    }
 
     // 灵脉挖矿（受 ReleaseConfig.MVP_FEATURES.ENABLE_MINING 门禁控制）
     if (isMvpFeatureOn('ENABLE_MINING')) {
@@ -2590,42 +2742,165 @@ function createCampModalRenderers(env) {
       y += 116;
     }
 
-    // 已解锁图谱列表
-    const bps = (allData.equipment && allData.equipment.blueprints) || [];
-    for (let i = 0; i < bps.length; i += 1) {
-      const bp = bps[i];
-      const unlocked = (save.unlockedBlueprints || []).includes(bp.blueprintId);
-      const effGold = SaveContract.getEffectiveBlueprintGoldCost(save, bp.goldCost);
-      fillRoundRect(ctx, rect.x, y, rect.w, 60, 9, 'rgba(26, 30, 38, 0.9)', unlocked ? 'rgba(255, 180, 77, 0.5)' : 'rgba(110, 110, 110, 0.3)', 1);
+    return y;
+  }
+
+  function drawKunlunCubeModal(rect, startY) {
+    let y = startY;
+    const cube = KunlunCubeSystem.ensureKunlunCubeState(save);
+    fillRoundRect(ctx, rect.x, y, rect.w, 54, 10, 'rgba(18, 22, 28, 0.95)', '#D8AE5E', 1.3);
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#FFE29A';
+    ctx.font = 'bold 12.5px serif';
+    ctx.fillText('上古炼器圣物 · 昆仑乾坤炉（三乘四共十二格洞天）', rect.x + 10, y + 8);
+    ctx.fillStyle = '#A8B6C8';
+    ctx.font = '10px sans-serif';
+    ctx.fillText('零药水配方：宝石升阶、首饰互易、单抗扳指、六骷洗练、无损退孔与开流波秘境', rect.x + 10, y + 29, rect.w - 20);
+    ctx.restore();
+    y += 62;
+
+    // 3×4 共 12 格青铜错金独立储物凹槽展示
+    const cellSize = 34;
+    const gridW = 3 * cellSize + 8;
+    const gridX = rect.x + Math.round((rect.w - gridW) * 0.5);
+    fillRoundRect(ctx, gridX - 6, y, gridW + 12, 4 * cellSize + 16, 8, 'rgba(12, 13, 16, 0.96)', '#C99A45', 1.2);
+    for (let r = 0; r < 4; r += 1) {
+      for (let c = 0; c < 3; c += 1) {
+        const cx = gridX + c * (cellSize + 4);
+        const cy = y + 6 + r * (cellSize + 2);
+        fillRoundRect(ctx, cx, cy, cellSize, cellSize, 4, '#090A0E', 'rgba(216, 174, 94, 0.35)', 1);
+      }
+    }
+    y += 4 * cellSize + 24;
+
+    const recipes = [
+      { id: 'cube_gem_up', title: '三同阶宝石升一阶', sub: '碎裂至完美五阶递进', fn: () => KunlunCubeSystem.transmuteUpgradeGems(save) },
+      { id: 'cube_jwl_amu', title: '三魔法戒合炼魔法佩', sub: '物等取角色等级四分之三', fn: () => KunlunCubeSystem.transmuteMagicJewelrySwap(save, 'ring_to_amulet') },
+      { id: 'cube_jwl_ring', title: '三魔法佩合炼魔法戒', sub: '双向互易盘活闲置蓝装', fn: () => KunlunCubeSystem.transmuteMagicJewelrySwap(save, 'amulet_to_ring') },
+      { id: 'cube_res_ring', title: '魔法戒加完美玉炼单抗戒', sub: '必出二十一至三十单系抗性', fn: () => KunlunCubeSystem.transmutePrismaticSingleResistRing(save) },
+      { id: 'cube_reroll_rare', title: '六完美骷髅重塑黄装', sub: '保留同底材重随三至六词缀', fn: () => KunlunCubeSystem.transmuteRerollRareWithSkulls(save) },
+      { id: 'cube_unsocket', title: '回城符加碎裂玉无损退孔', sub: '化去旧宝石腾空已凿凹槽', fn: () => KunlunCubeSystem.transmuteUnsocketEquipment(save) },
+      { id: 'cube_open_kui', title: '雷兽残骨合破界符册开秘境', sub: '通关本境第四幕后开启【流波夔牛谷】', fn: () => KunlunCubeSystem.transmuteOpenKuiOxPortal(save) }
+    ];
+    for (let ri = 0; ri < recipes.length; ri += 1) {
+      const rc = recipes[ri];
+      fillRoundRect(ctx, rect.x, y, rect.w, 48, 8, 'rgba(24, 26, 34, 0.94)', rc.id === 'cube_open_kui' && cube.kuiOxPortalOpen ? '#FF6B57' : 'rgba(216, 174, 94, 0.42)', 1);
       ctx.save();
       ctx.textAlign = 'left';
       ctx.textBaseline = 'top';
-      ctx.fillStyle = unlocked ? '#ffd666' : '#8d949c';
-      ctx.font = 'bold 12px sans-serif';
-      ctx.fillText(bp.name, rect.x + 10, y + 9);
-      ctx.fillStyle = '#aeb9c6';
-      ctx.font = '10px sans-serif';
-      ctx.fillText(`耗精粹×${bp.essenceCost} 猎金${effGold} · ${HuntController.formatStatsLine(bp.craftedItem && bp.craftedItem.stats)}`, rect.x + 10, y + 30);
+      ctx.fillStyle = '#FFE49E';
+      ctx.font = 'bold 11px serif';
+      ctx.fillText(rc.title, rect.x + 10, y + 7, rect.w - 88);
+      ctx.fillStyle = '#9EB0C2';
+      ctx.font = '9.5px sans-serif';
+      ctx.fillText(rc.sub, rect.x + 10, y + 26, rect.w - 88);
       ctx.restore();
-
-      drawButton(`craft_bp_${bp.blueprintId}`, rect.x + rect.w - 72, y + 16, 62, 28, unlocked ? '开炉' : '未得', {
-        disabled: !unlocked,
-        bg: 'rgba(154, 58, 28, 0.95)',
-        border: '#ffd479',
-        fontSize: 12,
+      drawButton(rc.id, rect.x + rect.w - 72, y + 10, 62, 28, '开炉炼化', {
+        bg: rc.id === 'cube_open_kui' ? 'rgba(164, 34, 30, 0.96)' : 'rgba(142, 78, 22, 0.95)',
+        border: '#FFD86B',
+        fontSize: 10,
         clipRect: rect,
         onTap: () => {
-          if ((save.essence || 0) < bp.essenceCost || save.gold < effGold) {
-            const fail = SaveContract.craftFromBlueprint(save, bp.blueprintId);
-            showToast(fail.message);
-            return;
-          }
-          ui.forgeGame = CampMinigames.createForgeGame(bp.blueprintId, ui.forgeAffixKey, 'blueprint');
+          const out = rc.fn();
+          if (out.ok) AudioManager.play('sky_beam');
+          showToast(out.message);
         }
       });
-      y += 68;
+      y += 54;
+    }
+    return y;
+  }
+
+  function drawGhostMerchantModal(rect, startY) {
+    let y = startY;
+    const gm = GhostMerchantSystem.ensureGhostMerchantState(save);
+    fillRoundRect(ctx, rect.x, y, rect.w, 64, 10, 'rgba(22, 18, 28, 0.95)', '#D8AE5E', 1.3);
+    drawPortraitCircle(ctx, canvas, 'lu_qingzhou', rect.x + 30, y + 32, 20, '#FFD479');
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = '#FFE29A';
+    ctx.font = 'bold 12px serif';
+    ctx.fillText(`鬼市盲匠·陆千金 · 随身铜钱 ${save.gold || 0} 文`, rect.x + 58, y + 8, rect.w - 102);
+    ctx.fillStyle = '#B8C4D4';
+    ctx.font = '9.5px sans-serif';
+    ctx.fillText('首饰常驻免刷新税 · 寻珍率对盲选无效 · 回收单件封顶三万五千文', rect.x + 58, y + 28, rect.w - 102);
+    ctx.restore();
+
+    drawButton('ghost_merchant_prob_btn', rect.x + rect.w - 36, y + 8, 28, 24, '？', {
+      bg: ui.showGhostProbPopup ? 'rgba(164, 96, 24, 0.96)' : 'rgba(38, 44, 58, 0.94)',
+      border: '#FFD86B',
+      fontSize: 12,
+      radius: 12,
+      clipRect: rect,
+      onTap: () => {
+        ui.showGhostProbPopup = !Boolean(ui.showGhostProbPopup);
+        AudioManager.play('ui_click');
+      }
+    });
+    y += 72;
+
+    if (ui.showGhostProbPopup) {
+      fillRoundRect(ctx, rect.x, y, rect.w, 86, 8, 'rgba(14, 16, 22, 0.97)', '#FFD86B', 1.2);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#FFE49E';
+      ctx.font = 'bold 10.5px serif';
+      ctx.fillText('鬼市盲选品质与底材升阶公示（公开透明）：', rect.x + 10, y + 7);
+      ctx.fillStyle = '#CBD5E1';
+      ctx.font = '9.5px sans-serif';
+      ctx.fillText('品质：魔法蓝装 86.0% · 亮金黄装 12.0% · 基础绿色套装 1.5%(不含夔王套) · 暗金传奇 0.5%', rect.x + 10, y + 26, rect.w - 20);
+      ctx.fillText('底材闸门：凡品底材 70.0% · 百炼底材 25.0% · 天工底材锁死 5.0%', rect.x + 10, y + 44, rect.w - 20);
+      ctx.fillText('防刷铁锁：未满30级暗金率按等级折算；已持有同名暗金自动化为双倍耐久亮金黄装', rect.x + 10, y + 62, rect.w - 20);
+      ctx.restore();
+      y += 94;
     }
 
+    const refLabel = gm.freeRefreshAvailable ? '回营免费换货' : `换一批(${GhostMerchantSystem.TOWN_REFRESH_TAX}文)`;
+    drawButton('ghost_merchant_refresh_btn', rect.x, y, rect.w, 30, refLabel, {
+      bg: gm.freeRefreshAvailable ? 'rgba(34, 96, 68, 0.95)' : 'rgba(62, 46, 88, 0.94)',
+      border: '#FFD86B',
+      fontSize: 11,
+      clipRect: rect,
+      onTap: () => {
+        const r = GhostMerchantSystem.refreshGhostMerchantShelf(save);
+        if (r.ok) AudioManager.play('ui_click');
+        showToast(r.message);
+      }
+    });
+    y += 38;
+
+    for (let si = 0; si < gm.shelf.length; si += 1) {
+      const entry = gm.shelf[si];
+      fillRoundRect(ctx, rect.x, y, rect.w, 52, 8, 'rgba(24, 26, 34, 0.94)', entry.isFixedJewelry ? '#FFD86B' : 'rgba(148, 160, 178, 0.42)', 1);
+      ctx.save();
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = entry.soldOut ? '#7A8494' : '#FFF2D2';
+      ctx.font = 'bold 11.5px serif';
+      ctx.fillText(`${entry.name}${entry.isFixedJewelry ? '（常驻免税）' : ''}`, rect.x + 10, y + 8, rect.w - 98);
+      ctx.fillStyle = '#F3CF7A';
+      ctx.font = '10px sans-serif';
+      ctx.fillText(`一口价：铜钱 ${entry.price} 文`, rect.x + 10, y + 29);
+      ctx.restore();
+
+      drawButton(`ghost_buy_${si}`, rect.x + rect.w - 78, y + 12, 68, 28, entry.soldOut ? '已售罄' : '盲选开匣', {
+        disabled: entry.soldOut || (save.gold || 0) < entry.price,
+        bg: 'rgba(154, 58, 24, 0.96)',
+        border: '#FFD86B',
+        fontSize: 10,
+        clipRect: rect,
+        onTap: () => {
+          const r = GhostMerchantSystem.blindSelectPurchase(save, si);
+          if (r.ok) AudioManager.play('sky_beam');
+          showToast(r.message);
+        }
+      });
+      y += 58;
+    }
     return y;
   }
 
@@ -4005,6 +4280,8 @@ function createCampModalRenderers(env) {
     teahouse: drawTeahouseModal,
     herbarium: drawHerbariumModal,
     smith: drawSmithModal,
+    kunlunCube: drawKunlunCubeModal,
+    ghostMerchant: drawGhostMerchantModal,
     fishery: drawFisheryModal,
     shop: drawShopModal,
     bag: drawBagModal,

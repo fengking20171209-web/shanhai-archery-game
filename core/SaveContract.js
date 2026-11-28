@@ -721,11 +721,9 @@ bp_tavern_rare_master: { name: '宗师珍品器械整图', rarity: 'rare', categ
 forge_quench_essence: { name: '淬火锻造精华', rarity: 'rare', category: 'material', desc: '铁匠铺淬火秘料' },
 meat_roast_feast: { name: '山珍烤肉', rarity: 'common', category: 'meat', desc: '酒肆热炭山珍烤肉' }
 };
-const TAVERN_FORGE_RECIPES = [
-{ id: 'tavern_forge_magic', name: '百炼灵品器械', desc: '图×1·精华×1·铁×8', rarity: 'magic', blueprintId: 'bp_tavern_magic', blueprintCost: 1, quenchCost: 1, ironCost: 8, bonusAtk: 10, bonusArmorPen: 4 },
-{ id: 'tavern_forge_rare_shard', name: '残图熔铸珍品', desc: '残图×1·精华×3·铁×18', rarity: 'rare', blueprintId: 'bp_tavern_rare_shard', blueprintCost: 1, quenchCost: 3, ironCost: 18, bonusAtk: 22, bonusArmorPen: 8 },
-{ id: 'tavern_forge_rare_master', name: '宗师整图百炼', desc: '整图×1·精华×5·铁×25', rarity: 'rare', blueprintId: 'bp_tavern_rare_master', blueprintCost: 1, quenchCost: 5, ironCost: 25, bonusAtk: 38, bonusArmorPen: 12, masterCraft: true }
-];
+const TAVERN_FORGE_RECIPES = [];
+const MAX_STASH_GOLD = 10000000;
+const MAX_VENDOR_SELL_GOLD = 35000;
 function getMaterialMeta(itemId) {
 if (/^gem_[a-z]+_t[1-5]$/.test(String(itemId || ''))) {
 const AssetLoaderRef = require('./AssetLoader');
@@ -1017,6 +1015,7 @@ saveState.qiankunStash = createDefaultQiankunStash();
 const st = saveState.qiankunStash;
 st.capacity = MAX_QIANKUN_STASH;
 st.tabCapacity = QIANKUN_TAB_CAPACITY;
+st.storedGold = Math.max(0, Math.min(MAX_STASH_GOLD, Math.floor(Number(st.storedGold) || 0)));
 const cleanEquipment = Array.isArray(st.equipment)
 ? st.equipment.filter((it) => it && typeof it === 'object' && it.instanceId).map((it) => normalizeEquipmentObject(Object.assign({}, it, {
 locked: Boolean(it.locked),
@@ -1260,22 +1259,43 @@ cb({ ok: true, mode: r.mode || 'audit_safe_assist', noAdFallbackMode: Boolean(r.
 });
 return true;
 }
-function craftFromTavernBlueprint(sv, rid, rng) {
-const rec = TAVERN_FORGE_RECIPES.find((r) => r.id === rid);
-if (!rec) return { ok: false, message: '配方不存在' };
-const m = sv.materials || (sv.materials = {}), bp = Math.floor(Number(m[rec.blueprintId]) || 0), q = Math.floor(Number(m.forge_quench_essence) || 0), fe = Math.floor(Number(m.refined_iron) || 0);
-if (bp < rec.blueprintCost || q < rec.quenchCost || fe < rec.ironCost) return { ok: false, message: '图纸、淬火精华或精铁不足' };
-const dec = (k, n) => { m[k] = (Math.floor(Number(m[k]) || 0)) - n; if (m[k] <= 0) delete m[k]; };
-dec(rec.blueprintId, rec.blueprintCost); dec('forge_quench_essence', rec.quenchCost); dec('refined_iron', rec.ironCost);
-const rty = rec.rarity === 'rare' ? 'rare' : 'magic', it = require('./LootEngine').generateEquipmentByRarity(rty, rty === 'rare' ? 'nightmare' : 'normal', null, rng);
-it.rarity = it.rarityTier = rty; it.qualityLabel = rty === 'rare' ? '珍品' : '灵品';
-delete it.legendaryEffectId; delete it.legendaryEffectName; delete it.legendaryEffectDesc;
-const s = it.stats = Object.assign({}, it.stats || {});
-s.atk = Math.round((Number(s.atk) || 0) + rec.bonusAtk); s.armorPen = Math.round((Number(s.armorPen) || 0) + rec.bonusArmorPen);
-if (rec.masterCraft) { it.name = `百炼宗师·${it.name}`; s.critBonus = Math.round(((Number(s.critBonus) || 0) + 0.14) * 100) / 100; s.bossDmgBonus = Math.round(((Number(s.bossDmgBonus) || 0) + 0.18) * 100) / 100; s.allMartialLevel = (Number(s.allMartialLevel) || 0) + 1; } else it.name = `酒肆秘锻·${it.name}`;
-const b = addEquipmentToBag(sv, it); persistSave(sv);
-const nt = b.notice ? '（' + b.notice + '）' : '';
-return { ok: true, crafted: it, recipeId: rec.id, message: `百炼成器：【${it.name}】入囊！${nt}` };
+function craftFromTavernBlueprint() {
+return { ok: false, blueprintRemoved: true, message: '已全面废除锻造图纸，请使用铁匠注灵或打孔' };
+}
+function depositGoldToStash(saveState, amount) {
+const st = ensureQiankunStashState(saveState);
+const req = Math.max(0, Math.floor(Number(amount) || 0));
+const space = Math.max(0, MAX_STASH_GOLD - (st.storedGold || 0));
+const move = Math.min(req, Math.floor(Number(saveState.gold) || 0), space);
+if (move <= 0) return { ok: false, moved: 0, message: space <= 0 ? '乾坤大箱储金已达一千万上限' : '随身铜钱不足' };
+saveState.gold -= move;
+st.storedGold = (st.storedGold || 0) + move;
+persistSave(saveState);
+return { ok: true, moved: move, storedGold: st.storedGold, message: `已存入铜钱${move}文` };
+}
+function withdrawGoldFromStash(saveState, amount) {
+const st = ensureQiankunStashState(saveState);
+const req = Math.max(0, Math.floor(Number(amount) || 0));
+const move = Math.min(req, Math.floor(Number(st.storedGold) || 0));
+if (move <= 0) return { ok: false, moved: 0, message: '大箱内暂无可取铜钱' };
+st.storedGold -= move;
+saveState.gold = (Number(saveState.gold) || 0) + move;
+persistSave(saveState);
+return { ok: true, moved: move, storedGold: st.storedGold, message: `已取出铜钱${move}文` };
+}
+function sellBagEquipmentToVendor(saveState, instanceId) {
+if (!saveState || !Array.isArray(saveState.bagEquipment)) return { ok: false, message: '行囊为空' };
+const idx = saveState.bagEquipment.findIndex((it) => it && it.instanceId === instanceId);
+if (idx < 0) return { ok: false, message: '未找到该装备' };
+const item = saveState.bagEquipment[idx];
+if (item.locked) return { ok: false, message: '装备已加锁，不可出售' };
+const rarMult = { white: 1, common: 1, magic: 3, rare: 9, set: 16, unique: 24, legendary: 24 }[String(item.rarity || 'white').toLowerCase()] || 1;
+const rawVal = Math.max(50, Math.round(((Number(item.reqLevel || item.alvl) || 5) * 140) * rarMult));
+const goldGain = Math.min(MAX_VENDOR_SELL_GOLD, rawVal);
+saveState.bagEquipment.splice(idx, 1);
+saveState.gold = (Number(saveState.gold) || 0) + goldGain;
+persistSave(saveState);
+return { ok: true, goldGain, capped: rawVal > MAX_VENDOR_SELL_GOLD, message: `售出【${item.name}】，得铜钱${goldGain}文！` };
 }
 function createDefaultSave() {
 const nowMs = Date.now();
@@ -3558,74 +3578,8 @@ saveState.statsRecord.bossKillsSinceLegendary = Math.max(0, Math.floor(Number(sa
 persistSave(saveState);
 return saveState.statsRecord.bossKillsSinceLegendary;
 }
-function craftFromBlueprint(saveState, blueprintId, bonusForgedMeta) {
-if (!(saveState.unlockedBlueprints || []).includes(blueprintId)) {
-return { ok: false, message: '尚未猎获该锻造图谱' };
-}
-const bp = (DataRegistry.getEquipmentSeed().blueprints || []).find((b) => b.blueprintId === blueprintId);
-if (!bp) return { ok: false, message: '图谱不存在' };
-const effGoldCost = getEffectiveBlueprintGoldCost(saveState, bp.goldCost);
-if ((saveState.essence || 0) < bp.essenceCost) {
-return { ok: false, message: `玄铁精粹不足（需 ${bp.essenceCost}，当前 ${saveState.essence || 0}）` };
-}
-if (saveState.gold < effGoldCost) {
-return { ok: false, message: `猎金不足（需 ${effGoldCost}，当前 ${saveState.gold}）` };
-}
-saveState.essence -= bp.essenceCost;
-saveState.gold -= effGoldCost;
-const finalStats = Object.assign({}, bp.craftedItem.stats);
-let finalName = String(bp.craftedItem.name || '').replace(/^(百炼·)+/, '');
-let forgedTag = '';
-const extraAffixes = [];
-if (bonusForgedMeta && bonusForgedMeta.bonusStats) {
-const bKeys = Object.keys(bonusForgedMeta.bonusStats);
-for (let i = 0; i < bKeys.length; i += 1) {
-const k = bKeys[i];
-finalStats[k] = Math.round(((finalStats[k] || 0) + bonusForgedMeta.bonusStats[k]) * 100) / 100;
-}
-if (bonusForgedMeta.prefixLabel) {
-const cleanPref = String(bonusForgedMeta.prefixLabel).replace(/·+$/, '');
-finalName = finalName.startsWith(`${cleanPref}·`) ? finalName : `${cleanPref}·${finalName}`;
-forgedTag = bonusForgedMeta.gradeLabel || '';
-} else {
-finalName = `百炼·${finalName}`;
-}
-if (bonusForgedMeta.grade === 'master') {
-finalStats.bossDmgBonus = Math.round(((finalStats.bossDmgBonus || 0) + 0.16) * 100) / 100;
-finalStats.weakCritBonus = Math.round(((finalStats.weakCritBonus || 0) + 0.20) * 100) / 100;
-extraAffixes.push(
-{ key: 'bossDmgBonus', label: '首领增伤', value: 0.16, text: '首领增伤+16%' },
-{ key: 'weakCritBonus', label: '弱点暴伤', value: 0.20, text: '弱点暴伤+20%' }
-);
-}
-} else {
-finalName = `百炼·${finalName}`;
-}
-const cInstId = `craft_${Date.now().toString(36)}_${Math.floor(Math.random() * 999)}`;
-const crafted = {
-instanceId: cInstId,
-uid: cInstId,
-templateId: bp.blueprintId,
-name: finalName,
-slot: bp.craftedItem.slot === 'ring' ? 'ringLeft' : bp.craftedItem.slot,
-subType: bp.craftedItem.subType,
-rarity: bp.craftedItem.rarity,
-rarityTier: bp.craftedItem.rarity || 'rare',
-qualityLabel: '珍品',
-affixes: extraAffixes,
-stats: finalStats,
-forgedGrade: forgedTag
-};
-const bagRes = addEquipmentToBag(saveState, crafted);
-persistSave(saveState);
-const suffix = bagRes.notice ? `（${bagRes.notice}）` : '';
-return {
-ok: true,
-crafted,
-spentGold: effGoldCost,
-overflowNotice: bagRes.notice,
-message: `老胡重锤出炉：【${crafted.name}】已收入行囊！${suffix}`
-};
+function craftFromBlueprint() {
+return { ok: false, blueprintRemoved: true, message: '已全面废除锻造图纸，请使用铁匠修理拆解、神炉注灵或三部位打孔' };
 }
 function claimOfflineHerbGarden(saveState) {
 const bondTotals = StoryEngine.computeAggregateBondPassives(saveState);
@@ -4256,6 +4210,11 @@ ensureTavernState,
 tryAwardBossTavernTicket,
 refillTavernTicketViaAd,
 craftFromTavernBlueprint,
+MAX_STASH_GOLD,
+MAX_VENDOR_SELL_GOLD,
+depositGoldToStash,
+withdrawGoldFromStash,
+sellBagEquipmentToVendor,
 refillCampBaseArrows,
 claimNewbieGift,
 normalizeClearedStageKeys

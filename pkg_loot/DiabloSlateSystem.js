@@ -1917,9 +1917,23 @@ function renderQiankunStashTab(ctx, canvas, save, ui, layout, helpers) {
   ctx.textBaseline = 'middle';
   const vaultLabel = readOnlyCombat
     ? ('战斗只读 · 藏' + summary.used + '/240')
-    : ('储箱 ' + summary.used + '/240 · 金' + (save.gold || 0) + ' · 铁' + ironQty);
+    : ('储箱 ' + summary.used + '/240 · 大箱储金 ' + (st.storedGold || 0) + '（上限一千万）');
   ctx.fillText(vaultLabel, gridX + sideW + 5 + vaultW * 0.5, botY + botH * 0.5 + 0.5, vaultW - 8);
   ctx.restore();
+  if (!readOnlyCombat) {
+    registerHit('stash_gold_cycle_btn', gridX + sideW + 5, botY, vaultW, botH, () => {
+      AudioManager.play('ui_click');
+      if ((save.gold || 0) >= 10000 && (st.storedGold || 0) < SaveContract.MAX_STASH_GOLD) {
+        const dOut = SaveContract.depositGoldToStash(save, Math.min(save.gold || 0, 50000));
+        showToast(dOut.message);
+      } else if ((st.storedGold || 0) > 0) {
+        const wOut = SaveContract.withdrawGoldFromStash(save, Math.min(st.storedGold || 0, 50000));
+        showToast(wOut.message);
+      } else {
+        showToast('轻触大箱金库可快捷存取铜钱（储金上限一千万文）');
+      }
+    });
+  }
 
   drawRaisedStoneButton(ctx, registerHit, 'stash_back_bag_btn', gridX + gridW - sideW, botY, sideW, botH, '返物品栏', {
     fontSize: 10,

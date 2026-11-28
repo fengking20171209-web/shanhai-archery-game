@@ -301,35 +301,35 @@ function isMvpFeatureOn(featureKey) {
   return !ReleaseConfig.MVP_MODE;
 }
 
-function getUnlockedCampBuildings() {
+function getUnlockedCampBuildings(saveState) {
   const miningOn = isMvpFeatureOn('ENABLE_MINING');
-  const alchemyOn = isMvpFeatureOn('ENABLE_ALCHEMY');
-  return [
+  const out = [
     {
       id: 'smith',
       title: '百炼铁匠铺',
       shortTitle: '铁匠铺',
-      sub: miningOn ? '锻造挖矿拆解' : '锻造强化拆解',
+      sub: miningOn ? '修拆注灵打孔' : '修理注灵打孔',
       artKey: 'tieshou_laohu',
       accent: '#ff9f43'
     },
     {
-      id: 'herbarium',
-      title: '山林药圃',
-      shortTitle: '药圃',
-      sub: alchemyOn ? '晨露本草丹炉' : '晨露采收补给',
-      artKey: 'bai_zhi',
-      accent: '#7bdcb5'
+      id: 'ghostMerchant',
+      title: '鬼市盲匠',
+      shortTitle: '鬼市盲匠',
+      sub: '陆千金盲选鉴宝',
+      artKey: 'lu_qingzhou',
+      accent: '#ffd479'
     },
     {
-      id: 'tavern',
-      title: '村口酒肆',
-      shortTitle: '村口酒肆',
-      sub: '听风辨骨赢图纸',
-      artKey: 'su_yueniang',
-      accent: '#ffd479'
+      id: 'kunlunCube',
+      title: '昆仑乾坤炉',
+      shortTitle: '乾坤炉',
+      sub: '升阶洗练开秘境',
+      artKey: 'shen_qingming',
+      accent: '#7bdcb5'
     }
   ];
+  return out;
 }
 
 function canShowCampExtras(saveState) {
@@ -2345,6 +2345,8 @@ function createGameApp() {
       comfort: '迎客客栈 · 驱寒热汤',
       bonfire: '青松篝火夜话',
       suGuide: '司南百晓囊 · 灵使苏九黎',
+      kunlunCube: '昆仑乾坤炉 · 十二格炼化洞天',
+      ghostMerchant: '鬼市盲匠 · 陆千金古器鉴宝',
       myMiniapp: '添加到我的小程序 · 每日词缀试炼'
     };
 

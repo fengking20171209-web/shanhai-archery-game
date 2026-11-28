@@ -458,11 +458,15 @@ try {
     assert.strictEqual(nextDayState.dailyAdRefills, 0);
     assert.strictEqual(nextDayState.dailyGrandPrizeClaimed, false);
 
-    // 5) 铁匠铺图纸与淬火精华真正可用打造高词条珍品（严禁产出暗金）
-    const forgeOut = SaveContract.craftFromTavernBlueprint(save, 'tavern_forge_rare_master');
-    assert.strictEqual(forgeOut.ok, true, `铁匠铺必须能用酒肆图纸+淬火精华锻造成功: ${forgeOut.message}`);
-    assert.strictEqual(forgeOut.crafted.rarity, 'rare', '铁匠铺酒肆锻造绝不得产出暗金品阶');
-    assert.ok(save.bagEquipment.some((it) => it.instanceId === forgeOut.crafted.instanceId), '锻造产出装备必须真实入包');
+    // 5) V2 铁匠铺已全面废除锻造图纸，改为神炉注灵点化凡品底材为高四级亮金黄装（严禁产出暗金）
+    const PureBlacksmithV2 = require('../pkg_loot/PureBlacksmithV2');
+    const forgeDisabled = SaveContract.craftFromTavernBlueprint(save, 'tavern_forge_rare_master');
+    assert.strictEqual(forgeDisabled.ok, false, 'V2 必须彻底废除旧锻造图纸接口');
+    save.progression.imbueChargesByRealm = { normal: 1, nightmare: 1, hell: 1 };
+    save.bagEquipment.push({ instanceId: 'white_imbue_bow', uid: 'white_imbue_bow', name: '青松长弓', slot: 'mainHand', subType: 'two_hand_bow', rarity: 'white', stats: { atk: 14 } });
+    const imbueOut = PureBlacksmithV2.imbueWhiteEquipmentToRare(save, 'white_imbue_bow');
+    assert.strictEqual(imbueOut.ok, true, `神炉注灵必须成功点化白色底材: ${imbueOut.message}`);
+    assert.strictEqual(imbueOut.item.rarity, 'rare', '神炉注灵必须产出亮金黄装且不得产出暗金');
 
     // 6) 酒肆分包渲染（含无 WebP 兜底）+ GameClubManager 打开隐藏/关闭恢复闭环
     const clubMgr = new GameClubManager();

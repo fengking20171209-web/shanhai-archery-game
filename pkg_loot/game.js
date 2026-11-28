@@ -13,6 +13,9 @@ const CampModalRenderers = require('./CampModalRenderers');
 const ShanhaiLootCatalogV2 = require('./ShanhaiLootCatalogV2');
 const CutscenePlayer25D = require('./CutscenePlayer25D');
 const CampaignFourActsV2 = require('./CampaignFourActsV2');
+const PureBlacksmithV2 = require('./PureBlacksmithV2');
+const KunlunCubeSystem = require('./KunlunCubeSystem');
+const GhostMerchantSystem = require('./GhostMerchantSystem');
 
 if (typeof LootLockerCeremony.resetFailedSprites === 'function') {
   LootLockerCeremony.resetFailedSprites();
@@ -34,7 +37,10 @@ const LOOT_PACK_EXPORT = {
   CampModalRenderers,
   ShanhaiLootCatalogV2,
   CutscenePlayer25D,
-  CampaignFourActsV2
+  CampaignFourActsV2,
+  PureBlacksmithV2,
+  KunlunCubeSystem,
+  GhostMerchantSystem
 };
 
 if (AssetLoader && typeof AssetLoader.registerSubpackageExport === 'function') {
