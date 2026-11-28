@@ -80,6 +80,15 @@ const PKG_AUDIO_MANIFEST = {
     "bytes": 22080,
     "volume": 0.62,
     "kind": "stinger"
+  },
+  "sfx_levelup_bangqing": {
+    "path": "subpackages/pkg_audio/sfx_levelup_bangqing.wav",
+    "source": "synthesized_180hz_bang_2100hz_qing",
+    "durationSec": 0.4,
+    "bitrateKbps": 128,
+    "bytes": 6444,
+    "volume": 0.94,
+    "kind": "sfx"
   }
 };
 

@@ -1920,6 +1920,19 @@ function renderWarSoulAndSkillVfx(ctx, st, nowSec) {
         ctx.lineWidth = 1.6;
         ctx.stroke();
       }
+    } else if (fx.type === 'levelup_ring') {
+      const rOuter = (fx.radius || 112) * (0.28 + expand * 0.85);
+      const rInner = rOuter * 0.68;
+      ctx.strokeStyle = '#FFFDF5';
+      ctx.lineWidth = 3.4 * ratio + 1.2;
+      ctx.beginPath();
+      ctx.ellipse(fx.x, fx.y, rInner, rInner * 0.46, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#E8C57B';
+      ctx.lineWidth = 2.2 * ratio + 0.8;
+      ctx.beginPath();
+      ctx.ellipse(fx.x, fx.y, rOuter, rOuter * 0.48, 0, 0, Math.PI * 2);
+      ctx.stroke();
     } else if (fx.type === 'arrow_rain') {
       const w = st.width || 390;
       const h = st.height || 844;
@@ -2167,6 +2180,97 @@ function renderPlayerMeleeSlash(ctx, st) {
   ctx.restore();
 }
 
+function renderTenTickWhiteXpBar(ctx, w, h, safeBottom, xpState) {
+  if (!ctx) return null;
+  const st = xpState || {};
+  const width = Number(w) || 390;
+  const height = Number(h) || 844;
+  const sb = Math.max(0, Number(safeBottom) || 0);
+  const level = Math.max(1, Math.floor(Number(st.level) || 1));
+  const expReq = Math.max(1, Math.floor(Number(st.expRequired) || 100));
+  const expCur = clamp(Math.floor(Number(st.exp) || 0), 0, expReq);
+  const ratio = level >= 60 ? 1 : clamp(expCur / expReq, 0, 1);
+
+  const barW = Math.min(276, Math.max(180, width - 84));
+  const grooveH = 9;
+  const innerBarH = 5; // 4px~6px 象牙纯白发光细长条
+  const barX = Math.round((width - barW) * 0.5);
+  const grooveY = Math.round(height - Math.max(6, Math.min(18, sb > 10 ? sb - 14 : 6)) - grooveH);
+  const innerY = grooveY + 2;
+
+  ctx.save();
+  // 深色石质凹槽
+  ctx.fillStyle = '#090B10';
+  ctx.fillRect(barX - 2, grooveY, barW + 4, grooveH);
+  ctx.strokeStyle = '#3C3A34';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(barX - 2 + 0.5, grooveY + 0.5, barW + 3, grooveH - 1);
+
+  // 象牙纯白发光细长条（0-GC 纯色双层光晕）
+  if (ratio > 0) {
+    const fillW = Math.max(2, Math.round(barW * ratio));
+    ctx.fillStyle = 'rgba(255, 250, 232, 0.32)';
+    ctx.fillRect(barX, innerY - 1, fillW, innerBarH + 2);
+    ctx.fillStyle = '#FAF6EA';
+    ctx.fillRect(barX, innerY, fillW, innerBarH);
+  }
+
+  // 正上方等距 9 道暗色竖向刻度线，将其均分为 10 小格（每格 10%）
+  ctx.fillStyle = '#121318';
+  for (let ti = 1; ti <= 9; ti += 1) {
+    const tx = Math.round(barX + (barW * ti) / 10);
+    ctx.fillRect(tx, grooveY + 1, 1.4, grooveH - 2);
+  }
+
+  // 战斗中升级非阻塞提示：左下暗红属性 + 角标、右下暗红技艺 + 角标
+  if (st.inCombat) {
+    const nowSec = Number(st.clockSec) || (Date.now() * 0.001);
+    const pulseA = 0.76 + 0.24 * (0.5 + 0.5 * Math.sin(nowSec * 5.2));
+    if ((Number(st.unspentAttrPoints) || 0) > 0) {
+      ctx.globalAlpha = pulseA;
+      drawSafeRoundRect(ctx, barX - 28, grooveY - 5, 22, 16, 4, '#6E1616', '#E8C06E', 1.1);
+      ctx.fillStyle = '#FFE89E';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', barX - 17, grooveY + 3.2);
+      ctx.globalAlpha = 1;
+    }
+    if ((Number(st.unspentSkillPoints) || 0) > 0) {
+      ctx.globalAlpha = pulseA;
+      drawSafeRoundRect(ctx, barX + barW + 6, grooveY - 5, 22, 16, 4, '#6E1616', '#E8C06E', 1.1);
+      ctx.fillStyle = '#FFE89E';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('+', barX + barW + 17, grooveY + 3.2);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // 轻触弹出纯中文数值气泡
+  if ((Number(st.bubbleTimer) || 0) > 0) {
+    const pctInt = level >= 60 ? 100 : Math.floor(ratio * 100);
+    const bubbleTxt = level >= 60
+      ? `满级 ${level}级 · 秘境巅峰历练中`
+      : `${level}级 · 当前经验 ${expCur}/${expReq}（${pctInt}%）`;
+    ctx.font = 'bold 10px sans-serif';
+    const tw = typeof ctx.measureText === 'function' ? ctx.measureText(bubbleTxt).width : (bubbleTxt.length * 10);
+    const bw = Math.min(width - 24, Math.max(146, Math.ceil(tw + 20)));
+    const bh = 22;
+    const bx = Math.round((width - bw) * 0.5);
+    const by = Math.max(96, grooveY - bh - 6);
+    drawSafeRoundRect(ctx, bx, by, bw, bh, 7, 'rgba(14, 14, 18, 0.95)', '#D8AE5E', 1.1);
+    ctx.fillStyle = '#FAF3E0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(bubbleTxt, bx + bw * 0.5, by + bh * 0.5 + 0.5, bw - 12);
+  }
+
+  ctx.restore();
+  return { x: barX - 6, y: grooveY - 8, w: barW + 12, h: grooveH + 16 };
+}
+
 module.exports = {
   computeLivingTransform,
   renderSceneBackground,
@@ -2186,5 +2290,6 @@ module.exports = {
   renderLegendaryColumn,
   renderFrostTelegraphs,
   renderPlayerMoveCircle,
-  renderPlayerMeleeSlash
+  renderPlayerMeleeSlash,
+  renderTenTickWhiteXpBar
 };

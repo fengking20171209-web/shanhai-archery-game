@@ -15,20 +15,21 @@ const MartialArts = require('../core/MartialArts');
 const AutoEquipSystem = require('../core/AutoEquipSystem');
 const AudioManager = require('../core/AudioManager');
 const DataRegistry = require('../core/DataRegistry');
+const AssetLoader = require('../core/AssetLoader');
 const LootLockerCeremony = require('./LootLockerCeremony');
 
-// 严格 1:1 对标《暗黑2》上半截 10列×6行 不等比例凹陷石槽几何跨度（左闭右开 [colStart, colEnd) × [rowStart, rowEnd)）
+// 商周青铜错金双列对称 10 槽几何跨度（中央 col 3..7 立国风神射立绘，左右各环绕 5 槽，零重叠）
 const TEN_SLOT_GEOMETRY = Object.freeze([
-  { slot: 'mainHand', label: '正手', hint: '弓弩兵器', colStart: 0, colEnd: 2, rowStart: 0, rowEnd: 4 },
-  { slot: 'gloves', label: '手部', hint: '护腕/射韝', colStart: 0, colEnd: 2, rowStart: 4, rowEnd: 6 },
-  { slot: 'head', label: '头部', hint: '冠胄/束巾', colStart: 4, colEnd: 6, rowStart: 0, rowEnd: 2 },
-  { slot: 'amulet', label: '颈部', hint: '护颈玉佩', colStart: 6, colEnd: 7, rowStart: 1, rowEnd: 2 },
-  { slot: 'chest', label: '胸部', hint: '身甲/猎衣', colStart: 4, colEnd: 6, rowStart: 2, rowEnd: 5 },
-  { slot: 'ringLeft', label: '左戒', hint: '左手扳指', colStart: 3, colEnd: 4, rowStart: 5, rowEnd: 6 },
-  { slot: 'belt', label: '腰部', hint: '束腰兽带', colStart: 4, colEnd: 6, rowStart: 5, rowEnd: 6 },
-  { slot: 'ringRight', label: '右戒', hint: '右手灵戒', colStart: 6, colEnd: 7, rowStart: 5, rowEnd: 6 },
-  { slot: 'offHand', label: '副手', hint: '箭袋/猎壶', colStart: 8, colEnd: 10, rowStart: 0, rowEnd: 4 },
-  { slot: 'boots', label: '脚部', hint: '战靴/疾履', colStart: 8, colEnd: 10, rowStart: 4, rowEnd: 6 }
+  { slot: 'head', label: '头部', shortLabel: '头部', hint: '冠胄束巾', colStart: 0, colEnd: 2, rowStart: 0, rowEnd: 2 },
+  { slot: 'mainHand', label: '正手', shortLabel: '正手', hint: '弓弩兵器', colStart: 0, colEnd: 2, rowStart: 2, rowEnd: 4 },
+  { slot: 'gloves', label: '手部', shortLabel: '手部', hint: '护腕射韝', colStart: 0, colEnd: 2, rowStart: 4, rowEnd: 6 },
+  { slot: 'amulet', label: '玉佩', shortLabel: '佩', hint: '护颈玉佩', colStart: 2, colEnd: 3, rowStart: 1, rowEnd: 2 },
+  { slot: 'ringLeft', label: '左戒', shortLabel: '左戒', hint: '左手扳指', colStart: 2, colEnd: 3, rowStart: 4, rowEnd: 5 },
+  { slot: 'belt', label: '腰带', shortLabel: '腰带', hint: '束腰兽带', colStart: 7, colEnd: 8, rowStart: 1, rowEnd: 2 },
+  { slot: 'ringRight', label: '右戒', shortLabel: '右戒', hint: '右手灵戒', colStart: 7, colEnd: 8, rowStart: 4, rowEnd: 5 },
+  { slot: 'chest', label: '胸部', shortLabel: '胸部', hint: '身甲猎衣', colStart: 8, colEnd: 10, rowStart: 0, rowEnd: 2 },
+  { slot: 'offHand', label: '副手', shortLabel: '副手', hint: '箭袋神机', colStart: 8, colEnd: 10, rowStart: 2, rowEnd: 4 },
+  { slot: 'boots', label: '脚部', shortLabel: '脚部', hint: '战靴疾履', colStart: 8, colEnd: 10, rowStart: 4, rowEnd: 6 }
 ]);
 
 const STASH_VAULT_TABS = Object.freeze([
@@ -225,13 +226,15 @@ function drawEmptySlotSilhouette(ctx, slotKey, x, y, w, h) {
     ctx.stroke();
   }
 
-  ctx.fillStyle = 'rgba(136, 140, 152, 0.34)';
-  ctx.font = `${Math.max(8, Math.min(10, Math.floor(s * 0.26)))}px serif`;
+  const isCompact1x1 = w <= 36 || h <= 36;
+  ctx.fillStyle = slotKey === 'gloves' ? 'rgba(230, 190, 112, 0.72)' : 'rgba(176, 158, 120, 0.46)';
+  ctx.font = `${isCompact1x1 ? 8 : Math.max(9, Math.min(10, Math.floor(s * 0.24)))}px serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'bottom';
   const meta = TEN_SLOT_GEOMETRY.find((g) => g.slot === slotKey);
-  if (meta && h >= 28) {
-    ctx.fillText(meta.label, cx, y + h - 2, w - 4);
+  if (meta && h >= 24) {
+    const tagTxt = isCompact1x1 ? (meta.shortLabel || meta.label) : meta.label;
+    ctx.fillText(tagTxt, cx, y + h - 2, Math.max(14, w - 6));
   }
   ctx.restore();
 }
@@ -334,10 +337,69 @@ function drawItemSpriteInBox(ctx, canvas, item, x, y, w, h, clockSec, opts) {
     LootLockerCeremony.preloadLootSprites(canvas);
     drawEmptySlotSilhouette(ctx, (item && item.slot) || 'mainHand', x, y, w, h);
     ctx.fillStyle = rar.text;
-    ctx.font = `bold ${Math.max(9, Math.min(11, Math.floor(iconSize * 0.34)))}px serif`;
+    const isSmallCell = w <= 36 || h <= 36;
+    ctx.font = `bold ${isSmallCell ? 9 : Math.max(9, Math.min(11, Math.floor(iconSize * 0.34)))}px serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(cleanDisplayName(item && item.name).slice(0, 2), x + w * 0.5, y + h * 0.5);
+    const glyphTxt = cleanDisplayName(item && item.name).slice(0, isSmallCell ? 1 : 2);
+    ctx.fillText(glyphTxt, x + w * 0.5, y + (isSmallCell ? h * 0.40 : h * 0.46), Math.max(12, w - 6));
+  }
+
+  // 手部槽显式角标（装备态亦保留清晰“手部”微印记）
+  if (cfg.slotLabel === '手部' && h >= 44) {
+    ctx.fillStyle = 'rgba(14, 12, 10, 0.80)';
+    ctx.fillRect(x + 2, y + h - 12, 24, 10);
+    ctx.fillStyle = '#E8C57B';
+    ctx.font = 'bold 8px serif';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('手部', x + 4, y + h - 6.8);
+  }
+
+  // 已打孔装备右上角渲染镶嵌宝石色珠（空孔绘错金凹环，已镶嵌绘五色宝珠）
+  const maxSock = Math.max(0, Math.floor(Number(item && item.maxSockets) || 0));
+  const sockCnt = Math.max(0, Math.floor(Number(item && item.sockets) || 0));
+  const sockGems = (item && Array.isArray(item.socketedGems)) ? item.socketedGems : [];
+  const singleGem = (item && item.socketedGem) ? item.socketedGem : (sockGems[0] || null);
+  if ((maxSock > 0 && sockCnt > 0) || singleGem) {
+    const bx = x + w - 7.5;
+    const by = y + 7.5;
+    const gemColorMap = {
+      ruby: '#FF4D4F', red: '#FF4D4F', fire: '#FF4D4F',
+      sapphire: '#40A9FF', blue: '#40A9FF', ice: '#40A9FF', cold: '#40A9FF',
+      topaz: '#FFD666', yellow: '#FFD666', lightning: '#FFD666',
+      emerald: '#52C41A', green: '#52C41A', poison: '#52C41A',
+      amethyst: '#B37FEB', purple: '#B37FEB',
+      diamond: '#F0F5FF', white: '#F0F5FF',
+      skull: '#D9D9D9'
+    };
+    const gemType = singleGem ? String(singleGem.gemType || singleGem.color || singleGem.id || '').toLowerCase() : '';
+    let beadCol = '';
+    const gKeys = Object.keys(gemColorMap);
+    for (let gi = 0; gi < gKeys.length; gi += 1) {
+      if (gemType.indexOf(gKeys[gi]) !== -1) {
+        beadCol = gemColorMap[gKeys[gi]];
+        break;
+      }
+    }
+    if (singleGem && !beadCol) beadCol = '#FFD666';
+    ctx.beginPath();
+    ctx.arc(bx, by, 4.6, 0, Math.PI * 2);
+    ctx.fillStyle = '#12100E';
+    ctx.fill();
+    ctx.strokeStyle = '#D8AE5E';
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+    if (beadCol) {
+      ctx.beginPath();
+      ctx.arc(bx, by, 3.1, 0, Math.PI * 2);
+      ctx.fillStyle = beadCol;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(bx - 1.0, by - 1.1, 1.0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.fill();
+    }
   }
 
   if (item && item.locked) {
@@ -351,12 +413,12 @@ function drawItemSpriteInBox(ctx, canvas, item, x, y, w, h, clockSec, opts) {
   }
   if (cfg.sealed) {
     ctx.fillStyle = 'rgba(148, 22, 22, 0.88)';
-    ctx.fillRect(x + w - 14, y + 2, 12, 12);
+    ctx.fillRect(x + w - 14, y + h - 14, 12, 12);
     ctx.fillStyle = '#FFE4DC';
     ctx.font = 'bold 8px sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('封', x + w - 8, y + 8);
+    ctx.fillText('封', x + w - 8, y + h - 8);
   }
   if (cfg.qty && cfg.qty > 1) {
     ctx.fillStyle = 'rgba(8, 10, 14, 0.82)';
@@ -418,32 +480,31 @@ function drawStoneSlabOuterFrame(ctx, w, h, layout, titleText, activeModal, unsp
     openModal(nextM, { bypassMvpSeal: true });
   });
 
-  // 3. 主石板深灰斑驳底板 (#1C1D22) + 内斜切高光石棱 (#3E4149)
-  drawBeveledBox(ctx, panelX, panelY, panelW, panelH, '#1C1D22', '#3E4149', '#090A0D', 2.0);
+  // 3. 商周青铜错金配玄黑竹简主底板 (#141311) + 错金斜切框棱 (#C99A45)
+  drawBeveledBox(ctx, panelX, panelY, panelW, panelH, '#141311', '#C99A45', '#080706', 2.0);
   ctx.save();
-  ctx.strokeStyle = '#2B2E36';
+  // 玄黑竹简竖向编联暗纹（0-GC 纯几何线条）
+  ctx.strokeStyle = 'rgba(212, 168, 86, 0.055)';
+  ctx.lineWidth = 1;
+  for (let bx = panelX + 18; bx < panelX + panelW - 14; bx += 16) {
+    ctx.beginPath();
+    ctx.moveTo(bx, panelY + 8);
+    ctx.lineTo(bx, panelY + panelH - 8);
+    ctx.stroke();
+  }
+  ctx.strokeStyle = 'rgba(214, 172, 92, 0.42)';
   ctx.lineWidth = 1;
   ctx.strokeRect(panelX + 4, panelY + 4, panelW - 8, panelH - 8);
-  // 确定性石板暗裂纹肌理（零随机数，0-GC）
-  ctx.strokeStyle = 'rgba(10, 11, 14, 0.55)';
+  // 四角商周青铜错金回纹折角
+  const cornerLen = 11;
+  ctx.strokeStyle = '#E8C06E';
+  ctx.lineWidth = 1.6;
   ctx.beginPath();
-  ctx.moveTo(panelX + 22, panelY + 6);
-  ctx.lineTo(panelX + 29, panelY + 18);
-  ctx.lineTo(panelX + 25, panelY + 28);
-  ctx.moveTo(panelX + panelW - 54, panelY + panelH - 7);
-  ctx.lineTo(panelX + panelW - 62, panelY + panelH - 19);
+  ctx.moveTo(panelX + 6, panelY + 6 + cornerLen); ctx.lineTo(panelX + 6, panelY + 6); ctx.lineTo(panelX + 6 + cornerLen, panelY + 6);
+  ctx.moveTo(panelX + panelW - 6 - cornerLen, panelY + 6); ctx.lineTo(panelX + panelW - 6, panelY + 6); ctx.lineTo(panelX + panelW - 6, panelY + 6 + cornerLen);
+  ctx.moveTo(panelX + 6, panelY + panelH - 6 - cornerLen); ctx.lineTo(panelX + 6, panelY + panelH - 6); ctx.lineTo(panelX + 6 + cornerLen, panelY + panelH - 6);
+  ctx.moveTo(panelX + panelW - 6 - cornerLen, panelY + panelH - 6); ctx.lineTo(panelX + panelW - 6, panelY + panelH - 6); ctx.lineTo(panelX + panelW - 6, panelY + panelH - 6 - cornerLen);
   ctx.stroke();
-  // 四角青铜铆钉
-  const studs = [
-    [panelX + 8, panelY + 8],
-    [panelX + panelW - 8, panelY + 8],
-    [panelX + 8, panelY + panelH - 8],
-    [panelX + panelW - 8, panelY + panelH - 8]
-  ];
-  ctx.fillStyle = '#8C6D3B';
-  for (let i = 0; i < studs.length; i += 1) {
-    ctx.fillRect(studs[i][0] - 2, studs[i][1] - 2, 4, 4);
-  }
   ctx.restore();
 
   // 4. 顶部居中鎏金标题石匾 + 右上角暗红底鎏金 [✕] 关闭方钮
@@ -979,14 +1040,71 @@ function renderInventoryTab(ctx, canvas, save, effStats, ui, layout, helpers) {
   const gridW = 10 * u;
   const equipH = 6 * u;
 
-  // 上半截石板背衬（自然凸显 col 2..4 与 col 7..8 暗黑浮雕石柱肌理）
-  drawBeveledBox(ctx, gridX - 2, contentTopY - 2, gridW + 4, equipH + 4, '#15171C', '#0A0B0E', '#343741', 1.2);
+  // 上半截商周青铜错金配玄黑竹简背衬 + 中央 col 3..7 立国风神射角色剪影/动态立绘神龛
+  drawBeveledBox(ctx, gridX - 2, contentTopY - 2, gridW + 4, equipH + 4, '#131210', '#080706', '#5C4724', 1.2);
+  const shrineX = gridX + 3 * u + 3;
+  const shrineY = contentTopY + 3;
+  const shrineW = 4 * u - 6;
+  const shrineH = 6 * u - 6;
+  drawBeveledBox(ctx, shrineX, shrineY, shrineW, shrineH, '#0C0B09', '#C99A45', '#2E2212', 1.3);
   ctx.save();
-  ctx.strokeStyle = 'rgba(214, 178, 108, 0.14)';
-  ctx.lineWidth = 1;
-  // 左右石柱刻纹
-  ctx.strokeRect(gridX + 2 * u + 4, contentTopY + 6, 2 * u - 8, 5 * u - 12);
-  ctx.strokeRect(gridX + 7 * u + 4, contentTopY + 6, u - 8, 6 * u - 12);
+  // 中央神龛内壁竹简刻纹与呼吸光晕
+  const auraAlpha = 0.09 + 0.05 * (0.5 + 0.5 * Math.sin(clockSec * 2.6));
+  ctx.fillStyle = `rgba(232, 192, 110, ${auraAlpha.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(shrineX + shrineW * 0.5, shrineY + shrineH * 0.46, Math.min(shrineW, shrineH) * 0.38, 0, Math.PI * 2);
+  ctx.fill();
+  const heroSprite = AssetLoader.resolveSprite(canvas, 'hero_qin_lie');
+  const breathY = Math.sin(clockSec * 2.4) * 1.8;
+  if (heroSprite) {
+    const drawH = Math.round(shrineH * 0.76);
+    const drawW = Math.min(shrineW - 10, Math.round(drawH * 0.82));
+    try {
+      ctx.drawImage(
+        heroSprite,
+        Math.round(shrineX + (shrineW - drawW) * 0.5),
+        Math.round(shrineY + (shrineH - drawH) * 0.44 + breathY),
+        drawW,
+        drawH
+      );
+    } catch (e) {
+      // 降级为错金神射剪影
+    }
+  } else {
+    // 0 KB 商周错金国风神射拉弓剪影
+    const hcx = shrineX + shrineW * 0.5;
+    const hcy = shrineY + shrineH * 0.46 + breathY;
+    ctx.strokeStyle = '#D8AE5E';
+    ctx.fillStyle = 'rgba(216, 174, 94, 0.24)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(hcx - 4, hcy - 34, 9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(hcx - 16, hcy - 20);
+    ctx.lineTo(hcx + 12, hcy - 20);
+    ctx.lineTo(hcx + 18, hcy + 32);
+    ctx.lineTo(hcx - 20, hcy + 32);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 错金长弓弧影
+    ctx.strokeStyle = '#FFE29A';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.arc(hcx + 8, hcy - 4, 34, -Math.PI * 0.42, Math.PI * 0.42, false);
+    ctx.stroke();
+  }
+  const realmTitleMap = { normal: '凡境', nightmare: '劫境', hell: '绝境' };
+  const realmLbl = realmTitleMap[save.difficulty || 'normal'] || '凡境';
+  ctx.fillStyle = 'rgba(12, 10, 8, 0.84)';
+  ctx.fillRect(shrineX + 6, shrineY + shrineH - 20, shrineW - 12, 15);
+  ctx.fillStyle = '#E8C57B';
+  ctx.font = 'bold 9.5px serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(`${realmLbl} · ${effStats.level || 1}级神射`, shrineX + shrineW * 0.5, shrineY + shrineH - 12.2, shrineW - 16);
   ctx.restore();
 
   const slotDebugRects = {};
@@ -1011,7 +1129,8 @@ function renderInventoryTab(ctx, canvas, save, effStats, ui, layout, helpers) {
     const slState = effStats.slotStates && effStats.slotStates[g.slot];
     if (eqItem) {
       drawItemSpriteInBox(ctx, canvas, eqItem, sx + 1, sy + 1, sw - 2, sh - 2, clockSec, {
-        sealed: Boolean(slState && slState.sealed)
+        sealed: Boolean(slState && slState.sealed),
+        slotLabel: g.label
       });
     } else {
       drawEmptySlotSilhouette(ctx, g.slot, sx, sy, sw, sh);
@@ -1371,7 +1490,12 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
   const rowGap = 3;
 
   const critPct = Math.round((effStats.critBonus || 0) * 100);
-  const focusCdPct = Math.min(45, Math.round((effStats.stayExtend || 0) * 50 + ((effStats.attrs.shenshi - 15) * 0.4)));
+  const piercePct = Math.min(100, Math.max(0, Math.round(Number(effStats.piercePct || 0))));
+  const dodgePct = Math.min(75, Math.max(0, Math.round(Number(effStats.dodgePct || 0))));
+  const mfPct = Math.max(0, Math.round(Number(effStats.mf !== undefined ? effStats.mf : (effStats.totalMF || 0))));
+  const gfPct = Math.max(0, Math.round(Number(effStats.goldBonusPct !== undefined ? effStats.goldBonusPct : (effStats.gf || 0))));
+  const lsShow = Math.max(0, Math.round(Number(effStats.effectiveLifeStealPct || 0)));
+  const msShow = Math.max(0, Math.round(Number(effStats.effectiveManaStealPct || 0)));
   const attrRows = [
     {
       key: 'bili',
@@ -1379,15 +1503,15 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
       label: '臂力',
       val: effStats.attrs.bili,
       rightTop: `正手箭伤  ${effStats.minArrowDmg}~${effStats.maxArrowDmg}`,
-      rightBot: `秒伤预估  ${effStats.estDps}`
+      rightBot: `秒伤预估  ${effStats.estDps} · 破甲 ${effStats.armorPen}`
     },
     {
       key: 'shenfa',
       btnId: 'attr_add1_shenfa',
       label: '身法',
       val: effStats.attrs.shenfa,
-      rightTop: `要害暴击/破甲  ${critPct}% / ${effStats.armorPen}`,
-      rightBot: `护体值  ${effStats.defenseRating}`
+      rightTop: `暴击率 ${critPct}% · 穿透率 ${piercePct}%`,
+      rightBot: `命中 ${effStats.attackRating || 120} · 护体 ${effStats.defenseRating}`
     },
     {
       key: 'gengu',
@@ -1395,15 +1519,15 @@ function renderCharacterStatusTab(ctx, save, effStats, ui, layout, helpers) {
       label: '根骨',
       val: effStats.attrs.gengu,
       rightTop: `气血上限  ${curHp} / ${maxHp}`,
-      rightBot: `护体减伤  ${effStats.physReductionPct}%`
+      rightBot: `物伤减免 ${effStats.physReductionPct}% · 闪避 ${dodgePct}%`
     },
     {
       key: 'shenshi',
       btnId: 'attr_add1_shenshi',
       label: '灵识',
       val: effStats.attrs.shenshi,
-      rightTop: `丹田灵力  ${effStats.qiCap} / ${effStats.qiCap}`,
-      rightBot: `凝神冷却  ${focusCdPct}%`
+      rightTop: `丹田灵力 ${effStats.qiCap} · 偷生${lsShow}%/吸灵${msShow}%`,
+      rightBot: `寻珍率 +${mfPct}% · 铜钱加成 +${gfPct}%`
     }
   ];
 

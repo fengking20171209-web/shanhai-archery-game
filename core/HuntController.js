@@ -3268,6 +3268,7 @@ function createHuntController(deps) {
         st.defeatedBossIdList.push(st.boss.id);
       }
       st.score += st.boss.score || 200;
+      this.grantCombatKillExp(st, Math.max(90, Math.round((st.boss.maxHp || 300) * 0.42)), st.boss.level);
       this.processKillLoot(st, st.boss, true, st.boss.x, st.boss.y);
       const tDrop = SaveContract.tryAwardBossTavernTicket(getSave());
       if (tDrop && tDrop.awarded) {
@@ -3754,6 +3755,7 @@ function createHuntController(deps) {
       }
       st.killsCount = (st.killsCount || 0) + 1;
       st.score += (m.score || 20) + (isCrit ? 8 : 0);
+      this.grantCombatKillExp(st, Math.max(16, Math.round((m.maxHp || 45) * (m.isElite ? 0.55 : 0.32))), m.level);
       if (st.playerStats && (Number(st.playerStats.lifeOnKill) || 0) > 0) {
         st.playerHp = Math.min(st.playerMaxHp || 120, (st.playerHp || 0) + Number(st.playerStats.lifeOnKill));
       }
@@ -3797,6 +3799,50 @@ function createHuntController(deps) {
         const lDrop = LootEngine.rollMainlineLeatherQuiverDrop(m, Boolean(isCrit), st.arrowsLeft);
         this.spawnQuiverDrop(st, lDrop, m.x, m.y);
         this.processKillLoot(st, m, false, m.x, m.y);
+      }
+    },
+
+    grantCombatKillExp(st, rawExp, explicitMonsterLv) {
+      if (!st || st.isTutorial || st.isGodBowPrologue) return;
+      const save = getSave();
+      if (!save) return;
+      const diffBaseLv = save.difficulty === 'hell' ? 49 : (save.difficulty === 'nightmare' ? 30 : 3);
+      const stageOff = Math.max(0, (Number(st.stageLevel) || 1) - 1) * 2;
+      const mLv = explicitMonsterLv !== undefined && Number(explicitMonsterLv) > 0
+        ? Math.floor(Number(explicitMonsterLv))
+        : Math.min(60, diffBaseLv + stageOff);
+      const expRes = CharacterProgression.grantExp(save, rawExp, { monsterLevel: mLv });
+      if (!expRes || expRes.gained <= 0) return;
+      st.realtimeExpGranted = (st.realtimeExpGranted || 0) + expRes.gained;
+      const prog = CharacterProgression.ensureProgressionState(save);
+      const expReq = CharacterProgression.getExpRequiredForLevel(prog.level);
+      const isParagon = prog.level >= CharacterProgression.MAX_LEVEL;
+      st.playerLevel = prog.level;
+      st.playerExp = isParagon ? (prog.paragonExp % expReq) : prog.exp;
+      st.playerExpRequired = expReq;
+      st.playerIsParagon = isParagon;
+      st.unspentAttrPoints = prog.unspentPoints || 0;
+      st.unspentSkillPoints = MartialArts.getAvailableMartialPoints(save);
+      if (expRes.levelsGained > 0) {
+        AudioManager.play('sfx_levelup_bangqing');
+        if (!Array.isArray(st.skillVfxList)) st.skillVfxList = [];
+        st.skillVfxList.push({
+          type: 'levelup_ring',
+          x: st.playerPosX || (st.width * 0.5),
+          y: st.bowY || ((st.safeFloorY || (st.height - 40)) - 76),
+          radius: 112,
+          timer: 1.35,
+          duration: 1.35
+        });
+        this.spawnFloatText(
+          st,
+          st.playerPosX || (st.width * 0.5),
+          (st.bowY || ((st.safeFloorY || (st.height - 40)) - 76)) - 54,
+          `晋升${prog.level}级！`,
+          '#FAF6EA',
+          15,
+          true
+        );
       }
     },
 
@@ -5222,11 +5268,14 @@ function createHuntController(deps) {
           save.statsRecord.highestScore = st.score;
         }
 
-        const rawExpGain = Math.max(
+        const fullRoundExp = Math.max(
           25,
           Math.round((st.score || 0) * 0.65 + (st.killsCount || 0) * 18 + (st.bossDefeated ? 160 : 0))
         );
-        const expRes = CharacterProgression.grantExp(save, rawExpGain);
+        const alreadyRealtime = Math.max(0, Math.floor(Number(st.realtimeExpGranted) || 0));
+        const remainExpGain = Math.max(st.bossDefeated ? 40 : 10, fullRoundExp - alreadyRealtime);
+        const expRes = CharacterProgression.grantExp(save, remainExpGain);
+        const totalExpThisHunt = alreadyRealtime + (expRes ? expRes.gained : 0);
         const questUpdate = QuestEngine.recordQuestEvent(save, 'hunt_complete', {
           actId: st.actCfg ? st.actCfg.id : '',
           difficulty: save.difficulty,
@@ -5401,7 +5450,7 @@ function createHuntController(deps) {
           doubleApplied,
           materialLines,
           gearLines,
-          expGained: expRes ? expRes.gained : 0,
+          expGained: totalExpThisHunt,
           levelsGained: expRes ? expRes.levelsGained : 0,
           currentLevel: expRes ? expRes.level : 1,
           questNewlyReady: (questUpdate && questUpdate.newlyReady) || [],

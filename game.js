@@ -2021,6 +2021,22 @@ function createGameApp() {
     };
 
     ctx.restore();
+
+    // 营地底部安全区正中央：十刻度纯白经验条（轻触显示纯中文数值气泡）
+    const campExpReq = CharacterProgression.getExpRequiredForLevel(prog.level);
+    const campXpRect = HuntingRenderer.renderTenTickWhiteXpBar(ctx, w, h, effSafeBottom, {
+      level: prog.level,
+      exp: prog.level >= CharacterProgression.MAX_LEVEL ? campExpReq : prog.exp,
+      expRequired: campExpReq,
+      bubbleTimer: ui.xpBubbleTimer || 0,
+      inCombat: false
+    });
+    if (campXpRect) {
+      registerHit('camp_xp_bar_tap', campXpRect.x, campXpRect.y, campXpRect.w, campXpRect.h, () => {
+        AudioManager.play('ui_click');
+        ui.xpBubbleTimer = (ui.xpBubbleTimer || 0) > 0.2 ? 0 : 3.2;
+      });
+    }
   }
 
   let campModalRenderersInstance = null;
@@ -3000,6 +3016,19 @@ function createGameApp() {
     }
 
     huntController.renderMeleeOverlay(ctx);
+
+    // 战斗界面正下中央：十刻度纯白经验条 + 左下/右下非阻塞暗红升级加号角标
+    const progBattle = CharacterProgression.ensureProgressionState(save);
+    ui.huntButtons.xpBar = HuntingRenderer.renderTenTickWhiteXpBar(ctx, w, h, metrics.safeBottom, {
+      level: st.playerLevel || progBattle.level,
+      exp: st.playerExp !== undefined ? st.playerExp : progBattle.exp,
+      expRequired: st.playerExpRequired || CharacterProgression.getExpRequiredForLevel(progBattle.level),
+      bubbleTimer: ui.xpBubbleTimer || 0,
+      inCombat: true,
+      unspentAttrPoints: progBattle.unspentPoints || 0,
+      unspentSkillPoints: MartialArts.getAvailableMartialPoints(save),
+      clockSec: Date.now() * 0.001
+    });
   }
 
   function renderToastOverlay() {
@@ -3061,6 +3090,9 @@ function createGameApp() {
     if (ui.toast.timer > 0) {
       ui.toast.timer = Math.max(0, ui.toast.timer - dtSec);
       if (ui.toast.timer <= 0) ui.toast.text = '';
+    }
+    if ((ui.xpBubbleTimer || 0) > 0) {
+      ui.xpBubbleTimer = Math.max(0, ui.xpBubbleTimer - dtSec);
     }
     if (ui.claimOrbFlight) {
       ui.claimOrbFlight.elapsed += dtSec;
@@ -3374,6 +3406,12 @@ function createGameApp() {
         if (pointInRect(x, y, ui.huntButtons.autoPatrol)) {
           activeHuntTouches[tid] = 'ui';
           huntController.toggleAutoPatrol();
+          continue;
+        }
+        if (pointInRect(x, y, ui.huntButtons.xpBar)) {
+          activeHuntTouches[tid] = 'ui';
+          AudioManager.play('ui_click');
+          ui.xpBubbleTimer = (ui.xpBubbleTimer || 0) > 0.2 ? 0 : 3.2;
           continue;
         }
         if (pointInRect(x, y, ui.huntButtons.focus)) {

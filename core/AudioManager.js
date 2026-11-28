@@ -54,7 +54,8 @@ quiver_pickup: { src: 'assets_main/sfx/quiver_pickup.wav', bus: 'L2', volume: BU
 smith_hammer: { src: 'assets_main/sfx/hit_meat.wav', bus: 'L2', volume: BUS_VOLUMES.L2, duckBgm: false, priority: 1 },
 ui_click: { src: 'assets_main/sfx/quiver_pickup.wav', bus: 'L2', volume: 0.72, duckBgm: false, priority: 1 },
 boss_roar: { src: 'assets_main/sfx/boss_roar.wav', bus: 'L2', volume: BUS_VOLUMES.L2, duckBgm: false, priority: 2 },
-petrify_crack: { src: 'assets_main/sfx/hit_meat.wav', bus: 'L2', volume: 0.88, duckBgm: false, priority: 2 }
+petrify_crack: { src: 'assets_main/sfx/hit_meat.wav', bus: 'L2', volume: 0.88, duckBgm: false, priority: 2 },
+sfx_levelup_bangqing: { src: 'subpackages/pkg_audio/sfx_levelup_bangqing.wav', fallbackSrc: 'assets_main/sfx/sky_beam.wav', subpackage: 'pkg_audio', bus: 'L1', volume: 0.94, duckBgm: true, duckAttackMs: DUCK_EPIC_ATTACK_MS, duckRatio: 0.45, duckHoldMs: 260, duckRecoverMs: 420, priority: 4 }
 };
 const LAYERED_SFX_PRESETS = Object.freeze({
 break_shatter: {

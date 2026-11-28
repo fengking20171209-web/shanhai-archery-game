@@ -9,6 +9,7 @@ __pycache__/
 audit_trail.log
 *.wav
 !assets_main/sfx/*.wav
+!subpackages/pkg_audio/*.wav
 *.flac
 *.psd
 project.private.config.json

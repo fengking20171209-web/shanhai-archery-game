@@ -335,6 +335,7 @@ console.log(JSON.stringify({ parityTablesVerified: Object.keys(mapping).length, 
         "stinger_boss_drum.mp3",
         "stinger_tower_clear.mp3",
         "stinger_settlement.mp3",
+        "sfx_levelup_bangqing.wav",
     ]
     sub_audio_bytes = 0
     for sa_name in sub_audio_expected:
