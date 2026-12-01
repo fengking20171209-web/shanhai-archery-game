@@ -151,6 +151,18 @@
         "type": "file"
       },
       {
+        "value": "LICENSE",
+        "type": "file"
+      },
+      {
+        "value": ".kiro",
+        "type": "folder"
+      },
+      {
+        "value": ".kiro/**",
+        "type": "glob"
+      },
+      {
         "value": ".env",
         "type": "file"
       },

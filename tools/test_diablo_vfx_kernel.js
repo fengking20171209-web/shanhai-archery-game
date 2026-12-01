@@ -101,7 +101,7 @@ async function runAll() {
       { file: 'fx_frost_decal_2x2_png8_pq.png', w: 512, h: 512, expectTrns: true },
       { file: 'fx_lightning_beam_1x4_png8_pq.png', w: 512, h: 256, expectTrns: false },
       { file: 'fx_loot_aura_pack_png8_pq.png', w: 512, h: 512, expectTrns: false },
-      { file: 'fx_diablo_fire_nether_4x4.png', w: 512, h: 512, expectTrns: false }
+      { file: 'fx_shanhai_fire_nether_4x4.png', w: 512, h: 512, expectTrns: false }
     ];
     let total6 = 0;
     for (const s of specs) {
