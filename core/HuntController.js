@@ -1065,8 +1065,9 @@ st.playerHp = Math.min(st.playerMaxHp || 120, (st.playerHp || 0) + healAmt);
 st.boss = BossAI.createTowerTaotiePairBoss(false, st.width, st.height, TowerController.getTowerCfg());
 st.bossSpawned = true;
 st.worldBossSpawned = true;
-st.bannerText = '太虚裂隙开启！最终魔神【吞天饕餮·太虚真身】降临（气血2680）！';
+st.bannerText = '太虚裂隙开启！最终凶神【吞天饕餮·太虚真身】降临（气血2680）！';
 st.bannerTimer = 4.0;
+this.startBossIntro(st, '吞天饕餮·太虚真身', '通天塔 · 最终凶神');
 AudioManager.playBgm('tower_baal', null, { hardCut: true });
 AudioManager.playStinger('stinger_boss_drum');
 this.triggerShake(0.4);
@@ -1083,7 +1084,7 @@ st.boss.hp = Math.floor(st.boss.maxHp * 0.74);
 st.tower.cloneTriggered75 = true;
 const clone = TowerController.summonBaalClone(st.tower, st.boss, st.width, st.height);
 if (clone) {
-st.bannerText = '魔神分身降世！幽紫【吞天饕餮·太虚幻身】承受两倍二伤害，击碎必掉玄灵箭袋！';
+st.bannerText = '凶神分身降世！幽紫【吞天饕餮·太虚幻身】承受两倍二伤害，击碎必掉玄灵箭袋！';
 st.bannerTimer = 3.8;
 }
 return clone;
@@ -2229,9 +2230,11 @@ const parts = st.pools.particlePool.getActiveList();
 for (let i = parts.length - 1; i >= 0; i -= 1) {
 const p = parts[i];
 p.life += dtReal;
+if (p.kind !== 'pillar' && p.kind !== 'ring') {
 p.x += p.vx * dtReal;
 p.y += p.vy * dtReal;
 p.vy += 120 * dtReal;
+}
 p.alpha = Math.max(0, 1 - p.life / p.maxLife);
 if (p.life >= p.maxLife) {
 st.pools.particlePool.releaseAt(i);
@@ -2282,6 +2285,9 @@ st.bannerTimer = Math.max(0, st.bannerTimer - dtReal);
 if (st.bannerTimer <= 0) {
 st.bannerText = '';
 }
+}
+if (st.bossIntroTimer > 0) {
+st.bossIntroTimer = Math.max(0, st.bossIntroTimer - dtReal);
 }
 if (!st.isGodBowPrologue && st.timeLeft <= 0) {
 this.concludeRound();
@@ -3313,6 +3319,7 @@ st.bossSpawned = true;
 if (st.actCfg && st.actCfg.id === 'forest_mist' && st.stageLevel === 2) {
 st.boss = BossAI.createStage2FrostBoss(save.difficulty, st.width, st.height);
 st.bossSupplyMax = 2; st.bannerText = '警报！第一境第2关首领【寒林霜熊妖将】登场！'; st.bannerTimer = 3.5;
+this.startBossIntro(st, '寒林霜熊妖将', '第一境 · 关隘首领');
 AudioManager.playBgm('boss'); AudioManager.play('roar_bear'); PlatformAdapter.vibrateShort('heavy'); this.triggerShake(0.32);
 return;
 }
@@ -3334,6 +3341,7 @@ st.bannerText = targetBossId === 'chaos_devourer_beast'
 ? '四象镇魔柱齐亮！终极凶兽【混沌吞天兽】震屏降世！'
 : `警报！赤焰深渊首领【${act4BossCfg.name}】现身！`;
 st.bannerTimer = 3.8;
+this.startBossIntro(st, act4BossCfg.name, targetBossId === 'chaos_devourer_beast' ? '终极凶兽' : '赤焰深渊首领');
 AudioManager.playBgm(targetBossId === 'chaos_devourer_beast' ? 'tower_baal' : 'boss');
 AudioManager.playStinger('stinger_boss_drum');
 AudioManager.play('boss_roar');
@@ -3348,6 +3356,7 @@ st.boss = BossAI.createBossInstance(bossCfg, save.difficulty, st.width, st.heigh
 st.bossSupplyMax = AdManager.getBossSupplyLimit(bossCfg);
 st.bannerText = `警报！镇关首领【${bossCfg.name}】震地登场！`;
 st.bannerTimer = 3.5;
+this.startBossIntro(st, bossCfg.name, '镇关首领');
 AudioManager.playBgm('boss');
 AudioManager.playStinger('stinger_boss_drum');
 AudioManager.play('boss_roar');
@@ -3367,6 +3376,7 @@ st.bossSupplyMax = AdManager.getBossSupplyLimit(bossCfg);
 st.timeLeft = Math.min(60, st.timeLeft + 16);
 st.bannerText = '荒古凶威降世！第40重终极首领【吞天饕餮】三阶段试炼开启！';
 st.bannerTimer = 4.0;
+this.startBossIntro(st, bossCfg.name, '荒古凶兽 · 三阶试炼');
 AudioManager.playBgm('boss');
 AudioManager.playStinger('stinger_boss_drum');
 AudioManager.play('boss_roar');
@@ -3686,7 +3696,7 @@ AudioManager.play(res.isCrit ? 'hit_crit' : 'hit_meat');
 }
 PlatformAdapter.vibrateShort(res.isCrit ? 'heavy' : 'light');
 this.spawnBurstParticles(st, res.x, res.y, res.isCrit ? '#ffd166' : '#e07a5f', res.isCrit ? 12 : 6);
-this.spawnFloatText(
+const bossFt = this.spawnFloatText(
 st,
 res.x,
 res.y - 10,
@@ -3695,6 +3705,13 @@ res.isCrit ? '#ffd452' : '#f2e8dc',
 res.isCrit ? 19 : 15,
 res.isCrit
 );
+if (res.isCrit) {
+// 首领破绽暴击与小怪暴击同款手感：朱砂冲击环 + 短顿帧 + 轻震屏
+bossFt.style = 'crit';
+this.spawnCritRing(st, res.x, res.y, '#ff8a5c');
+this.triggerUnifiedHitStop(st, 26);
+ShanhaiVfx.getShared().addTrauma(0.18);
+}
 if (!impactPoint.skillId || impactPoint.skillId === 'normal') {
 st.qi = Math.min(st.playerStats.qiCap || 100, (st.qi || 0) + 2);
 this.maybeTriggerFreeEquipMartialProc(st, res.x, res.y, res.damage);
@@ -3819,7 +3836,8 @@ st.telemetry.breaksCount = (st.telemetry.breaksCount || 0) + 1;
 }
 st.score += 25;
 this.spawnBurstParticles(st, m.x, m.y - 10, '#ffd84d', 16);
-this.spawnFloatText(st, m.x, m.y - 44, `破招重创！-${finalDmg}`, '#ffd84d', 18, true);
+this.spawnFloatText(st, m.x, m.y - 44, `破招重创！-${finalDmg}`, '#ffd84d', 18, true).style = 'crit';
+this.spawnCritRing(st, m.x, m.y - 10, '#ffd84d');
 }
 m.hp = Math.max(0, m.hp - finalDmg);
 m.hitFlashTimer = brokeMonster ? 0.14 : 0.075;
@@ -3828,7 +3846,7 @@ AudioManager.play(res.isCrit || brokeMonster ? 'hit_crit' : 'hit_meat');
 PlatformAdapter.vibrateShort(res.isCrit || brokeMonster ? 'medium' : 'light');
 this.spawnBurstParticles(st, res.x, res.y, res.isCrit ? '#ffd166' : '#d9a066', res.isCrit ? 10 : 5);
 if (!brokeMonster) {
-this.spawnFloatText(
+const monFt = this.spawnFloatText(
 st,
 res.x,
 res.y - 8,
@@ -3837,6 +3855,10 @@ res.isCrit ? '#ffd452' : '#ffffff',
 res.isCrit ? 18 : 14,
 res.isCrit
 );
+if (res.isCrit) {
+monFt.style = 'crit';
+this.spawnCritRing(st, res.x, res.y, '#ffd452');
+}
 }
 this.applyOnHitLegendaryAndAffixEffects(st, res, false);
 if (res.isCrit && CampMinigames.rollBestiaryScrollOnCrit(save, m.id, Boolean(m.isElite))) {
@@ -4335,10 +4357,14 @@ beam.collected = false;
 beam.collecting = false;
 beam.collectAnim = 0;
 this.triggerBeamShake(0.12, 3.8);
-this.spawnBurstParticles(st, beam.x, beam.y, '#F5C058', 16);
+const isSetDrop = beam.rarity === 'set';
+this.spawnBurstParticles(st, beam.x, beam.y, isSetDrop ? '#38E065' : '#F5C058', 16);
+this.spawnCritRing(st, beam.x, beam.y, isSetDrop ? '#38E065' : '#F5C058');
 AudioManager.play('sky_beam');
 PlatformAdapter.vibrateShort('heavy');
-st.bannerText = `暗金通天光束冲霄！爆出古宝传奇【${equipmentItem.name}】！点击光柱收入行囊！`;
+st.bannerText = isSetDrop
+? `翠绿套装光柱冲霄！爆出【${equipmentItem.name}】！点击光柱收入行囊！`
+: `暗金通天光束冲霄！爆出古宝传奇【${equipmentItem.name}】！点击光柱收入行囊！`;
 st.bannerTimer = 4.6;
 return beam;
 },
@@ -4361,7 +4387,8 @@ this.spawnLegendaryBeam(st, kuiDrop.equipment, dropX, dropY);
 } else {
 st.lootBag.equipments.push(kuiDrop.equipment);
 const rColor = kuiDrop.equipment.rarity === 'white' ? '#FAF6EA' : '#FFD84D';
-this.spawnFloatText(st, dropX, dropY - 24, `猎获 ${kuiDrop.equipment.name}`, rColor, 14, true);
+this.spawnFloatText(st, dropX, dropY - 24, `猎获 ${kuiDrop.equipment.name}`, rColor, 14, true).style = 'loot';
+if (!LootEngine.isCommonRarity(kuiDrop.equipment.rarity)) this.spawnDropPillar(st, dropX, dropY, kuiDrop.equipment.rarity);
 }
 }
 return;
@@ -4423,7 +4450,8 @@ st.lootBag.equipments.push(dropRes.equipment);
 if (!LootEngine.isCommonRarity(dropRes.equipment.rarity)) {
 const meta = LootEngine.getRarityMeta(dropRes.equipment.rarity);
 const prefix = dropRes.guaranteedAct1Stage3Rare ? '首通必掉珍品！' : '猎获 ';
-this.spawnFloatText(st, dropX, dropY - 24, `${prefix}${dropRes.equipment.name}`, meta.color, 15, true);
+this.spawnFloatText(st, dropX, dropY - 24, `${prefix}${dropRes.equipment.name}`, meta.color, 15, true).style = 'loot';
+this.spawnDropPillar(st, dropX, dropY, dropRes.equipment.rarity);
 }
 }
 }
@@ -4452,6 +4480,37 @@ ft.color = color;
 ft.fontSize = fontSize || 15;
 ft.isCrit = Boolean(isCrit);
 ft.maxLife = isCrit ? 0.95 : 0.72;
+return ft;
+},
+spawnCritRing(st, x, y, color) {
+const p = st.pools.particlePool.acquire();
+p.kind = 'ring';
+p.x = x;
+p.y = y;
+p.vx = 0;
+p.vy = 0;
+p.size = 9;
+p.color = color || '#ffd452';
+p.maxLife = 0.3;
+},
+spawnDropPillar(st, x, y, rarity) {
+const meta = LootEngine.getRarityMeta(rarity);
+const p = st.pools.particlePool.acquire();
+p.kind = 'pillar';
+p.x = Math.max(24, Math.min(st.width - 24, Number(x) || st.width * 0.5));
+p.y = Number(y) || st.height * 0.6;
+p.vx = 0;
+p.vy = 0;
+p.size = meta.rank >= 3 ? 118 : 72;
+p.color = meta.color;
+p.maxLife = meta.rank >= 3 ? 1.25 : 0.95;
+},
+startBossIntro(st, bossName, tagText) {
+if (!st) return;
+st.bossIntroName = String(bossName || '');
+st.bossIntroTag = String(tagText || '镇关首领');
+st.bossIntroMax = 2.4;
+st.bossIntroTimer = 2.4;
 },
 triggerManualReload() {
 const st = this.combat;

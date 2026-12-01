@@ -818,6 +818,9 @@ ctx.fillText(isSpirit ? '玄灵箭袋' : '兽皮箭袋', 0, -24);
 ctx.restore();
 }
 }
+// 掉落光柱五色分档：暗金传奇取鎏金、翠绿套装取玉翠，固定字符串零分配
+const BEAM_TINT_GOLD = Object.freeze({ deep: '212, 155, 56', bright: '245, 192, 88', hex: '#f5c058', inner: 'rgba(245, 192, 88, 0.38)', text: '#ffe599', tag: '古宝传奇', fallbackName: '暗金古宝' });
+const BEAM_TINT_SET = Object.freeze({ deep: '46, 204, 113', bright: '120, 236, 150', hex: '#38E065', inner: 'rgba(120, 236, 150, 0.38)', text: '#c8ffd8', tag: '翠绿套装', fallbackName: '玉翠套装' });
 function renderLegendarySkyBeams(ctx, activeBeams, nowSec, canvasWidth) {
 if (!ctx || !activeBeams || activeBeams.length === 0) return;
 const maxW = Number(canvasWidth) || 390;
@@ -838,9 +841,24 @@ const peakIntensity = age <= 2.6
 ? (age < 0.15 ? 0.72 + (age / 0.15) * 0.28 : 1.0)
 : (0.86 + 0.10 * Math.sin((age - 2.6) * 3.2 + i));
 const totalAlpha = fadeAlpha * peakIntensity;
+const isSetBeam = Boolean(beam.isSet || beam.rarity === 'set');
+const tint = isSetBeam ? BEAM_TINT_SET : BEAM_TINT_GOLD;
+const deepRgb = tint.deep;
+const brightRgb = tint.bright;
 ctx.save();
 const vfxLoot = ShanhaiVfx.getShared();
-const usedHdLoot = vfxLoot.renderLootAura(ctx, x, y, nowSec || age, widthScale, totalAlpha, Boolean(beam.isSet || beam.rarity === 'set'));
+const usedHdLoot = vfxLoot.renderLootAura(ctx, x, y, nowSec || age, widthScale, totalAlpha, isSetBeam);
+if (usedHdLoot && isSetBeam) {
+ctx.save();
+ctx.globalCompositeOperation = 'lighter';
+ctx.globalAlpha = 0.34 * totalAlpha;
+ctx.fillStyle = tint.hex;
+const tW = 30 * widthScale;
+ctx.fillRect(x - tW * 0.5, beamTopY, tW, beamHeight);
+ctx.globalAlpha = 0.55 * totalAlpha;
+ctx.fillRect(x - tW * 0.14, beamTopY, tW * 0.28, beamHeight);
+ctx.restore();
+}
 if (!usedHdLoot) {
 if (age <= 0.24 && !beam.collecting) {
 const shockT = Math.max(0, Math.min(1, age / 0.18));
@@ -851,8 +869,8 @@ ctx.globalCompositeOperation = 'lighter';
 if (typeof ctx.createRadialGradient === 'function') {
 const radGrad = ctx.createRadialGradient(x, y, 2, x, y, shockR);
 radGrad.addColorStop(0, `rgba(255, 248, 220, ${0.88 * shockAlpha})`);
-radGrad.addColorStop(0.45, `rgba(245, 192, 88, ${0.52 * shockAlpha})`);
-radGrad.addColorStop(1, 'rgba(212, 155, 56, 0)');
+radGrad.addColorStop(0.45, `rgba(${brightRgb}, ${0.52 * shockAlpha})`);
+radGrad.addColorStop(1, `rgba(${deepRgb}, 0)`);
 ctx.fillStyle = radGrad;
 ctx.beginPath();
 ctx.arc(x, y, shockR, 0, Math.PI * 2);
@@ -876,18 +894,18 @@ const segTop = beamTopY + b * bandH;
 const depthRatio = (b + 0.5) / bandCount;
 const bandOpacity = (0.06 + 0.22 * depthRatio) * totalAlpha;
 const hGrad = ctx.createLinearGradient(x - outerHalf, segTop, x + outerHalf, segTop);
-hGrad.addColorStop(0, 'rgba(212, 155, 56, 0)');
-hGrad.addColorStop(0.5, `rgba(212, 155, 56, ${bandOpacity.toFixed(3)})`);
-hGrad.addColorStop(1, 'rgba(212, 155, 56, 0)');
+hGrad.addColorStop(0, `rgba(${deepRgb}, 0)`);
+hGrad.addColorStop(0.5, `rgba(${deepRgb}, ${bandOpacity.toFixed(3)})`);
+hGrad.addColorStop(1, `rgba(${deepRgb}, 0)`);
 ctx.fillStyle = hGrad;
 ctx.fillRect(x - outerHalf, segTop, outerW, bandH + 1);
 }
 const midPulseW = (24 + Math.sin(age * 5.2 + i) * 3) * widthScale;
 const midHalf = midPulseW * 0.5;
 const midGrad = ctx.createLinearGradient(x, y, x, beamTopY);
-midGrad.addColorStop(0, `rgba(245, 192, 88, ${(0.68 * totalAlpha).toFixed(3)})`);
-midGrad.addColorStop(0.55, `rgba(245, 192, 88, ${(0.54 * totalAlpha).toFixed(3)})`);
-midGrad.addColorStop(1, `rgba(245, 192, 88, ${(0.22 * totalAlpha).toFixed(3)})`);
+midGrad.addColorStop(0, `rgba(${brightRgb}, ${(0.68 * totalAlpha).toFixed(3)})`);
+midGrad.addColorStop(0.55, `rgba(${brightRgb}, ${(0.54 * totalAlpha).toFixed(3)})`);
+midGrad.addColorStop(1, `rgba(${brightRgb}, ${(0.22 * totalAlpha).toFixed(3)})`);
 ctx.fillStyle = midGrad;
 ctx.fillRect(x - midHalf, beamTopY, midPulseW, beamHeight);
 const coreW = Math.max(1.2, 6 * widthScale);
@@ -900,12 +918,12 @@ ctx.fillStyle = coreGrad;
 ctx.fillRect(x - coreHalf, beamTopY, coreW, beamHeight);
 const ringPhase1 = (age * 0.92 + i * 0.25) % 1;
 const ringPhase2 = (ringPhase1 + 0.5) % 1;
-ctx.strokeStyle = `rgba(245, 192, 88, ${((1 - ringPhase1) * 0.86 * fadeAlpha).toFixed(3)})`;
+ctx.strokeStyle = `rgba(${brightRgb}, ${((1 - ringPhase1) * 0.86 * fadeAlpha).toFixed(3)})`;
 ctx.lineWidth = 2.2;
 ctx.beginPath();
 ctx.ellipse(x, y, (16 + ringPhase1 * 42) * widthScale, (5.5 + ringPhase1 * 14) * widthScale, 0, 0, Math.PI * 2);
 ctx.stroke();
-ctx.strokeStyle = `rgba(212, 155, 56, ${((1 - ringPhase2) * 0.78 * fadeAlpha).toFixed(3)})`;
+ctx.strokeStyle = `rgba(${deepRgb}, ${((1 - ringPhase2) * 0.78 * fadeAlpha).toFixed(3)})`;
 ctx.lineWidth = 1.8;
 ctx.beginPath();
 ctx.ellipse(x, y, (16 + ringPhase2 * 42) * widthScale, (5.5 + ringPhase2 * 14) * widthScale, 0, 0, Math.PI * 2);
@@ -920,23 +938,26 @@ const pAlpha = (1 - climb / Math.max(80, beamHeight)) * 0.92 * fadeAlpha;
 const sz = s % 3 === 0 ? 3.2 : 2.1;
 ctx.fillStyle = s % 2 === 0
 ? `rgba(255, 248, 220, ${pAlpha.toFixed(3)})`
-: `rgba(245, 192, 88, ${pAlpha.toFixed(3)})`;
+: `rgba(${brightRgb}, ${pAlpha.toFixed(3)})`;
 ctx.fillRect(sx - sz * 0.5, sy - sz * 0.5, sz, sz);
 }
 ctx.restore();
 }
 if (!beam.collecting) {
-const tagText = `★ 古宝传奇 · ${beam.label || '暗金古宝'}`;
+const tagText = `★ ${tint.tag} · ${beam.label || tint.fallbackName}`;
 ctx.font = 'bold 12px sans-serif';
 const tw = Math.max(132, Math.min(maxW - 24, ctx.measureText(tagText).width + 26));
 const boxX = clamp(x - tw * 0.5, 12, maxW - tw - 12);
 const boxY = Math.max(66, y - 48);
 ctx.fillStyle = 'rgba(20, 14, 7, 0.92)';
 ctx.fillRect(boxX, boxY, tw, 24);
-ctx.strokeStyle = '#f5c058';
+ctx.strokeStyle = tint.hex;
 ctx.lineWidth = 1.6;
 ctx.strokeRect(boxX, boxY, tw, 24);
-ctx.fillStyle = '#ffe599';
+ctx.strokeStyle = tint.inner;
+ctx.lineWidth = 1;
+ctx.strokeRect(boxX + 3, boxY + 3, tw - 6, 18);
+ctx.fillStyle = tint.text;
 ctx.textAlign = 'center';
 ctx.textBaseline = 'middle';
 ctx.fillText(tagText, boxX + tw * 0.5, boxY + 12);
@@ -1058,10 +1079,36 @@ for (let i = 0; i < particles.length; i += 1) {
 const p = particles[i];
 ctx.save();
 ctx.globalAlpha = clamp(p.alpha, 0, 1);
+if (p.kind === 'pillar') {
+// 灵品/珍品落地短光柱：按稀有度单色叠加三层矩形，0 渐变 0 分配
+const pt = clamp(p.life / Math.max(0.1, p.maxLife), 0, 1);
+const rise = Math.min(1, p.life / 0.12);
+const ph = (p.size || 80) * rise;
+const pw = 18 * (1 - pt * 0.5);
+ctx.globalCompositeOperation = 'lighter';
+ctx.fillStyle = p.color || '#59B2FF';
+ctx.globalAlpha = 0.22 * p.alpha;
+ctx.fillRect(p.x - pw * 0.5, p.y - ph, pw, ph);
+ctx.globalAlpha = 0.48 * p.alpha;
+ctx.fillRect(p.x - pw * 0.18, p.y - ph, pw * 0.36, ph);
+ctx.globalAlpha = 0.6 * p.alpha;
+ctx.beginPath();
+ctx.ellipse(p.x, p.y, 14 + pt * 10, 4 + pt * 3, 0, 0, Math.PI * 2);
+ctx.fill();
+} else if (p.kind === 'ring') {
+// 暴击朱砂冲击环：自中心外扩、线宽递减
+const rt = clamp(p.life / Math.max(0.1, p.maxLife), 0, 1);
+ctx.strokeStyle = p.color || '#ffd452';
+ctx.lineWidth = Math.max(0.6, 3.4 * (1 - rt));
+ctx.beginPath();
+ctx.arc(p.x, p.y, (p.size || 8) * (1 + rt * 2.6), 0, Math.PI * 2);
+ctx.stroke();
+} else {
 ctx.fillStyle = p.color || '#ffd166';
 ctx.beginPath();
 ctx.arc(p.x, p.y, p.size || 2.8, 0, Math.PI * 2);
 ctx.fill();
+}
 ctx.restore();
 }
 const floats = pools.floatTextPool.getActiveList();
@@ -1070,11 +1117,30 @@ const ft = floats[i];
 const alpha = clamp(1 - ft.life / Math.max(0.1, ft.maxLife), 0, 1);
 ctx.save();
 ctx.globalAlpha = alpha;
-ctx.font = `bold ${ft.fontSize || 16}px sans-serif`;
+const ftSize = ft.fontSize || 16;
+const isCritStyle = ft.style === 'crit';
+// 暴击飘字前 0.14 秒放大回弹（1.45 -> 1.0），之后保持原字号
+const popScale = isCritStyle ? (ft.life < 0.14 ? 1.45 - (ft.life / 0.14) * 0.45 : 1) : 1;
+ctx.font = `bold ${popScale === 1 ? ftSize : Math.round(ftSize * popScale)}px sans-serif`;
 ctx.textAlign = 'center';
 ctx.textBaseline = 'middle';
+if (ft.style === 'loot') {
+// 掉落名牌：深色底板 + 稀有度色描边，颜色即信息
+const tw = typeof ctx.measureText === 'function' ? ctx.measureText(ft.text).width : ft.text.length * ftSize;
+ctx.fillStyle = 'rgba(12, 9, 6, 0.82)';
+ctx.fillRect(ft.x - tw * 0.5 - 8, ft.y - ftSize * 0.5 - 4, tw + 16, ftSize + 8);
+ctx.strokeStyle = ft.color || '#E6E2D8';
+ctx.lineWidth = 1;
+ctx.strokeRect(ft.x - tw * 0.5 - 8, ft.y - ftSize * 0.5 - 4, tw + 16, ftSize + 8);
+} else if (isCritStyle && typeof ctx.strokeText === 'function') {
+// 暴击朱砂描边，替代普通黑影
+ctx.strokeStyle = '#7a1610';
+ctx.lineWidth = 3;
+ctx.strokeText(ft.text, ft.x, ft.y);
+} else {
 ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
 ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+}
 ctx.fillStyle = ft.color || '#ffffff';
 ctx.fillText(ft.text, ft.x, ft.y);
 if (ft.subText) {
