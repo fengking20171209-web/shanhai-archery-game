@@ -3,6 +3,8 @@ const ReleaseConfig = require('./ReleaseConfig');
 const DataRegistry = require('./DataRegistry');
 const MAX_AUDIO_INSTANCES = 10;
 const SFX_POOL_CAPACITY = 6;
+// 分包音效在真机加载失败（文件缺失、解码失败）后记入此集合，后续同源播放直接走 fallbackSrc 主包兜底，避免整段音效静默
+const BROKEN_SFX_SRC = new Set();
 const BGM_CROSSFADE_MS = 400;
 const DUCK_HOLD_MS = 250;
 const DUCK_RECOVERY_MS = 600;
@@ -465,9 +467,25 @@ playing: false,
 lastUsedAt: 0
 };
 const markIdle = () => { slot.playing = false; };
+const onSlotError = () => {
+slot.playing = false;
+const failedSrc = slot.lastSrc;
+const failedCfg = SFX_CONFIG[slot.lastSfxId];
+if (!failedSrc || !failedCfg || !failedCfg.fallbackSrc || failedSrc === failedCfg.fallbackSrc) return;
+if (BROKEN_SFX_SRC.has(failedSrc)) return;
+BROKEN_SFX_SRC.add(failedSrc);
+try {
+ctx.src = failedCfg.fallbackSrc;
+slot.lastSrc = failedCfg.fallbackSrc;
+ctx.play();
+slot.playing = true;
+} catch (e) {
+slot.playing = false;
+}
+};
 try {
 if (typeof ctx.onEnded === 'function') ctx.onEnded(markIdle);
-if (typeof ctx.onError === 'function') ctx.onError(markIdle);
+if (typeof ctx.onError === 'function') ctx.onError(onSlotError);
 } catch (e) {
 }
 this._sfxPool.push(slot);
@@ -825,9 +843,11 @@ const slot = this._acquireSfxSlot(id, prio);
 const ctx = slot && slot.ctx;
 if (!ctx) return false;
 const previewDirect = Boolean(cfg.subpackage === 'pkg_tavern' && PlatformAdapter.hasWx() && wx.__isPreviewShim === true);
-const effectiveSrc = (cfg.subpackage && !this.isSubpackageReady(cfg.subpackage) && !previewDirect)
-? (cfg.fallbackSrc || cfg.src)
-: cfg.src;
+const useFallback = Boolean(cfg.fallbackSrc) && (
+(cfg.subpackage && !this.isSubpackageReady(cfg.subpackage) && !previewDirect)
+|| BROKEN_SFX_SRC.has(cfg.src)
+);
+const effectiveSrc = useFallback ? cfg.fallbackSrc : cfg.src;
 const sfxUserGain = toPerceptualGain(this._userSfxLevel);
 let vol = cfg.volume * sfxUserGain * (opts && typeof opts.volumeScale === 'number' ? opts.volumeScale : 1);
 if (cfg.bus === 'L2') {

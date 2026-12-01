@@ -3679,14 +3679,15 @@ function createGameApp() {
         pointerState.active = false;
         pointerState.touchId = null;
         Object.keys(activeHuntTouches).forEach((k) => { delete activeHuntTouches[k]; });
-        huntController.cancelAllInputs();
-        CampProfessions.pauseSessionForHide(ui.fishingSession, hideTs);
-        CampProfessions.pauseSessionForHide(ui.miningSession, hideTs);
-        CampProfessions.pauseSessionForHide(ui.cookingSession, hideTs);
-        CampProfessions.pauseSessionForHide(ui.alchemySession, hideTs);
-        CampProfessions.pauseSessionForHide(ui.willowSession, hideTs);
-        AudioManager.stopAll();
-        SaveContract.persistSave(save);
+        // 每一步独立兜底：任何一步抛错都不得阻断最后的切后台存档
+        const safeStep = (fn) => {
+          try { fn(); } catch (err) { console.error('[onHide] step failed', err); }
+        };
+        safeStep(() => huntController.cancelAllInputs());
+        [ui.fishingSession, ui.miningSession, ui.cookingSession, ui.alchemySession, ui.willowSession]
+          .forEach((sess) => safeStep(() => CampProfessions.pauseSessionForHide(sess, hideTs)));
+        safeStep(() => AudioManager.stopAll());
+        safeStep(() => SaveContract.persistSave(save));
       });
     }
     if (typeof wx.onShow === 'function') {
@@ -3694,15 +3695,15 @@ function createGameApp() {
         const showTs = Date.now();
         isHidden = false;
         lastFrameMs = showTs;
-        CampProfessions.resumeSessionFromShow(ui.fishingSession, showTs);
-        CampProfessions.resumeSessionFromShow(ui.miningSession, showTs);
-        CampProfessions.resumeSessionFromShow(ui.cookingSession, showTs);
-        CampProfessions.resumeSessionFromShow(ui.alchemySession, showTs);
-        CampProfessions.resumeSessionFromShow(ui.willowSession, showTs);
-        PlatformAdapter.enforceStatusBarStyle();
-        resizeViewport();
+        const safeStep = (fn) => {
+          try { fn(); } catch (err) { console.error('[onShow] step failed', err); }
+        };
+        [ui.fishingSession, ui.miningSession, ui.cookingSession, ui.alchemySession, ui.willowSession]
+          .forEach((sess) => safeStep(() => CampProfessions.resumeSessionFromShow(sess, showTs)));
+        safeStep(() => PlatformAdapter.enforceStatusBarStyle());
+        safeStep(() => resizeViewport());
         if (!AudioManager.isMuted()) {
-          AudioManager.resumeBgm();
+          safeStep(() => AudioManager.resumeBgm());
         }
       });
     }
