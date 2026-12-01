@@ -548,6 +548,10 @@ class PreviewHandler(SimpleHTTPRequestHandler):
             self.send_json({"ok": False, "error": "write_failed", "detail": str(exc)}, status=500)
 
 
+class ThreadingHTTPServerV6(ThreadingHTTPServer):
+    address_family = socket.AF_INET6
+
+
 def main():
     parser = argparse.ArgumentParser(description="《山海猎魂录》本地 H5 真代码预览台")
     parser.add_argument("--host", default="127.0.0.1", help="监听地址，默认 127.0.0.1")
@@ -556,14 +560,24 @@ def main():
 
     server = ThreadingHTTPServer((args.host, args.port), PreviewHandler)
     server.daemon_threads = True
+    v6_server = None
+    if args.host in ("127.0.0.1", "localhost"):
+        try:
+            v6_server = ThreadingHTTPServerV6(("::1", args.port), PreviewHandler)
+            v6_server.daemon_threads = True
+            threading.Thread(target=v6_server.serve_forever, daemon=True).start()
+        except OSError:
+            v6_server = None
     url = f"http://{args.host}:{args.port}/"
-    print(f"[web-preview] Serving ShanHai Mini Game real entry at {url}", flush=True)
+    print(f"[web-preview] Serving ShanHai Mini Game real entry at {url} (dual-stack localhost:{args.port})", flush=True)
     print(f"[web-preview] Repo root: {ROOT}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         print("\n[web-preview] Stopped.", flush=True)
     finally:
+        if v6_server is not None:
+            v6_server.server_close()
         server.server_close()
 
 

@@ -1,0 +1,40 @@
+{
+  "hero_qin": {
+    "states": {
+      "idle": "pkg_loot/images/portraits/hero_qin_master.webp",
+      "focus": "pkg_loot/images/portraits/hero_qin_focus.webp",
+      "grit": "pkg_loot/images/portraits/hero_qin_grit.webp"
+    },
+    "cutinEyes": "pkg_loot/images/portraits/hero_cutin_eyes.webp",
+    "mode": "full_bust_switch",
+    "bytes": {
+      "idle": 17734,
+      "focus": 18402,
+      "grit": 18302,
+      "cutinEyes": 6574
+    },
+    "kb": {
+      "idle": 17.32,
+      "focus": 17.97,
+      "grit": 17.87,
+      "cutinEyes": 6.42
+    }
+  },
+  "guide_shen": {
+    "states": {
+      "idle": "pkg_loot/images/portraits/guide_shen_master.webp",
+      "solemn": "pkg_loot/images/portraits/guide_shen_solemn.webp"
+    },
+    "mode": "full_bust_switch",
+    "bytes": {
+      "idle": 18848,
+      "solemn": 18842
+    },
+    "kb": {
+      "idle": 18.41,
+      "solemn": 18.4
+    }
+  },
+  "totalBytes": 98702,
+  "totalKB": 96.39
+}

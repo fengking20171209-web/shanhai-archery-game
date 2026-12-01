@@ -83,6 +83,14 @@
         "type": "glob"
       },
       {
+        "value": "pkg_loot/icons_3d",
+        "type": "folder"
+      },
+      {
+        "value": "pkg_loot/icons_3d/**",
+        "type": "glob"
+      },
+      {
         "value": "_staging",
         "type": "folder"
       },

@@ -1,0 +1,303 @@
+{
+  "v11_kernel_audit": {
+    "version": "1.1",
+    "raw_kb": 18.9,
+    "min_kb": 15.74,
+    "min_gzip_kb": 4.36,
+    "retained_heap_delta_bytes_600f": 0
+  },
+  "suite_1_blendadd_overlap": {
+    "overlap_1": {
+      "gt_d3_pma": {
+        "rmse_0_255": 0.0,
+        "whiteout_pct": 0.57
+      },
+      "pure_additive": {
+        "rmse_0_255": 8.524,
+        "whiteout_pct": 0.64
+      },
+      "canvas2d_interleaved": {
+        "rmse_0_255": 0.0,
+        "whiteout_pct": 0.57
+      },
+      "canvas2d_2pass_batched": {
+        "rmse_0_255": 0.0,
+        "whiteout_pct": 0.57
+      }
+    },
+    "overlap_4": {
+      "gt_d3_pma": {
+        "rmse_0_255": 0.0,
+        "whiteout_pct": 0.0
+      },
+      "pure_additive": {
+        "rmse_0_255": 29.268,
+        "whiteout_pct": 0.89
+      },
+      "canvas2d_interleaved": {
+        "rmse_0_255": 1.464,
+        "whiteout_pct": 0.0
+      },
+      "canvas2d_2pass_batched": {
+        "rmse_0_255": 11.35,
+        "whiteout_pct": 0.0
+      }
+    },
+    "overlap_8": {
+      "gt_d3_pma": {
+        "rmse_0_255": 0.0,
+        "whiteout_pct": 0.0
+      },
+      "pure_additive": {
+        "rmse_0_255": 44.082,
+        "whiteout_pct": 0.9
+      },
+      "canvas2d_interleaved": {
+        "rmse_0_255": 0.553,
+        "whiteout_pct": 0.0
+      },
+      "canvas2d_2pass_batched": {
+        "rmse_0_255": 23.392,
+        "whiteout_pct": 0.01
+      }
+    },
+    "overlap_16": {
+      "gt_d3_pma": {
+        "rmse_0_255": 0.0,
+        "whiteout_pct": 0.07
+      },
+      "pure_additive": {
+        "rmse_0_255": 57.869,
+        "whiteout_pct": 4.03
+      },
+      "canvas2d_interleaved": {
+        "rmse_0_255": 2.313,
+        "whiteout_pct": 0.07
+      },
+      "canvas2d_2pass_batched": {
+        "rmse_0_255": 38.705,
+        "whiteout_pct": 1.11
+      }
+    }
+  },
+  "suite_2_atlas_baker": {
+    "fx_fire_smoke_4x4": {
+      "resolution": "512x512",
+      "has_alpha": true,
+      "png32_kb": 79.6,
+      "png8_pngquant_kb": 61.16,
+      "png8_pillow_kb": 16.56,
+      "webp_q85_kb": 42.53,
+      "webp_lossless_kb": 42.38,
+      "visual_psnr_png8_pq_db": 48.89,
+      "visual_psnr_png8_pil_db": 36.26,
+      "visual_psnr_webp_q85_db": 61.28
+    },
+    "fx_fire_core_4x4": {
+      "resolution": "512x512",
+      "has_alpha": false,
+      "png32_kb": 118.74,
+      "png8_pngquant_kb": 46.51,
+      "png8_pillow_kb": 23.88,
+      "webp_q85_kb": 16.04,
+      "webp_lossless_kb": 79.02,
+      "visual_psnr_png8_pq_db": 49.33,
+      "visual_psnr_png8_pil_db": 38.8,
+      "visual_psnr_webp_q85_db": 39.77
+    },
+    "fx_slash_arc_4x2": {
+      "resolution": "512x256",
+      "has_alpha": false,
+      "png32_kb": 51.04,
+      "png8_pngquant_kb": 17.67,
+      "png8_pillow_kb": 12.48,
+      "webp_q85_kb": 8.69,
+      "webp_lossless_kb": 34.59,
+      "visual_psnr_png8_pq_db": 49.05,
+      "visual_psnr_png8_pil_db": 41.13,
+      "visual_psnr_webp_q85_db": 36.96
+    },
+    "fx_frost_decal_2x2": {
+      "resolution": "512x512",
+      "has_alpha": true,
+      "png32_kb": 115.64,
+      "png8_pngquant_kb": 44.69,
+      "png8_pillow_kb": 26.01,
+      "webp_q85_kb": 48.61,
+      "webp_lossless_kb": 72.25,
+      "visual_psnr_png8_pq_db": 52.94,
+      "visual_psnr_png8_pil_db": 38.15,
+      "visual_psnr_webp_q85_db": 49.71
+    },
+    "fx_lightning_beam_1x4": {
+      "resolution": "512x256",
+      "has_alpha": false,
+      "png32_kb": 106.48,
+      "png8_pngquant_kb": 32.54,
+      "png8_pillow_kb": 15.32,
+      "webp_q85_kb": 12.15,
+      "webp_lossless_kb": 74.18,
+      "visual_psnr_png8_pq_db": 46.18,
+      "visual_psnr_png8_pil_db": 35.77,
+      "visual_psnr_webp_q85_db": 36.9
+    },
+    "fx_loot_aura_pack": {
+      "resolution": "512x512",
+      "has_alpha": false,
+      "png32_kb": 152.08,
+      "png8_pngquant_kb": 41.78,
+      "png8_pillow_kb": 23.29,
+      "webp_q85_kb": 14.97,
+      "webp_lossless_kb": 90.97,
+      "visual_psnr_png8_pq_db": 46.86,
+      "visual_psnr_png8_pil_db": 34.96,
+      "visual_psnr_webp_q85_db": 42.33
+    }
+  },
+  "suite_2_totals_kb": {
+    "png32_kb": 623.58,
+    "png8_pngquant_kb": 244.35,
+    "png8_pillow_kb": 117.54,
+    "webp_q85_kb": 142.99,
+    "webp_lossless_kb": 393.39
+  },
+  "suite_3_library_audit": {
+    "drawcall/Proton": {
+      "raw_kb": 655.14,
+      "min_kb": 63.25,
+      "min_gzip_kb": 16.65,
+      "bare_wechat_wx_compat": "CRASH: Proton is not a constructor",
+      "dom_refs_in_src": 15
+    },
+    "MengTo/Skills (Three.js + Fire/Storm/Frost)": {
+      "three_min_kb": 675.35,
+      "vfx_modules_raw_kb": 406.82,
+      "total_bundle_kb": 1082.17,
+      "total_gzip_kb": 292.23,
+      "bare_wechat_wx_compat": "Requires WebGL2 + EXT_color_buffer_float HalfFloat MRT + Three.js adapter (~1.08 MB > 128 KB main pkg headroom)"
+    },
+    "luckyyyyy/miu2d (Renderer + LumMask)": {
+      "raw_ts_kb": 66.28,
+      "uses_new_OffscreenCanvas": true,
+      "uses_ctx_filter_css": true,
+      "bare_wechat_wx_compat": "Partial: LumMask & SpriteBatcher math portable, but `new OffscreenCanvas` & `ctx.filter` fail on iOS WeChat JSC without rewrite"
+    },
+    "DiabloWeChatVfxKernel.js (Custom Micro-Kernel)": {
+      "raw_kb": 15.21,
+      "min_kb": 12.34,
+      "min_gzip_kb": 3.45,
+      "bare_wechat_wx_compat": "PASSED (100% bare wx.* compatible, 0 DOM refs)",
+      "steady_state_600f_retained_heap_bytes": 0,
+      "dom_refs_outside_guarded_fallback": 0
+    },
+    "DiabloWeChatVfxKernel.js (Custom Micro-Kernel v1.1)": {
+      "version": "1.1",
+      "raw_kb": 18.9,
+      "min_kb": 15.74,
+      "min_gzip_kb": 4.36,
+      "retained_heap_delta_bytes_600f": 0
+    }
+  },
+  "suite_4_fenced_benchmarks": {
+    "arch1_naive_canvas2d": {
+      "budget_60fps_pct": 1422.5,
+      "mean_ms": 237.09,
+      "p50_ms": 235.1,
+      "p95_ms": 247.8,
+      "p99_ms": 278.7
+    },
+    "arch2_dynamic_putImageData_30hz": {
+      "budget_60fps_pct": 36.5,
+      "mean_ms": 6.077,
+      "p50_ms": 5.9,
+      "p95_ms": 8.6,
+      "p99_ms": 14.3
+    },
+    "arch3_proton_canvas_renderer": {
+      "active_particles": 263,
+      "budget_60fps_pct": 52.2,
+      "mean_ms": 8.693,
+      "p50_ms": 8.5,
+      "p95_ms": 10.6,
+      "p99_ms": 11.1
+    },
+    "arch4a_batched_with_multiply_lummask": {
+      "budget_60fps_pct": 267.5,
+      "elements": 297,
+      "mean_ms": 44.583,
+      "p50_ms": 44.6,
+      "p95_ms": 46.2,
+      "p99_ms": 47.6
+    },
+    "arch4b_batched_porter_duff_only": {
+      "budget_60fps_pct": 248.1,
+      "elements": 297,
+      "mean_ms": 41.345,
+      "p50_ms": 41.3,
+      "p95_ms": 43,
+      "p99_ms": 43.5
+    },
+    "arch5a_pure_webgl1_blendadd_fenced": {
+      "budget_60fps_pct": 58.7,
+      "mean_ms": 9.792,
+      "p50_ms": 9.8,
+      "p95_ms": 10.2,
+      "p99_ms": 10.4,
+      "quads": 210
+    },
+    "arch5b_hybrid_webgl_to_canvas2d_fenced": {
+      "budget_60fps_pct": 147.9,
+      "mean_ms": 24.655,
+      "p50_ms": 24.6,
+      "p95_ms": 25.6,
+      "p99_ms": 25.8,
+      "quads": 210
+    }
+  },
+  "suite_4_subsystem_isolation": {
+    "A1_naive_gradients_interleaved": {
+      "mean_ms": 3.118,
+      "p50_ms": 3.1,
+      "p95_ms": 3.3,
+      "p99_ms": 3.4
+    },
+    "A3_dynamic_putImageData_30hz_12emitters": {
+      "mean_ms": 21.606,
+      "p50_ms": 21.6,
+      "p95_ms": 25.5,
+      "p99_ms": 31
+    },
+    "A4_recommended_2pass_png8_atlas": {
+      "blits": 270,
+      "mean_ms": 20.306,
+      "p50_ms": 19.2,
+      "p95_ms": 24.5,
+      "p99_ms": 25.5,
+      "state_switches": 2
+    },
+    "lighting_fullscreen_multiply_ms": {
+      "mean_ms": 6.908,
+      "p50_ms": 6.9,
+      "p95_ms": 7.2,
+      "p99_ms": 7.4
+    },
+    "lighting_fullscreen_porter_duff_ms": {
+      "mean_ms": 5.472,
+      "p50_ms": 5.4,
+      "p95_ms": 5.9,
+      "p99_ms": 6
+    },
+    "lighting_local_additive_pool_ms": {
+      "mean_ms": 2.764,
+      "p50_ms": 2.8,
+      "p95_ms": 3,
+      "p99_ms": 3.1
+    },
+    "sub_8_sprites_with_css_ctx_filter_only": {
+      "mean_ms": 28.92,
+      "p50_ms": 29,
+      "p95_ms": 30,
+      "p99_ms": 30.3
+    }
+  }
+}

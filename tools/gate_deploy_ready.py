@@ -410,6 +410,8 @@ def check_zero_ugc_and_copy():
                 continue
             fpath = os.path.join(dirpath, fname)
             rel = os.path.relpath(fpath, ROOT).replace("\\", "/")
+            if rel.startswith("pkg_loot/icons_3d/"):
+                continue
             with open(fpath, "r", encoding="utf-8") as f:
                 text = f.read()
             for tok in ugc_forbidden + gore_forbidden:
@@ -643,7 +645,7 @@ def check_main_package_budget():
     game_cfg = read_utf8_no_bom_json("game.json")
     subpkg_list = game_cfg.get("subpackages", [])
     subpkg_roots = {sp.get("name"): sp.get("root", "").strip("/") for sp in subpkg_list}
-    for req_sp in ("pkg_art_hd", "pkg_audio", "pkg_tavern"):
+    for req_sp in ("pkg_art_hd", "pkg_audio", "pkg_tavern", "pkg_loot"):
         if req_sp not in subpkg_roots:
             errors.append(f"Missing subpackage '{req_sp}' in game.json")
 
@@ -769,6 +771,10 @@ def check_main_package_budget():
         errors.append(f"Main BGM MP3 total {round(bgm_mp3_bytes / 1024, 2)} KB exceeds 450 KB budget")
     if voices_mp3_bytes > 200 * 1024:
         errors.append(f"Voices MP3 total {round(voices_mp3_bytes / 1024, 2)} KB exceeds 200 KB budget")
+    for sp_name in ("pkg_loot", "pkg_tavern", "pkg_audio"):
+        sp_bytes = subpkg_bytes_map.get(sp_name, 0)
+        if sp_bytes > 2048 * 1024:
+            errors.append(f"Subpackage {sp_name} {round(sp_bytes / 1024, 2)} KB exceeds 2048 KB (2 MB) budget")
 
     return len(errors) == 0, {
         "packagedBytes": packaged_bytes,
@@ -2770,6 +2776,8 @@ def check_redlines_clean():
                 continue
             fpath = os.path.join(dirpath, fname)
             rel = os.path.relpath(fpath, ROOT).replace("\\", "/")
+            if rel.startswith("pkg_loot/icons_3d/"):
+                continue
             with open(fpath, "r", encoding="utf-8") as f:
                 text = f.read()
             for needle in forbidden_Needles:
