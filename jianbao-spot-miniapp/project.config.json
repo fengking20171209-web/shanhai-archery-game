@@ -1,0 +1,57 @@
+{
+  "appid": "touristappid",
+  "projectname": "jianbao-spot-miniapp",
+  "compileType": "game",
+  "miniprogramRoot": "./",
+  "libVersion": "2.32.3",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "postcss": true,
+    "minified": true,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    }
+  },
+  "packOptions": {
+    "ignore": [
+      {
+        "value": "tools",
+        "type": "folder"
+      },
+      {
+        "value": "tools/**",
+        "type": "glob"
+      },
+      {
+        "value": "tests",
+        "type": "folder"
+      },
+      {
+        "value": "tests/**",
+        "type": "glob"
+      },
+      {
+        "value": "*.py",
+        "type": "glob"
+      },
+      {
+        "value": "*.md",
+        "type": "glob"
+      },
+      {
+        "value": ".env",
+        "type": "file"
+      },
+      {
+        "value": ".env.*",
+        "type": "glob"
+      }
+    ],
+    "include": []
+  },
+  "description": "鉴宝找茬 v1.0 - 六大名窑古瓷掌眼小游戏"
+}

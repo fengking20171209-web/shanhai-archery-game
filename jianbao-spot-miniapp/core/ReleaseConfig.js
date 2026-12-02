@@ -1,0 +1,23 @@
+module.exports = Object.freeze({
+  GAME_TITLE: '鉴宝找茬',
+  VERSION: '1.1.0',
+  SCHEMA_VERSION: 1,
+  SPOT_SAVE_KEY: 'jianbao_spot_v1',
+  SPOT_SAVE_BAK_KEY: 'jianbao_spot_v1_bak',
+  SPOT_SAVE_V2_META_KEY: 'jianbao_spot_v2_meta',
+  SPOT_SAVE_V2_PROGRESS_KEY: 'jianbao_spot_v2_progress',
+  SPOT_SAVE_V2_LOOT_KEY: 'jianbao_spot_v2_loot',
+  SPOT_SAVE_V2_CACHE_LRU_KEY: 'jianbao_spot_v2_cache_lru',
+  LOCAL_SAVE_KEY: 'jianbao_shanhai_compat_v1',
+  LOCAL_SAVE_BAK_KEY: 'jianbao_shanhai_compat_v1_bak',
+  MATRIX_SAVE_KEY: 'jianbao_matrix_v1',
+  SHADOW_SAVE_KEY: 'jianbao_shadow_v1',
+  ENABLE_CLOUD_CDN: false,
+  REMOTE_CATALOG_URL: '',
+  AUDIT_SAFE_MODE: true,
+  DEBUG_SKY_BEAM: false,
+  DAILY_FREE_ASSIST_MAX: 1,
+  INITIAL_FREE_RESCUE_VOUCHERS: 1,
+  SHARE_FALLBACK_DAILY_MAX: 0,
+  REWARDED_VIDEO_AD_UNIT_ID: ''
+});
