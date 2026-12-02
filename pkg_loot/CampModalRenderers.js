@@ -557,7 +557,16 @@ function createCampModalRenderers(env) {
     }
 
     const detailH = 68;
-    fillRoundRect(ctx, rect.x, y, rect.w, detailH, 9, 'rgba(26, 22, 18, 0.96)', 'rgba(232, 194, 120, 0.62)', 1.2);
+    // 选中物品时详情面板描边与左侧色条跟随五色稀有度，未选中保持青铜默认色
+    const detailRarityColor = (ui.stashSelected && resolvedItem && RARITY_COLORS[resolvedItem.rarity]) || '';
+    fillRoundRect(ctx, rect.x, y, rect.w, detailH, 9, 'rgba(26, 22, 18, 0.96)', detailRarityColor || 'rgba(232, 194, 120, 0.62)', detailRarityColor ? 1.5 : 1.2);
+    if (detailRarityColor) {
+      ctx.save();
+      ctx.fillStyle = detailRarityColor;
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(rect.x + 3, y + 8, 3, detailH - 16);
+      ctx.restore();
+    }
     if (!ui.stashSelected || !resolvedItem) {
       ctx.save();
       ctx.fillStyle = '#c4baa6';
