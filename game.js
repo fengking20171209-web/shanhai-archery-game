@@ -1009,12 +1009,24 @@ function createGameApp() {
   function drawButton(id, x, y, w, h, label, opts) {
     const cfg = opts || {};
     const bg = cfg.disabled ? 'rgba(56, 54, 50, 0.72)' : (cfg.bg || 'rgba(138, 42, 30, 0.92)');
-    const border = cfg.disabled ? 'rgba(130, 124, 114, 0.5)' : (cfg.border || '#e6be74');
+    // opts.rarity：未显式指定描边时按五色稀有度描边（凡白/灵蓝/珍黄/套绿/暗金）
+    const rarityBorder = cfg.rarity ? (RARITY_COLORS[cfg.rarity] || null) : null;
+    const border = cfg.disabled ? 'rgba(130, 124, 114, 0.5)' : (cfg.border || rarityBorder || '#e6be74');
     const textColor = cfg.disabled ? '#9c968d' : (cfg.textColor || '#fff4dc');
     const fontSize = cfg.fontSize || 12;
     const radius = cfg.radius !== undefined ? cfg.radius : 8;
 
-    fillRoundRect(ctx, x, y, w, h, radius, bg, border, cfg.lineWidth || 1.2);
+    fillRoundRect(ctx, x, y, w, h, radius, bg, border, cfg.lineWidth || (rarityBorder ? 1.6 : 1.2));
+    if (!cfg.disabled && h >= 18 && w >= 24) {
+      // 青铜器式浅浮雕：顶部一道暖色高光、底部一道暗影，让按钮脱离底板
+      const inset = Math.min(radius, h * 0.5) + 1;
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 236, 196, 0.16)';
+      ctx.fillRect(x + inset, y + 2, w - inset * 2, 1);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.fillRect(x + inset, y + h - 3, w - inset * 2, 1);
+      ctx.restore();
+    }
     ctx.save();
     ctx.fillStyle = textColor;
     ctx.textAlign = 'center';
@@ -2478,6 +2490,70 @@ function createGameApp() {
     ctx.restore();
   }
 
+  // 首领血条受击残影状态（按首领实例重置，零每帧分配）
+  const bossHpTrail = { boss: null, ratio: 1 };
+
+  // 首领入场名牌：青铜卷轴自中心展开 + 朱砂“镇”字印 + 金名滑入，约 2.4 秒后淡出。
+  // 只在开场 0.9 秒内轻微压暗画面，不做全屏高亮闪光，不遮挡首领本体与红圈。
+  function renderBossIntroPlate(st, w, h) {
+    const total = st.bossIntroMax || 2.4;
+    const elapsed = total - st.bossIntroTimer;
+    const fadeIn = clamp(elapsed / 0.22, 0, 1);
+    const fadeOut = clamp(st.bossIntroTimer / 0.5, 0, 1);
+    const a = Math.min(fadeIn, fadeOut);
+    if (a <= 0.01) return;
+    const unfold = 1 - Math.pow(1 - clamp(elapsed / 0.34, 0, 1), 3);
+    const slide = 1 - Math.pow(1 - clamp((elapsed - 0.12) / 0.4, 0, 1), 3);
+    const fullW = Math.min(w - 40, 300);
+    const plateW = Math.max(24, fullW * unfold);
+    const plateH = 62;
+    const cx = w * 0.5;
+    const py = Math.round(h * 0.3);
+    const px = cx - plateW * 0.5;
+    ctx.save();
+    if (elapsed < 0.9) {
+      ctx.globalAlpha = 0.26 * (1 - elapsed / 0.9);
+      ctx.fillStyle = '#060403';
+      ctx.fillRect(0, 0, w, h);
+    }
+    ctx.globalAlpha = a;
+    fillRoundRect(ctx, px, py, plateW, plateH, 6, 'rgba(18, 12, 8, 0.93)', '#b8863b', 1.6);
+    fillRoundRect(ctx, px + 4, py + 4, plateW - 8, plateH - 8, 4, null, 'rgba(184, 134, 59, 0.42)', 1);
+    // 两侧云雷纹短线（青铜色）
+    ctx.strokeStyle = 'rgba(184, 134, 59, 0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(px - 18 * unfold, py + plateH * 0.5);
+    ctx.lineTo(px - 2, py + plateH * 0.5);
+    ctx.moveTo(px + plateW + 2, py + plateH * 0.5);
+    ctx.lineTo(px + plateW + 18 * unfold, py + plateH * 0.5);
+    ctx.stroke();
+    ctx.strokeRect(px - 24 * unfold, py + plateH * 0.5 - 3, 6, 6);
+    ctx.strokeRect(px + plateW + 18 * unfold, py + plateH * 0.5 - 3, 6, 6);
+    if (unfold > 0.85) {
+      const sealX = px + 14;
+      const sealY = py + 15;
+      fillRoundRect(ctx, sealX, sealY, 32, 32, 4, '#a8231a', '#e8b26a', 1);
+      ctx.fillStyle = '#fff2dc';
+      ctx.font = 'bold 18px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('镇', sealX + 16, sealY + 17);
+      const textX = px + 56 + (1 - slide) * 24;
+      const textMaxW = plateW - 68;
+      ctx.globalAlpha = a * slide;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = '#c9a36a';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(st.bossIntroTag || '镇关首领', textX, py + 10, textMaxW);
+      ctx.fillStyle = '#ffd88a';
+      ctx.font = 'bold 20px serif';
+      ctx.fillText(st.bossIntroName, textX, py + 27, textMaxW);
+    }
+    ctx.restore();
+  }
+
   function renderHuntView() {
     const st = huntController.combat;
     if (!st) return;
@@ -2554,7 +2630,7 @@ function createGameApp() {
     if (st.isTowerMode && st.tower) {
       ctx.fillStyle = '#e5d4ff';
       const midText = st.tower.phase === 'floor10_phase2'
-        ? '真假魔神决战'
+        ? '真假凶神决战'
         : (st.tower.phase === 'floor10_phase1'
           ? `五凶第${st.tower.gauntletWave}/5波`
           : `第${st.tower.floor}层 ${st.tower.floorKills}/${st.tower.floorTargetKills}`);
@@ -2594,7 +2670,9 @@ function createGameApp() {
       const b = st.boss;
       const by = hud.bossOrBannerTop;
       const bw = w - 24;
-      fillRoundRect(ctx, 12, by, bw, 48, 10, 'rgba(34, 14, 14, 0.86)', '#ff8c42', 1.2);
+      // 青铜框首领血条：外沿青铜、内沿朱砂细线，压暗底色只把亮色留给血条与金名
+      fillRoundRect(ctx, 12, by, bw, 48, 10, 'rgba(22, 12, 10, 0.9)', '#b8863b', 1.4);
+      fillRoundRect(ctx, 15, by + 3, bw - 6, 42, 8, null, 'rgba(168, 35, 26, 0.55)', 1);
       drawPortraitCircle(ctx, canvas, b.id, 36, by + 24, 18, '#ffd479');
 
       ctx.save();
@@ -2617,7 +2695,25 @@ function createGameApp() {
       const barW = bw - 60;
       fillRoundRect(ctx, barX, barY, barW, 12, 5, 'rgba(18, 10, 10, 0.9)', '#a64d3c', 1);
       const hpRatio = clamp(b.hp / Math.max(1, b.maxHp), 0, 1);
+      // 受击残影条：先显示刚失去的那一段淡金色，再缓缓收拢到当前气血
+      if (bossHpTrail.boss !== b || hpRatio > bossHpTrail.ratio) {
+        bossHpTrail.boss = b;
+        bossHpTrail.ratio = hpRatio;
+      } else {
+        bossHpTrail.ratio = Math.max(hpRatio, bossHpTrail.ratio - Math.max(0.004, (bossHpTrail.ratio - hpRatio) * 0.07));
+      }
+      if (bossHpTrail.ratio > hpRatio + 0.002) {
+        fillRoundRect(ctx, barX + 1, barY + 1, Math.max(0, (barW - 2) * bossHpTrail.ratio), 10, 4, 'rgba(244, 210, 122, 0.62)', null, 0);
+      }
       fillRoundRect(ctx, barX + 1, barY + 1, Math.max(0, (barW - 2) * hpRatio), 10, 4, b.vortexActive ? '#b388ff' : '#e6493a', null, 0);
+      if (hpRatio > 0.02) {
+        ctx.fillStyle = 'rgba(255, 236, 214, 0.22)';
+        ctx.fillRect(barX + 3, barY + 2, Math.max(0, (barW - 6) * hpRatio), 3);
+      }
+      ctx.fillStyle = 'rgba(10, 6, 4, 0.55)';
+      for (let q = 1; q < 4; q += 1) {
+        ctx.fillRect(barX + Math.round(barW * q * 0.25), barY + 1, 1, 10);
+      }
       ctx.restore();
     }
 
@@ -2626,11 +2722,26 @@ function createGameApp() {
       fillRoundRect(ctx, 16, banY, w - 32, 30, 15, 'rgba(16, 22, 30, 0.82)', 'rgba(240, 200, 120, 0.5)', 1);
       ctx.save();
       ctx.fillStyle = '#fff0cc';
-      ctx.font = '11px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(st.bannerText).slice(0, 30), w * 0.5, banY + 15);
+      // 长横幅自动缩字（11px -> 最小 9px）并限宽，避免原先截断到 30 字吞掉后半句
+      const banText = String(st.bannerText).slice(0, 44);
+      const banMaxW = w - 48;
+      let banFont = 11;
+      ctx.font = `${banFont}px sans-serif`;
+      if (typeof ctx.measureText === 'function') {
+        const banW = ctx.measureText(banText).width;
+        if (banW > banMaxW) {
+          banFont = Math.max(9, Math.floor(11 * banMaxW / banW));
+          ctx.font = `${banFont}px sans-serif`;
+        }
+      }
+      ctx.fillText(banText, w * 0.5, banY + 15, banMaxW);
       ctx.restore();
+    }
+
+    if (st.bossIntroTimer > 0 && st.bossIntroName) {
+      renderBossIntroPlate(st, w, h);
     }
 
     if (huntController.assistBanner.visible) {

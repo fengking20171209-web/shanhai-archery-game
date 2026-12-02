@@ -13,6 +13,31 @@ const ATLAS_EQUIP_WEBP_PATH = 'pkg_loot/images/atlas_loot_equip_4x4.webp';
 const ATLAS_MATS_WEBP_PATH = 'pkg_loot/images/atlas_loot_materials_3x3.webp';
 const ATLAS_SHANHAI_SLOTS_PNG8_PATH = 'pkg_loot/images/atlas_shanhai_slots_4x4_png8.png';
 const ICON_TILE_SIZE = 128;
+// 与 LootEngine.RARITY_META 五色同源：凡品白 / 灵品蓝 / 珍品黄 / 套装绿 / 暗金金；太古与奇珍为宝箱仪式专用档
+const LEGEND_STYLE = Object.freeze({
+label: '暗金',
+color: '#D49B38',
+nameColor: '#ffd480',
+sealBg: 'rgba(118, 70, 16, 0.95)',
+sealText: '#fff3d0',
+glow: 'rgba(212, 155, 56, 0.40)',
+innerGlow: 'rgba(245, 192, 88, 0.40)',
+border: '#D49B38',
+outerBorder: '#ffe08a',
+isOrnate: true
+});
+const COMMON_STYLE = Object.freeze({
+label: '凡品',
+color: '#E6E2D8',
+nameColor: '#f2eee4',
+sealBg: 'rgba(70, 66, 58, 0.92)',
+sealText: '#fbf8f0',
+glow: 'rgba(230, 226, 216, 0.16)',
+innerGlow: 'rgba(230, 226, 216, 0.18)',
+border: '#bdb7aa',
+outerBorder: '#6f6a60',
+isOrnate: false
+});
 const RARITY_STYLES = Object.freeze({
 primal: {
 label: '太古',
@@ -26,39 +51,29 @@ border: '#ff5c4a',
 outerBorder: '#ffd078',
 isOrnate: true
 },
-unique: {
-label: '暗金',
-color: '#ff9c2a',
-nameColor: '#ffd480',
-sealBg: 'rgba(132, 62, 10, 0.95)',
-sealText: '#fff3d0',
-glow: 'rgba(255, 156, 42, 0.38)',
-innerGlow: 'rgba(255, 198, 92, 0.40)',
-border: '#ff9c2a',
-outerBorder: '#ffe08a',
-isOrnate: true
-},
-legendary: {
-label: '暗金',
-color: '#ff9c2a',
-nameColor: '#ffd480',
-sealBg: 'rgba(132, 62, 10, 0.95)',
-sealText: '#fff3d0',
-glow: 'rgba(255, 156, 42, 0.38)',
-innerGlow: 'rgba(255, 198, 92, 0.40)',
-border: '#ff9c2a',
-outerBorder: '#ffe08a',
+unique: LEGEND_STYLE,
+legendary: LEGEND_STYLE,
+set: {
+label: '套装',
+color: '#38E065',
+nameColor: '#9df5b6',
+sealBg: 'rgba(18, 92, 46, 0.94)',
+sealText: '#eafff0',
+glow: 'rgba(56, 224, 101, 0.32)',
+innerGlow: 'rgba(120, 236, 150, 0.34)',
+border: '#2ECC71',
+outerBorder: '#1f8a4c',
 isOrnate: true
 },
 rare: {
 label: '珍品',
-color: '#f5c542',
+color: '#FFD84D',
 nameColor: '#ffe48a',
 sealBg: 'rgba(116, 82, 14, 0.94)',
 sealText: '#fff6d4',
-glow: 'rgba(245, 197, 66, 0.32)',
+glow: 'rgba(255, 216, 77, 0.32)',
 innerGlow: 'rgba(255, 224, 122, 0.34)',
-border: '#f5c542',
+border: '#FFD84D',
 outerBorder: '#b88824',
 isOrnate: false
 },
@@ -74,40 +89,18 @@ border: '#a875ff',
 outerBorder: '#6e45b8',
 isOrnate: false
 },
-white: {
-label: '奇珍',
-color: '#a875ff',
-nameColor: '#d4b8ff',
-sealBg: 'rgba(72, 34, 122, 0.94)',
-sealText: '#f4e8ff',
-glow: 'rgba(168, 117, 255, 0.28)',
-innerGlow: 'rgba(196, 158, 255, 0.30)',
-border: '#a875ff',
-outerBorder: '#6e45b8',
-isOrnate: false
-},
+white: COMMON_STYLE,
+common: COMMON_STYLE,
 magic: {
 label: '灵品',
-color: '#4ad6b8',
-nameColor: '#8ef5df',
-sealBg: 'rgba(16, 84, 72, 0.94)',
-sealText: '#e2fff8',
-glow: 'rgba(74, 214, 184, 0.30)',
-innerGlow: 'rgba(132, 240, 216, 0.32)',
-border: '#4ad6b8',
-outerBorder: '#2a8f7a',
-isOrnate: false
-},
-common: {
-label: '灵品',
-color: '#4ad6b8',
-nameColor: '#a6e8d8',
-sealBg: 'rgba(22, 74, 66, 0.92)',
-sealText: '#e2fff8',
-glow: 'rgba(74, 214, 184, 0.22)',
-innerGlow: 'rgba(120, 214, 194, 0.24)',
-border: '#44b89f',
-outerBorder: '#2a7566',
+color: '#59B2FF',
+nameColor: '#a8d6ff',
+sealBg: 'rgba(18, 56, 104, 0.94)',
+sealText: '#e6f3ff',
+glow: 'rgba(89, 178, 255, 0.30)',
+innerGlow: 'rgba(140, 202, 255, 0.32)',
+border: '#59B2FF',
+outerBorder: '#2f6fa8',
 isOrnate: false
 }
 });

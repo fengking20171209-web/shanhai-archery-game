@@ -115,6 +115,7 @@ function createHuntingPools() {
     (p) => {
       p.life = 0;
       p.alpha = 1;
+      p.kind = 'spark';
     },
     96
   );
@@ -130,12 +131,14 @@ function createHuntingPools() {
       fontSize: 16,
       life: 0,
       maxLife: 0.85,
-      isCrit: false
+      isCrit: false,
+      style: ''
     }),
     (t) => {
       t.life = 0;
       t.subText = '';
       t.isCrit = false;
+      t.style = '';
     },
     32
   );
