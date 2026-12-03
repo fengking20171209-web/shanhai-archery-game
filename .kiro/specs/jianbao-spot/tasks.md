@@ -35,6 +35,25 @@
 - [ ] 6. 完成 v1.1 复核跟进
   - [ ] 6.1 逐项处理 `review-v1.1.md`（同目录）中的问题清单，不改规则数值，不以「主线最高 2 星」判 FAIL
     - [ ] P1（中）右图热区外 41.6%–62.2% 像素与左图不同（最大差 20，阈值 22 余量 2）：出图改取 L 像素或无损编码并加热区外差异上限断言，或经先生同意改 GDD §6 措辞
+      - [x] P1.a 代码已改（分支 `fix/appraisal-spot-difference-gdd6`，PR 见仓库）：
+        - `tools/build_demo_right_pairs.py` 移除有损 WebP quality 搜索导出（`save_webp_under_84kb`），
+          改为 `save_webp_lossless()`（WebP lossless=True），且热区外像素在导出前以联合热区蒙版强制
+          取回解码后的左图原始像素（不依赖编码器正好无损回环）。不再保留任何有损导出路径。
+        - `tools/verify_spot_pairs.py` 新增 `verify_outside_hotspot_zero_diff()` 硬门禁断言：
+          diff_thresh=0、不做连通块/面积过滤，热区外任一像素差异即 FAIL；结果并入 `main()` 的
+          summary 与 CLI 输出（`outside_hotspot_zero_diff` 字段），不影响既有连通块等检查语义。
+      - [ ] P1.b 本机待办（聊天工作台无法编译/运行小游戏与重新编码图片，需 Kiro 或先生本机执行）：
+        1. 在本机 Python 环境安装依赖：`pip install opencv-python numpy pillow`
+        2. 重新生成 12 张右图：`python3 tools/build_demo_right_pairs.py`
+           （需要先确认 `OUT_DIR`/`PROJ` 两个路径常量指向本机实际的正本左图输出目录与工程目录，
+           该硬编码路径问题见下方 P7(b)，本次未处理，建议随 P7(b) 一起改为参数）
+        3. 跑新增的硬门禁：`python3 tools/verify_spot_pairs.py subpackages/pkg_porcelain`，
+           确认 CLI 输出的「GDD §6 热区外零差异断言」区块 6 对图全部 PASS、
+           `outside_hotspot_diff_px` 均为 0
+        4. 确认无损重出图后的 12 张 webp 总大小仍满足验收要求；若超出 1.0 MB 或单张 85 KB
+           门槛，此为无损编码的已知代价，需先生决定是放宽体积门槛、降低分辨率，还是改 GDD
+           措辞（本次改动未改 GDD 措辞，也未放宽体积门槛）
+        5. 用 `node --check` 复查没有语法问题（两个脚本仅改了 Python，不影响 JS）
     - [ ] P2（低）`beijingWeekKey` 改用 `Date.UTC` 与 `getUTCDay()`，不依赖本机时区
     - [ ] P3（低）`porcelain_chime.wav` 为 12,204 B／16 kHz，与 GDD §5 的 ~22 KB／22 kHz 不符：重新导出或改文件
     - [ ] P4（低）`localSfxBudgetBytes` 256 KB 无对应设定或检查：在 `ReleaseConfig` 或 gate 脚本加预算检查
