@@ -8,6 +8,14 @@ Checks per (L, R) 768x1152 WebP pair:
 3. Pairwise center distance >= 14% of image width.
 4. Small-screen readability check at 180x270 (375px half-screen width): local mean RGB/gradient delta above threshold.
 5. Single WebP <= 85 KB and 12-image total <= 1.0 MB.
+
+GDD §6 outside-hotspot zero-diff assertion (fix/appraisal-spot-difference-gdd6):
+Adds verify_outside_hotspot_zero_diff(), a separate hard gate that requires L and R to be
+pixel-identical everywhere except inside the calibrated hotspot circles from
+col_porc_01.json. This has no size/threshold tolerance (diff_thresh=0, no blob-size filter) --
+it exists specifically to catch whole-frame drift from a lossy re-encode, which the
+connected-component gate above (by design) tolerates as "compression noise" below
+diff_thresh/min_area_px.
 """
 from __future__ import annotations
 
@@ -18,6 +26,75 @@ import sys
 from pathlib import Path
 import cv2
 import numpy as np
+
+
+def hotspot_union_mask(h: int, w: int, diffs: list, margin: float = 1.0) -> np.ndarray:
+    """Build a boolean mask of every calibrated hotspot circle (union over all diffs).
+
+    ``margin`` scales each hotspot's nominal ``r`` (as stored in col_porc_01.json, already a
+    generous calibration radius) so legitimate anti-aliased edge pixels right at a hotspot's
+    boundary are not mistaken for an out-of-hotspot violation. margin=1.0 uses the nominal
+    radius as-is; it is intentionally NOT inflated further, since GDD §6 draws the line at the
+    hotspot boundary, not somewhere outside it.
+    """
+    mask = np.zeros((h, w), dtype=bool)
+    yy, xx = np.mgrid[0:h, 0:w]
+    for d in diffs:
+        cx_px = d["cx"] * w
+        cy_px = d["cy"] * h
+        rad_px = d["r"] * w * margin
+        mask |= (xx - cx_px) ** 2 + (yy - cy_px) ** 2 <= rad_px ** 2
+    return mask
+
+
+def verify_outside_hotspot_zero_diff(
+    left_path: Path,
+    right_path: Path,
+    diffs: list,
+    margin: float = 1.0,
+) -> dict:
+    """GDD §6 assertion: outside every calibrated hotspot, L and R MUST be pixel-identical.
+
+    This is independent of ``verify_pair``'s connected-component gate (which only looks at
+    diff blobs above ``diff_thresh`` and already discards sub-16px specks as "compression
+    noise"). That tolerance is appropriate for judging whether a hotspot reads as one blob,
+    but it is exactly the blind spot that let a lossy WebP re-encode (41.6%-62.2% of pixels
+    differing outside hotspots) pass unnoticed. This check uses diff_thresh=0 (ANY difference
+    counts) and never filters by blob size, so a single drifted pixel outside every hotspot
+    is a hard failure.
+    """
+    l_bgr = cv2.imread(str(left_path), cv2.IMREAD_COLOR)
+    r_bgr = cv2.imread(str(right_path), cv2.IMREAD_COLOR)
+    if l_bgr is None or r_bgr is None:
+        return {"ok": False, "error": f"无法读取图像: {left_path} 或 {right_path}"}
+    if l_bgr.shape != r_bgr.shape:
+        return {"ok": False, "error": f"左右图尺寸不一致: L={l_bgr.shape}, R={r_bgr.shape}"}
+
+    h, w = l_bgr.shape[:2]
+    inside_hotspot = hotspot_union_mask(h, w, diffs, margin=margin)
+    outside_hotspot = ~inside_hotspot
+
+    diff_rgb = cv2.absdiff(l_bgr, r_bgr)
+    any_diff = np.max(diff_rgb, axis=2) > 0
+
+    violating = any_diff & outside_hotspot
+    violating_count = int(np.count_nonzero(violating))
+    outside_total = int(np.count_nonzero(outside_hotspot))
+    pct = round(100.0 * violating_count / outside_total, 4) if outside_total else 0.0
+
+    max_violation_delta = 0
+    if violating_count:
+        max_violation_delta = int(np.max(np.max(diff_rgb, axis=2)[violating]))
+
+    return {
+        "ok": violating_count == 0,
+        "left": left_path.name,
+        "right": right_path.name,
+        "outside_hotspot_px": outside_total,
+        "outside_hotspot_diff_px": violating_count,
+        "outside_hotspot_diff_pct": pct,
+        "max_outside_hotspot_delta": max_violation_delta,
+    }
 
 
 def verify_pair(
@@ -124,7 +201,17 @@ def main() -> int:
         print(f"[ERROR] 未找到正本左图: {pkg_dir}", file=sys.stderr)
         return 2
 
+    # Load calibrated hotspots from col_porc_01.json so the GDD §6 outside-hotspot
+    # zero-diff assertion knows exactly which circles are allowed to differ.
+    catalog_path = pkg_dir / "col_porc_01.json"
+    diffs_by_base_img: dict[str, list] = {}
+    if catalog_path.exists():
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        for lv in catalog.get("levels", []):
+            diffs_by_base_img[lv["baseImg"]] = lv.get("diffs", [])
+
     results = []
+    hotspot_results = []
     total_bytes = 0
     all_ok = True
     for lp in left_files:
@@ -133,6 +220,19 @@ def main() -> int:
         res = verify_pair(lp, rp)
         results.append(res)
         if not res["ok"]:
+            all_ok = False
+
+        base_img_key = lp.stem  # e.g. "porc_01_qinghua_L"
+        diffs = diffs_by_base_img.get(base_img_key)
+        if diffs is None:
+            hres = {"ok": False, "left": lp.name, "right": rp.name,
+                    "error": f"col_porc_01.json 中找不到 {base_img_key} 对应关卡的 diffs 热区定义"}
+        elif not rp.exists():
+            hres = {"ok": False, "left": lp.name, "right": rp.name, "error": f"未找到右图: {rp}"}
+        else:
+            hres = verify_outside_hotspot_zero_diff(lp, rp, diffs)
+        hotspot_results.append(hres)
+        if not hres["ok"]:
             all_ok = False
 
     total_mb = total_bytes / (1024.0 * 1024.0)
@@ -145,6 +245,7 @@ def main() -> int:
         "total_12_webp_kb": round(total_bytes / 1024.0, 2),
         "total_12_webp_mb": round(total_mb, 4),
         "pairs": results,
+        "outside_hotspot_zero_diff": hotspot_results,
     }
     if args.export_json:
         args.export_json.parent.mkdir(parents=True, exist_ok=True)
@@ -156,6 +257,18 @@ def main() -> int:
         print(f"  - [{status}] {r['left']} vs {r['right']}: 连通块={r.get('component_count')} ({r.get('left_kb')}KB + {r.get('right_kb')}KB)")
         for err in r.get("errors", []):
             print(f"      ! {err}")
+
+    print(f"[GDD §6 热区外零差异断言] 共 {len(hotspot_results)} 对图")
+    for hr in hotspot_results:
+        status = "PASS" if hr["ok"] else "FAIL"
+        if "error" in hr:
+            print(f"  - [{status}] {hr['left']} vs {hr['right']}: {hr['error']}")
+        else:
+            print(
+                f"  - [{status}] {hr['left']} vs {hr['right']}: "
+                f"热区外差异像素={hr['outside_hotspot_diff_px']}/{hr['outside_hotspot_px']} "
+                f"({hr['outside_hotspot_diff_pct']}%), 最大差值={hr['max_outside_hotspot_delta']}"
+            )
 
     return 0 if all_ok else 1
 
