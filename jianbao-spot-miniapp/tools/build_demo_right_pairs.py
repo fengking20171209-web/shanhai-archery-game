@@ -8,6 +8,18 @@ Strictly obeys task redline:
   crackle overlay, base-mark edit) strictly inside each level's 5 calibrated (cx, cy, r) hotspots
   with a 3px Gaussian feathered mask pasted back onto decoded L, guaranteeing 0 drift outside
   the 5 hotspots and connected_components == 5 under verify_spot_pairs.py.
+
+GDD §6 compliance (fix/appraisal-spot-difference-gdd6):
+- Right-image export is LOSSLESS ONLY (WebP lossless). The previous lossy quality-search
+  export (save_webp_under_84kb) re-quantized the WHOLE frame on every save, so even the
+  untouched background drifted from the left image after decode+re-encode (measured
+  41.6%-62.2% of pixels differing outside the calibrated hotspots). That violated GDD §6's
+  "zero pixel difference outside hotspots" requirement and is not reachable from this file
+  anymore: there is no quality-search / lossy code path left to opt back into by mistake.
+- Outside each hotspot's feathered mask, output pixels are copied verbatim from the exact
+  decoded left-image array (mask == 0 -> out == base_bgr), not merely "hopefully similar
+  after encoding". Zero drift is guaranteed by construction, not by hoping the codec is
+  byte-exact.
 """
 from __future__ import annotations
 
@@ -111,7 +123,7 @@ def apply_domain_edit(base_bgr: np.ndarray, diff_spec: dict, level_id: str) -> n
             cv2.circle(mod, cc, max(6, rw // 4), (156, 72, 28), 2, lineType=cv2.LINE_AA)
             edited[y0:y1, x0:x1] = mod
         elif "jun" in level_id:
-            # 抹掉“三”字并刷成乌黑亮漆底
+            # 抹掉"三"字并刷成乌黑亮漆底
             edited[y0:y1, x0:x1] = np.clip(smooth * 0.34 - 12, 0, 255)
         else:
             # 抹除底款铭文/双圈/支钉并提亮露胎感
@@ -157,20 +169,26 @@ def apply_domain_edit(base_bgr: np.ndarray, diff_spec: dict, level_id: str) -> n
     return np.clip(np.round(out), 0, 255).astype(np.uint8)
 
 
-def save_webp_under_84kb(bgr: np.ndarray, out_path: Path, start_q: int = 86) -> int:
+def save_webp_lossless(bgr: np.ndarray, out_path: Path) -> int:
+    """Write ``bgr`` as a LOSSLESS WebP.
+
+    GDD §6 requires zero pixel difference between the left/right images outside the
+    calibrated hotspots. A lossy WebP save (quality < 100, or ``lossless=False``) re-quantizes
+    every pixel in the frame, including untouched background far from any hotspot, so it can
+    never satisfy that requirement -- confirmed by the P1 finding of 41.6%-62.2% of pixels
+    differing outside hotspots under the previous ``save_webp_under_84kb`` quality-search path.
+
+    There is intentionally no quality parameter and no size-driven quality search here: the
+    only way to get a smaller file is ``method`` (lossless compression effort, 0-6) or
+    reducing ``diffs``/resolution upstream, never by trading away pixel fidelity.
+    """
     rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
     im = Image.fromarray(rgb)
-    for q in range(start_q, 68, -2):
-        buf = io.BytesIO()
-        im.save(buf, format="WEBP", quality=q, method=6)
-        data = buf.getvalue()
-        if len(data) <= 84 * 1024:
-            out_path.write_bytes(data)
-            return len(data)
     buf = io.BytesIO()
-    im.save(buf, format="WEBP", quality=68, method=6)
-    out_path.write_bytes(buf.getvalue())
-    return out_path.stat().st_size
+    im.save(buf, format="WEBP", lossless=True, quality=100, method=6)
+    data = buf.getvalue()
+    out_path.write_bytes(data)
+    return len(data)
 
 
 def main() -> None:
@@ -185,10 +203,23 @@ def main() -> None:
 
         # Decode from the exact packaged L.webp so untouched macroblocks match L.webp closely
         cur_bgr = cv2.imread(str(dst_l), cv2.IMREAD_COLOR)
+        base_bgr = cur_bgr.copy()
         for d in lv["diffs"]:
             cur_bgr = apply_domain_edit(cur_bgr, d, lv["id"])
 
-        sz = save_webp_under_84kb(cur_bgr, dst_r, start_q=88)
+        # GDD §6 hard guarantee: outside every hotspot's feathered mask, the output MUST be
+        # byte-identical to the decoded left image. apply_domain_edit() already blends through
+        # a feathered mask, so drift here would only come from float rounding; this final
+        # union-of-hotspots re-paste removes even that, independent of the lossless encoder.
+        h, w = base_bgr.shape[:2]
+        union_mask = np.zeros((h, w, 1), dtype=np.float32)
+        for d in lv["diffs"]:
+            edit_rad_px = max(26.0, min(46.0, d["r"] * w * 0.80))
+            m = make_feathered_circle_mask(h, w, d["cx"] * w, d["cy"] * h, edit_rad_px, feather_px=3.0)[..., None]
+            union_mask = np.maximum(union_mask, m)
+        cur_bgr = np.where(union_mask > 0.0, cur_bgr, base_bgr)
+
+        sz = save_webp_lossless(cur_bgr, dst_r)
         print(f"Built {r_name}: {sz / 1024:.2f} KB")
 
 
